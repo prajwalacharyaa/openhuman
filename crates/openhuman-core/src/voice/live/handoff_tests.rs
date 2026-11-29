@@ -834,3 +834,27 @@ fn saying_it_learned_without_learning_is_caught() {
     assert!(asks_learn("Watch how I close this video."));
     assert!(!asks_learn("Close the minimized video."));
 }
+
+#[test]
+fn a_turn_stopped_right_after_a_handoff_is_the_corrected_request() {
+    // 2026-11-29: "bring the pop-up" was corrected 3 s later; mochi-ask stops the first, and that stop says nothing
+    let start = Instant::now();
+    let mut checks = CallChecks::default();
+    checks.tool_call("shell", "mochi-ask \"Bring the browser pop-up on the screen\"", start);
+    checks.tool_call("shell", "mochi-ask \"Why did you open the JiguBites site?\"", start + Duration::from_secs(3));
+    assert!(checks.stopped_for_correction(start + Duration::from_secs(4)));
+    // only once: a later stop (December's own "stop") is news again
+    assert!(!checks.stopped_for_correction(start + Duration::from_secs(5)));
+}
+
+#[test]
+fn a_turn_stopped_long_after_the_handoff_is_still_told() {
+    let start = Instant::now();
+    let mut checks = CallChecks::default();
+    checks.tool_call("shell", "mochi-ask \"Update the three projects\"", start);
+    assert!(!checks.stopped_for_correction(start + Duration::from_secs(60)));
+    // a status check is not a handoff
+    let mut checks = CallChecks::default();
+    checks.tool_call("shell", "mochi-ask --cancel", start);
+    assert!(!checks.stopped_for_correction(start + Duration::from_secs(1)));
+}

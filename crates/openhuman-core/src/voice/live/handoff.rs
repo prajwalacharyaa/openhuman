@@ -703,6 +703,10 @@ impl LookupCheck {
     }
 }
 
+/// How long after a `mochi-ask` a stopped Claude turn counts as stopped by it (mochi-ask stops the earlier request
+/// before it sends a correction: a second or two).
+pub(crate) const CORRECTION_STOP: Duration = Duration::from_secs(20);
+
 /// Both checks for one call, with at most one nudge between them until December speaks again: each nudge
 /// draws an answer, so a second one (from the other check) made the model answer the same question three times.
 #[derive(Debug, Default)]
@@ -768,6 +772,9 @@ pub(crate) struct CallChecks {
     full_asked_turn: bool,
     turn_said_chars: usize,
     turn_handed: bool,
+    /// When the voice last handed a request on (`mochi-ask "<request>"`): a correction sent then stops the one
+    /// before it, and that stop isn't news for December.
+    asked_at_tool: Option<Instant>,
 }
 
 /// Sent when the voice says the work is done while it was only handed on (2026-11-21: "I've updated the LinkedIn
@@ -1196,7 +1203,21 @@ impl CallChecks {
         if handed {
             self.handed_at.push_back(now);
             self.turn_handed = true;
+            if name == "shell" {
+                self.asked_at_tool = Some(now);
+            }
         }
+    }
+
+    /// Claude's turn was stopped: was it mochi-ask stopping the earlier request for December's correction (sent in
+    /// the last [`CORRECTION_STOP`])? Then nothing is said about it (2026-11-29: "bring the pop-up" was corrected
+    /// three seconds later, and both answers were read out; a "stopped, run it again?" line would be a third).
+    pub(crate) fn stopped_for_correction(&mut self, now: Instant) -> bool {
+        let fresh = self.asked_at_tool.is_some_and(|at| now.duration_since(at) < CORRECTION_STOP);
+        if fresh {
+            self.asked_at_tool = None;
+        }
+        fresh
     }
 
     /// Whether the answer that just arrived should be read whole: December asked for all of it around the time

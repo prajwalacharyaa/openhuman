@@ -375,6 +375,13 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                             }
                         }
                         let mut note = claude_reply_note(&chat, &thread_id);
+                        if chat.thread_id == thread_id && chat.client_id == ASK_CLIENT && chat.event == "chat_error"
+                            && chat.error_type.as_deref() == Some("cancelled")
+                            && checks.stopped_for_correction(std::time::Instant::now())
+                        {
+                            note = None;
+                            tracing::info!(session_id, "{LOG_PREFIX} the request December corrected was stopped: nothing said about it");
+                        }
                         if chat.thread_id == thread_id && chat.client_id == ASK_CLIENT
                             && matches!(chat.event.as_str(), "chat_done" | "chat_error")
                         {
