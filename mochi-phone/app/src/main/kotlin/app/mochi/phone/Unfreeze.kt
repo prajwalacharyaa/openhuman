@@ -25,8 +25,9 @@ import android.speech.SpeechRecognizer
  */
 object Unfreeze {
     private const val LISTEN_MS = 30_000L
-    // "Mochi" as phones mishear it (Moshi, Moti, Mosi, Muchi), one word of the sentence
-    private val NAME = Regex("m[ou]{1,2}(c{1,2}h?|tch|sh|s|t)(i|ii|ee|ie|y)s?")
+    // "Mochi" as phones mishear it (Moshi, Moti, Mosi, Muchi, Moji, Mochie), one word of the sentence, or two
+    // ("mo chi", "mo she"): 2026-11-29, December shouted "Mochi, Mochi" during a rest and nothing woke
+    private val NAME = Regex("m[ou]{1,2}(c{1,2}h?|tch|sh|s|t|j|z)(i|ii|ee|ie|y)s?")  // no plain "e": "mute", "mote" are words
     // and in Devanagari, searched in the whole sentence: where \W is ASCII-only (plain Java), splitting into words
     // breaks Devanagari apart; this works whichever way the phone's regex treats it
     private val NAME_NE = Regex("मोची|मोचि|मुची|मोशी|मोटी")
@@ -38,6 +39,17 @@ object Unfreeze {
     // the streams the recognizer's start/stop sounds play on, muted while waiting
     private val QUIET_STREAMS = intArrayOf(AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION)
     @Volatile private var startedAt = 0L
+    // "Mochi" seen in the words still being said: the wake comes this soon, with what was heard so far, unless the
+    // whole sentence arrives first (shouting "Mochi" again and again may never end a sentence)
+    private const val PARTIAL_WAKE_MS = 1_200L
+    private var partialWake: Runnable? = null
+    // how the wait went, for the server's log (counts and near-miss single words only; never a sentence)
+    private var rounds = 0
+    private var sentences = 0
+    private val errors = mutableMapOf<Int, Int>()
+    private val nearNames = linkedSetOf<String>()
+    private var lastRoundAt = 0L
+    private var fastErrors = 0
     private val main = Handler(Looper.getMainLooper())
 
     private var app: Context? = null
@@ -63,6 +75,7 @@ object Unfreeze {
         onBack = back
         listening = true
         startedAt = android.os.SystemClock.elapsedRealtime()
+        rounds = 0; sentences = 0; errors.clear(); nearNames.clear(); fastErrors = 0
         needsMic = true
         quiet(true)
         main.postDelayed({ listen() }, 300)
@@ -71,7 +84,9 @@ object Unfreeze {
 
     @Synchronized
     fun stop() {
+        if (listening) report("stopped")
         listening = false
+        partialWake = null
         main.removeCallbacksAndMessages(null)
         recognizer?.let { r -> main.post { r.destroy() } }
         recognizer = null
@@ -86,13 +101,23 @@ object Unfreeze {
         val c = app ?: return
         val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(c)
         recognizer = r
+        rounds++
+        lastRoundAt = android.os.SystemClock.elapsedRealtime()
         r.setRecognitionListener(object : RecognitionListener {
             // the whole sentence ("Mochi, what's the time?"), so it can be passed on
-            override fun onResults(results: Bundle) { if (says(results)) back(r) else done(r) }
-            override fun onSegmentResults(segmentResults: Bundle) { if (says(segmentResults)) back(r) }
+            override fun onResults(results: Bundle) { sentences++; if (says(results)) back(r) else done(r) }
+            override fun onSegmentResults(segmentResults: Bundle) { sentences++; if (says(segmentResults)) back(r) }
             override fun onEndOfSegmentedSession() = done(r)
-            override fun onPartialResults(results: Bundle) {}
-            override fun onError(error: Int) = done(r)
+            override fun onPartialResults(results: Bundle) {
+                if (partialWake != null || !says(results, partial = true)) return
+                val wake = Runnable { if (recognizer === r) back(r) }
+                partialWake = wake
+                main.postDelayed(wake, PARTIAL_WAKE_MS)
+            }
+            override fun onError(error: Int) {
+                errors[error] = (errors[error] ?: 0) + 1
+                done(r)
+            }
             override fun onReadyForSpeech(params: Bundle?) {}
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
@@ -103,6 +128,7 @@ object Unfreeze {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, LISTEN_MS)
             // one long session that hands over each sentence, instead of a round (and its sounds) per sentence;
             // a phone that can't ignores it and ends the round as before
@@ -111,21 +137,35 @@ object Unfreeze {
         main.postDelayed({ done(r) }, LISTEN_MS + 2_000)
     }
 
-    private fun says(results: Bundle): Boolean =
+    private fun says(results: Bundle, partial: Boolean = false): Boolean =
         results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().any { said ->
             val text = said.lowercase().replace("'", "")
-            val named = text.split(Regex("\\W+")).any { NAME.matches(it) } || NAME_NE.containsMatchIn(text)
+            val words = text.split(Regex("\\W+")).filter { it.isNotEmpty() }
+            val named = words.any { NAME.matches(it) } || words.zipWithNext().any { (a, b) -> NAME.matches(a + b) } ||
+                NAME_NE.containsMatchIn(text)
             val settled = !afterFreeze || android.os.SystemClock.elapsedRealtime() - startedAt > SETTLE_MS
-            (UNFREEZE.containsMatchIn(text) || (named && settled)).also { if (it) heard = said }
+            val wakes = UNFREEZE.containsMatchIn(text) || (named && settled)
+            // a near miss ("much", "mocha", "machi"): kept as the single word, so the log shows what the phone hears
+            if (!wakes && !partial) words.filter { it.length in 3..7 && it[0] == 'm' && it != "me" }.forEach {
+                if (nearNames.size < 12) nearNames.add(it)
+            }
+            wakes.also { if (it) heard = said }
         }
 
     /** Not a wake: listen again while still waiting. */
     private fun done(r: SpeechRecognizer) {
         if (recognizer !== r) return
         recognizer = null
+        partialWake?.let { main.removeCallbacks(it) }
+        partialWake = null
         r.destroy()
         if (listening && onBack != null) {
-            main.postDelayed({ if (listening) listen() }, 250) // keep listening while waiting
+            // a round that ends at once, again and again (the recognizer busy or failing): wait longer between
+            // tries instead of spinning, and say so in the log once
+            val quick = android.os.SystemClock.elapsedRealtime() - lastRoundAt < 1_500
+            fastErrors = if (quick) fastErrors + 1 else 0
+            if (fastErrors == 10) report("the recognizer keeps stopping at once")
+            main.postDelayed({ if (listening) listen() }, if (fastErrors >= 5) 2_000L else 250L) // keep listening while waiting
         } else {
             needsMic = false
         }
@@ -133,6 +173,7 @@ object Unfreeze {
 
     private fun back(r: SpeechRecognizer) {
         if (recognizer !== r) return
+        report("woke")
         listening = false
         needsMic = false
         val then = onBack
@@ -157,6 +198,17 @@ object Unfreeze {
             for (s in muted) runCatching { am.adjustStreamVolume(s, AudioManager.ADJUST_UNMUTE, 0) }
             muted.clear()
         }
+    }
+
+    /** How the wait went, to the server's app log (no AI there): rounds, errors by code, sentences heard and the
+     *  near-miss words, so a "Mochi" that woke nothing can be read afterwards (2026-11-29: there was no trace). */
+    private fun report(how: String) {
+        val c = app ?: return
+        val secs = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000
+        if (how == "woke" && secs < 60 && errors.isEmpty()) return   // a quick wake needs no note
+        Crashes.note(c, "wake listener $how after $secs s: $rounds rounds, $sentences sentences heard, errors " +
+            errors.entries.joinToString(",") { "${it.key}x${it.value}" }.ifEmpty { "none" } +
+            ", words near \"Mochi\": " + nearNames.joinToString(" ").ifEmpty { "none" })
     }
 
     /** One short buzz: Mochi heard its name. */
