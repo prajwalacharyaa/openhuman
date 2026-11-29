@@ -301,6 +301,8 @@ private fun HomeScreen(go: (String) -> Unit) {
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.amberBg)
                         .clickable(role = Role.Button) { ctx.startActivity(f.intent) }.padding(Space.l))
             }
+            // Mochi's server browser is open (or Mochi needs December in it): a tap shows the page live
+            BrowsingStrip()
             // Mochi at work: the latest step; a tap shows everything it's doing
             Doing.latestStep()?.takeIf { Doing.busy(now) }?.let { step ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.blueBg)

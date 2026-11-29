@@ -211,6 +211,11 @@ private fun LaptopPage() {
         }
         if (note.isNotBlank()) Text(note, style = Type.small, color = c.muted)
     }
+    Section("Mochi's browser on the server") {
+        Text("Logins you chose to keep (Keep this login, in the live browser view). Kept inside the server's " +
+            "encrypted vault; never for banks, payments or share trading.", style = Type.small, color = LocalMochi.current.muted)
+        KeptLogins()
+    }
     Section("Mochi's browser on your laptop") {
         var sites by remember { mutableStateOf("…") }
         androidx.compose.runtime.LaunchedEffect(Unit) {

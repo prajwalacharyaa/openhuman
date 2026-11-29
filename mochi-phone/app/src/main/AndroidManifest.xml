@@ -118,6 +118,12 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Mochi's server browser, live: watch, take over, do a login when Mochi asks (BrowserLive.kt) -->
+        <activity
+            android:name=".BrowserLiveActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
         <activity
             android:name=".DoingActivity"
             android:exported="false"

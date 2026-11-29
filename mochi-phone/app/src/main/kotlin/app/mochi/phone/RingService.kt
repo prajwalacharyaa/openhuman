@@ -118,6 +118,11 @@ class RingService : Service() {
                                     main.postDelayed({ MochiWidget.update(this) }, 300)
                                 }
                             }
+                            line.startsWith("data: ") && event == "browser" -> {
+                                runCatching { JSONObject(line.removePrefix("data: ")) }.getOrNull()?.let {
+                                    main.post { LiveBrowser.state = it }
+                                }
+                            }
                             line.startsWith("data: ") && event == "notice" -> {
                                 val notice = runCatching { JSONObject(line.removePrefix("data: ")) }.getOrNull()
                                 val id = notice?.optString("id").orEmpty()
@@ -271,6 +276,8 @@ class RingService : Service() {
                 }
             }
             return when {
+                where == "browser" -> PendingIntent.getActivity(c, code, Intent(c, BrowserLiveActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 where == "home" -> PendingIntent.getActivity(c, code, Intent(c, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
