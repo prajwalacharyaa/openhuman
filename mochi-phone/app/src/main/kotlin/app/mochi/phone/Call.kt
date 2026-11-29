@@ -850,13 +850,23 @@ object Call {
                         Crashes.note(app, "call: the unfreeze listener held the mic outside a freeze; let go")
                         continue
                     }
-                    // checking what came after "Mochi" on the phone: the recognizer needs the mic; the call stays open
-                    rec.stop()
+                    // listening for "Mochi" on the phone: the recognizer needs the mic; the call stays open.
+                    // 2026-11-29 (phone-v107 notes: 52 rounds, 49 "no match", 2 sentences in 343 s while December
+                    // called "Mochi"): a stopped recording and the call's audio mode left the recognizer near silence.
+                    // Now the call lets go of the mic entirely and the phone leaves call mode while it waits.
+                    runCatching { rec.stop() }
+                    rec.release()
+                    echo?.release(); noise?.release(); echo = null; noise = null
+                    val am = app.getSystemService(AudioManager::class.java)
+                    runCatching { am.mode = AudioManager.MODE_NORMAL }
                     while (Unfreeze.needsMic && frozen && active && ws === socket) {
                         quiet()
                         Thread.sleep(100)
                     }
-                    rec.startRecording()
+                    runCatching { am.mode = AudioManager.MODE_IN_COMMUNICATION; setSpeaker(speaker) }
+                    if (!active || ws !== socket) break
+                    rec = openMic()
+                    effects()
                     continue
                 }
                 var n = 0

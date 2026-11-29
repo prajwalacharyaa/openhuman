@@ -50,6 +50,9 @@ object Unfreeze {
     private val nearNames = linkedSetOf<String>()
     private var lastRoundAt = 0L
     private var fastErrors = 0
+    // the loudest sound the recognizer got (dB, its own scale: about -2 is silence, 10 is talking): tells "it heard
+    // nothing" (the mic was blocked) from "it heard but didn't understand"
+    private var loudest = -100f
     private val main = Handler(Looper.getMainLooper())
 
     private var app: Context? = null
@@ -75,7 +78,7 @@ object Unfreeze {
         onBack = back
         listening = true
         startedAt = android.os.SystemClock.elapsedRealtime()
-        rounds = 0; sentences = 0; errors.clear(); nearNames.clear(); fastErrors = 0
+        rounds = 0; sentences = 0; errors.clear(); nearNames.clear(); fastErrors = 0; loudest = -100f
         needsMic = true
         quiet(true)
         main.postDelayed({ listen() }, 300)
@@ -120,7 +123,7 @@ object Unfreeze {
             }
             override fun onReadyForSpeech(params: Bundle?) {}
             override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onRmsChanged(rmsdB: Float) { if (rmsdB > loudest) loudest = rmsdB }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -206,7 +209,8 @@ object Unfreeze {
         val c = app ?: return
         val secs = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000
         if (how == "woke" && secs < 60 && errors.isEmpty()) return   // a quick wake needs no note
-        Crashes.note(c, "wake listener $how after $secs s: $rounds rounds, $sentences sentences heard, errors " +
+        Crashes.note(c, "wake listener $how after $secs s: $rounds rounds, $sentences sentences heard, loudest " +
+            "${"%.1f".format(loudest)} dB, errors " +
             errors.entries.joinToString(",") { "${it.key}x${it.value}" }.ifEmpty { "none" } +
             ", words near \"Mochi\": " + nearNames.joinToString(" ").ifEmpty { "none" })
     }
