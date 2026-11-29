@@ -177,9 +177,11 @@ pub(crate) fn full_answer_note(note: &str) -> String {
     let answer = note.split_once("\n\n").map_or("", |(_, answer)| answer);
     format!(
         "(Server note, not December speaking: {ANSWER_MARK} December asked for all of it, so don't shorten it: \
-         run mochi-ask --read --start now and read out what it gives you as it is, at an even pace, then mochi-ask \
-         --read for each next part until the end, unless December stops you or asks something else. Speak as \
-         yourself (never name Claude). If it asks December to decide something, name each choice and ask.)\n\n{answer}"
+         run mochi-ask --read --start now and tell December all of what it gives you, then mochi-ask --read for \
+         each next part until the end, unless December stops you or asks something else. Say it the way you'd tell \
+         a friend, not like reading: every fact, number, name and step kept, in your own natural spoken words, \
+         relaxed and even (2026-11-29: answers read word for word sounded robotic). Speak as yourself (never name \
+         Claude). If it asks December to decide something, name each choice and ask.)\n\n{answer}"
     )
 }
 
