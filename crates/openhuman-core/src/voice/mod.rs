@@ -26,6 +26,8 @@
 // reports which side of the gate this binary landed on, so it must exist in
 // both states.
 pub mod compile_status;
+/// A call's words go to a file in the vault, not the journal (always compiled: the voice gate uses it too).
+pub(crate) mod words_log;
 pub use compile_status::VOICE_COMPILED_IN;
 
 #[cfg(feature = "voice")]

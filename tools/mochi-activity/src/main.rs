@@ -16,6 +16,8 @@
 //!   ~openhuman/.claude/projects/*/*.jsonl                 Mochi's Claude Code sessions: each tool it uses
 //!   ~openhuman/.claude/projects/*/*/subagents/*.jsonl     helper agents (meta.json: their type and task)
 //!   the journal of openhuman.service (libsystemd, no journalctl child): calls, Claude's answers on calls
+//!   ~openhuman/OpenHuman/logs/call-words.log             a call's steps with their words (in the vault since
+//!                                                        2026-11-30: the journal has only their shape)
 //!
 //! Usage:
 //!   mochi-activity                 the service
@@ -49,6 +51,7 @@ const DONE_NOTICE_STEPS: u32 = 5;
 const AGENTS_CONF: &str = "/etc/mochi/agents.json"; // Mochi's specialist agents: look, and whether a finished job notifies
 const AGENT_NOTES: &str = "/home/openhuman/OpenHuman/projects/agent-notes";
 const HELPERS_LOG: &str = "/var/lib/mochi-hiring/helpers.jsonl"; // every helper Mochi starts, for SY's hiring
+const CALL_WORDS: &str = "/home/openhuman/OpenHuman/logs/call-words.log"; // the engine's words_log
 const THREADS: &str = "/home/openhuman/OpenHuman/workspace/memory/conversations/threads.jsonl";
 const CODING_HELPERS: [&str; 6] = ["builder", "planner", "quick-edit", "Explore", "explore", "statusline-setup"];
 const FRESH: f64 = 15.0 * 60.0; // only follow transcripts written in the last 15 minutes
@@ -68,6 +71,7 @@ struct Cfg {
 
 static CFG: OnceLock<Cfg> = OnceLock::new();
 static PENDING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static VOICE: Mutex<Voice> = Mutex::new(Voice { call_task: String::new(), last_step: String::new() });
 static CALL_ON: AtomicBool = AtomicBool::new(false);
 static IDS: AtomicU64 = AtomicU64::new(0);
 static HIRE_AT: Mutex<f64> = Mutex::new(0.0);
@@ -1572,9 +1576,9 @@ mod journal {
 }
 
 fn follow_journal() {
-    let mut v = Voice::default();
     loop {
         let r = journal::follow("_SYSTEMD_UNIT=openhuman.service", |msg| {
+            let mut v = VOICE.lock().unwrap();
             for line in ulines(msg) {
                 journal_line(&mut v, &String::from_utf8_lossy(line));
             }
@@ -1586,8 +1590,47 @@ fn follow_journal() {
     }
 }
 
+/// The engine's call-words file (lines like the journal's, words included), from its end on; a new file (after
+/// the engine starts the next one, or the vault was locked and opened again) is read from its start.
+fn follow_words() {
+    let path = at(CALL_WORDS);
+    let (mut pos, mut ino) = match fs::metadata(&path) {
+        Ok(m) => (m.len(), std::os::unix::fs::MetadataExt::ino(&m)),
+        Err(_) => (0, 0),
+    };
+    let mut rest: Vec<u8> = Vec::new();
+    loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let Ok(m) = fs::metadata(&path) else { (pos, ino) = (0, 0); continue };
+        let now_ino = std::os::unix::fs::MetadataExt::ino(&m);
+        if now_ino != ino || m.len() < pos {
+            (pos, ino) = (0, now_ino);
+            rest.clear();
+        }
+        if m.len() == pos {
+            continue;
+        }
+        let Ok(mut f) = File::open(&path) else { continue };
+        if f.seek(SeekFrom::Start(pos)).is_err() {
+            continue;
+        }
+        let mut new = Vec::new();
+        if let Ok(n) = f.read_to_end(&mut new) {
+            pos += n as u64;
+            rest.extend_from_slice(&new);
+            if let Some(end) = rest.iter().rposition(|&b| b == b'\n') {
+                let whole: Vec<u8> = rest.drain(..=end).collect();
+                let mut v = VOICE.lock().unwrap();
+                for line in ulines(&whole) {
+                    journal_line(&mut v, &String::from_utf8_lossy(line));
+                }
+            }
+        }
+    }
+}
+
 fn replay_journal(root: &str) {
-    let mut v = Voice::default();
+    let mut v = VOICE.lock().unwrap();
     if let Ok(data) = fs::read(format!("{root}/journal.txt")) {
         for line in ulines(&data) {
             journal_line(&mut v, &String::from_utf8_lossy(line));
@@ -1625,6 +1668,7 @@ fn main() {
                 std::thread::spawn(sender);
             }
             std::thread::spawn(follow_journal);
+            std::thread::spawn(follow_words);
             log("following Mochi's transcripts and journal");
             follow_transcripts();
         }

@@ -411,7 +411,8 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
     ) -> TaResult<MiddlewareToolOutcome> {
         let name = call.name.clone();
         let detail = step_detail(&call.name, &call.arguments);
-        tracing::info!("[voice-live] tool {}: {}", name, detail);
+        tracing::info!("[voice-live] tool {}", crate::voice::words_log::shape(&name, &detail));
+        crate::voice::words_log::write(&format!("[voice-live] tool {name}: {detail}"));
         if let Some(guest) = guest_on() {
             if !guest_may(&call.name, &call.arguments) {
                 tracing::warn!("[voice-live] a guest is on the phone: tool refused");
@@ -484,7 +485,10 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
         }
         if let MiddlewareToolOutcome::Result(result) = &outcome {
             let text = super::tool_result_text(result);
-            tracing::info!("[voice-live] result {}: {}", name, result_line(&detail, &text, result.is_error));
+            let line = result_line(&detail, &text, result.is_error);
+            tracing::info!("[voice-live] result {name}, {} chars{} {}", text.chars().count(),
+                if result.is_error { ", failed" } else { "" }, crate::voice::words_log::IN_THE_VAULT);
+            crate::voice::words_log::write(&format!("[voice-live] result {name}: {line}"));
             if name == "shell" && !result.is_error {
                 if let Some(thread) = ctx.data.thread_id.as_deref() {
                     let command = detail.as_str();

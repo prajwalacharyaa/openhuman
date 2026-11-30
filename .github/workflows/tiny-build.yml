@@ -75,7 +75,7 @@ jobs:
         run: |
           set -o pipefail
           cargo test --manifest-path Cargo.toml -p openhuman --lib -- \
-            voice::live live_harness voice_shell voice_recap memory::lifecycle claude_session_cap layout_migration::service \
+            voice::live voice::words_log live_harness voice_shell voice_recap memory::lifecycle claude_session_cap layout_migration::service \
             protected_literal literal_credential_paths the_bus_logger_names_events security::pairing \
             memory::sources::sync memory::backfill harness_context_ladder title_and_cancellation_tests shell::tests::timeout_tests \
             web_chat::ops::start_chat web_chat::presentation \

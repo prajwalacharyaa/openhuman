@@ -614,10 +614,14 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         Outbound::Json(frame) => sink.send(json_message(&frame)).await,
                         Outbound::Audio(pcm) => sink.send(Message::Binary(pcm)).await,
                         // a retelling of Claude's answer: the answer itself is in the chat already
-                        // logged (the journal stays in memory), so "I got two replies" can be checked later
+                        // logged (its words in the vault's call-words.log), so "I got two replies" can be checked later
                         Outbound::Persist(TranscriptRole::Agent, text) if retell.skips_agent_line() => {
                             let said: String = text.chars().take(160).collect();
-                            tracing::info!(session_id, chars = text.chars().count(), said = %said, "{LOG_PREFIX} said, retelling an answer");
+                            tracing::info!(session_id, chars = text.chars().count(), "{LOG_PREFIX} said, retelling an answer {}",
+                                crate::voice::words_log::IN_THE_VAULT);
+                            crate::voice::words_log::write(&format!(
+                                "{LOG_PREFIX} said, retelling an answer session_id=\"{session_id}\" chars={} said={said:?}",
+                                text.chars().count()));
                             Ok(())
                         }
                         Outbound::Persist(role, text) => {
