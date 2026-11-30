@@ -858,3 +858,13 @@ fn a_turn_stopped_long_after_the_handoff_is_still_told() {
     checks.tool_call("shell", "mochi-ask --cancel", start);
     assert!(!checks.stopped_for_correction(start + Duration::from_secs(1)));
 }
+
+#[test]
+fn a_hand_on_nudge_carries_this_turns_words() {
+    let n = with_turn_words(PROJECT_NUDGE, "  Open jigubites.com\n in browser. ");
+    assert!(n.starts_with(PROJECT_NUDGE));
+    assert!(n.contains("December's words this turn: \"Open jigubites.com in browser.\""));
+    // nothing heard, or a nudge that hands nothing on: unchanged
+    assert_eq!(with_turn_words(PROJECT_NUDGE, " "), PROJECT_NUDGE);
+    assert_eq!(with_turn_words(BOOK_NUDGE, "tell me about the book"), BOOK_NUDGE);
+}

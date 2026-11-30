@@ -1059,6 +1059,18 @@ pub(crate) fn only_announces(text: &str) -> bool {
     !sentences[last + 1..].iter().any(|s| s.split_whitespace().count() >= 3)
 }
 
+/// A nudge that asks for a hand-on gets December's words of this turn with it. 2026-11-30: "Open jigubites.com in
+/// browser" drew the own-project nudge ("hand it on, in December's words"), and the voice handed on the turn before
+/// ("what should we focus on today?"): Claude answered the wrong request.
+pub(crate) fn with_turn_words(nudge: &str, heard: &str) -> String {
+    let heard = heard.split_whitespace().collect::<Vec<_>>().join(" ");
+    if heard.is_empty() || !nudge.contains("mochi-ask") {
+        return nudge.to_string();
+    }
+    let heard: String = heard.chars().take(600).collect();
+    format!("{nudge} December's words this turn: \"{heard}\"; hand on THESE, not an earlier request.")
+}
+
 /// How long a nudge waits before it's sent. Gemini often ends the spoken turn and starts the tool a second or
 /// two later, so a check made the moment the turn ends sees "no tool" for a turn that is about to run one
 /// (2026-11-15/16: three of eight nudges were followed by the tool within 2 s; each drew a repeated sentence).

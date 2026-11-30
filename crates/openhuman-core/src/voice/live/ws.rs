@@ -298,6 +298,8 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     // the phone's line: pinged over this connection and timed, so a slow or lossy path shows in the log
     let mut line = super::link::Line::default();
     let mut last_ping = std::time::Instant::now();
+    // December's words in the current turn (for a nudge that asks for a hand-on: handoff::with_turn_words)
+    let (mut heard, mut heard_ended) = (String::new(), false);
     loop {
         tokio::select! {
             incoming = stream.next() => {
@@ -455,7 +457,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     } else {
                         tracing::info!(session_id, kind = nudge_kind(nudge), "{LOG_PREFIX} a turn that needed a check or command ran none: nudging");
                     }
-                    let _ = sender.send_text(nudge.to_string()).await;
+                    let _ = sender.send_text(super::handoff::with_turn_words(nudge, &heard)).await;
                 }
                 if let Some(waited) = notes.tick(std::time::Instant::now()) {
                     retell.note_sent(&waited);
@@ -588,6 +590,17 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     LiveAgentEvent::Live(LiveEvent::TurnComplete { .. }) => Some(HandoffEvent::TurnComplete),
                     _ => None,
                 };
+                match &handoff_step {
+                    Some(HandoffEvent::UserSaid(text)) => {
+                        if std::mem::take(&mut heard_ended) {
+                            heard.clear();
+                        }
+                        heard.push(' ');
+                        heard.push_str(text);
+                    }
+                    Some(HandoffEvent::TurnComplete) => heard_ended = true,
+                    _ => {}
+                }
                 if let Some(step) = handoff_step {
                     // a tool started or December spoke: the nudge that waited was for a turn that wasn't over
                     if matches!(step, HandoffEvent::ToolStarted(_) | HandoffEvent::UserSaid(_)) {
