@@ -270,6 +270,22 @@ pub(crate) fn search_gate(query: &str, now: std::time::Instant) -> Result<bool, 
 
 /// A book in December's library that `query` names, from the library's catalogue (mochi-books publish): its title.
 /// A well-known book in the library was looked up on the web instead (2026-11-15, "the summary of Animal Farm").
+/// A search for a project, repo, app or tool (often by a half-remembered, misheard name) is Claude's job: the call's
+/// quick search is weak at it (2026-12-01: "Less Chat", "Fewa Chat" for fewchat, a ManyChat alternative, came back
+/// "not found" three times from the voice's own search; GitHub's topic page lists it).
+pub(crate) fn finds_a_project(query: &str) -> bool {
+    let q = format!(" {} ", query.to_lowercase());
+    [" github", " repo", " repository", "open source", "open-source", " alternative to", " alternatives to",
+     " self-hosted", " self hosted", " npm package", " library for", " app called", " tool called", " project called",
+     " project named"]
+        .iter()
+        .any(|w| q.contains(w))
+}
+
+pub(crate) const FIND_PROJECT_NOTE: &str = "Not searched: finding a project, repo or tool (often by a name half \
+remembered or misheard) is Claude's job, and it digs far deeper than this search. Hand it on now with mochi-ask \
+\"<December's words, with the name as you heard it>\" and say in a few words that you're looking it up.";
+
 pub(crate) fn library_book(query: &str, catalogue: &str) -> Option<String> {
     let q = query.to_lowercase();
     let value: serde_json::Value = serde_json::from_str(catalogue).ok()?;
@@ -452,6 +468,10 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
                     "\"{title}\" is in December's own library: answer from it, not the web. The summary: mochi-books read \
                      \"{title}\" --summary; a review: --report; reading: mochi-books read \"{title}\"; a question about \
                      it: mochi-books search \"{title}\" \"<words>\"."))));
+            }
+            if finds_a_project(query) {
+                tracing::info!("[voice-live] search for a project or tool: sent to Claude instead");
+                return Ok(MiddlewareToolOutcome::Result(TaToolResult::error(FIND_PROJECT_NOTE.to_string())));
             }
             match search_gate(query, std::time::Instant::now()) {
                 Err(note) => {

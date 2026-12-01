@@ -205,3 +205,15 @@ fn a_call_reads_git_and_linkedin_but_never_changes_them() {
         assert!(!voice_may_run(no), "{no}");
     }
 }
+
+#[test]
+fn a_project_search_goes_to_claude() {
+    // the voice's own queries on 2026-12-01
+    assert!(finds_a_project("Less Chat open source GitHub project"));
+    assert!(finds_a_project("open source alternative to ManyChat OpenChat LessChat"));
+    assert!(finds_a_project("Fewa Chat open source ManyChat alternative"));
+    // ordinary quick facts stay with the voice
+    assert!(!finds_a_project("weather in Pokhara today"));
+    assert!(!finds_a_project("recent IPOs Nepal"));
+    assert!(!finds_a_project("who won the football match yesterday"));
+}
