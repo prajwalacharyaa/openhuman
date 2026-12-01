@@ -196,6 +196,10 @@ pub async fn pre_turn(
     if !logging && !identity.recall {
         return None;
     }
+    if system_chat(&input.thread_id, Some(&input.user_text)) {
+        tracing::debug!(thread_id = %input.thread_id, "[memory:hooks] pre_turn skipped: one of the server's own chats");
+        return None;
+    }
     let bound = match engine::resolve(config).engine() {
         Ok(bound) => bound,
         Err(error) => {
@@ -514,10 +518,44 @@ pub fn small_talk(text: &str) -> bool {
     words.is_empty() || SAYS_NOTHING.contains(&words.as_str())
 }
 
+/// Chats the server starts for itself open with one of these: the night's memory digest, the re-check of a call's
+/// misses, Samir's weekly review, the monthly clean-up, an admin's correction or decisions. None of their turns go into
+/// memory as conversation (2026-12-01: they were stored like talks with December, so recall could bring back "Night
+/// memory digest..." text). Mochi still uses its memory tools inside them. Upstream did the same per agent
+/// definition (#8775 `omit_memory_log`); ours is per chat, since these run as the main agent.
+const SYSTEM_OPENINGS: &[&str] = &[
+    "(Night memory digest", "(Night re-check", "(Weekly trading review", "(Monthly memory clean-up",
+    "(Memory correction from December's admin", "(December's key decisions",
+];
+static SYSTEM_CHATS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Whether `thread_id` is one of the server's own chats: its first message (`user_text`) opened with a system line,
+/// or an earlier turn of it did.
+pub(crate) fn system_chat(thread_id: &str, user_text: Option<&str>) -> bool {
+    let mut chats = SYSTEM_CHATS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(text) = user_text {
+        let head: String = text.chars().take(600).collect();
+        if SYSTEM_OPENINGS.iter().any(|o| head.contains(o)) {
+            if !chats.iter().any(|t| t == thread_id) {
+                chats.push(thread_id.to_string());
+                if chats.len() > 200 {
+                    chats.remove(0);
+                }
+            }
+            return true;
+        }
+    }
+    chats.iter().any(|t| t == thread_id)
+}
+
 /// Logs a committed reply and queues the belief builds TinyMemory hands
 /// back. Logs instead of failing.
 pub async fn post_turn(config: &Config, identity: &ResolvedIdentity, input: PostTurnInput) {
     if !config.memory.conversations.enabled {
+        return;
+    }
+    if system_chat(&input.thread_id, None) {
+        tracing::debug!(thread_id = %input.thread_id, "[memory:hooks] post_turn skipped: one of the server's own chats");
         return;
     }
     let text = logged_reply(&input.assistant_text, &input.tool_calls);

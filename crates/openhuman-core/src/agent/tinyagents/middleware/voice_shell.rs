@@ -454,6 +454,14 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
                 call.arguments["command"] = serde_json::Value::String(named);
             }
         }
+        // before the test-call stop, so a replayed call meets the same redirect as a real one (2026-12-01)
+        if call.name.contains("web_search") {
+            let query = call.arguments.get("query").and_then(|q| q.as_str()).unwrap_or_default();
+            if finds_a_project(query) {
+                tracing::info!("[voice-live] search for a project or tool: sent to Claude instead");
+                return Ok(MiddlewareToolOutcome::Result(TaToolResult::error(FIND_PROJECT_NOTE.to_string())));
+            }
+        }
         if self.dry_run {
             let asked = call.arguments.to_string();
             tracing::info!("[voice-live] test call, not run: {} {}", name, asked.chars().take(600).collect::<String>());
@@ -468,10 +476,6 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
                     "\"{title}\" is in December's own library: answer from it, not the web. The summary: mochi-books read \
                      \"{title}\" --summary; a review: --report; reading: mochi-books read \"{title}\"; a question about \
                      it: mochi-books search \"{title}\" \"<words>\"."))));
-            }
-            if finds_a_project(query) {
-                tracing::info!("[voice-live] search for a project or tool: sent to Claude instead");
-                return Ok(MiddlewareToolOutcome::Result(TaToolResult::error(FIND_PROJECT_NOTE.to_string())));
             }
             match search_gate(query, std::time::Instant::now()) {
                 Err(note) => {

@@ -566,3 +566,17 @@ fn a_recent_phone_read_keeps_replies_out_of_memory() {
     std::fs::write(ws.path().join(PHONE_READ_MARKER), b"").unwrap();
     assert!(phone_read_recently(ws.path()), "just touched");
 }
+
+#[test]
+fn the_servers_own_chats_stay_out_of_memory() {
+    // the night digest's first message marks its chat; later turns of that chat are known by the thread alone
+    assert!(system_chat("thread-digest-1", Some("(Night memory digest, not a call; nobody is waiting. Below are ...")));
+    assert!(system_chat("thread-digest-1", None));
+    assert!(system_chat("thread-digest-1", Some("ok, and the next one?")));
+    // a host date line in front still counts
+    assert!(system_chat("thread-recheck-1", Some("Current Date & Time: 2026-12-02 02:40\n(Night re-check, not a call: ...")));
+    // December's chats and calls are logged as always
+    assert!(!system_chat("voice-1234", Some("What do you think we should focus on today?")));
+    assert!(!system_chat("voice-1234", None));
+    assert!(!system_chat("thread-9", Some("Tell me about the night memory digest")));
+}
