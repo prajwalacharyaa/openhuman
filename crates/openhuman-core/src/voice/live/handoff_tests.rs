@@ -868,3 +868,28 @@ fn a_hand_on_nudge_carries_this_turns_words() {
     assert_eq!(with_turn_words(PROJECT_NUDGE, " "), PROJECT_NUDGE);
     assert_eq!(with_turn_words(BOOK_NUDGE, "tell me about the book"), BOOK_NUDGE);
 }
+
+#[test]
+fn a_search_that_found_nothing_is_handed_on() {
+    // 2026-12-01: the voice searched itself, found nothing, and asked "want me to hand this over?" three times
+    let t0 = Instant::now();
+    let turn = |checks: &mut CallChecks, said: &str, tool: Option<&str>, reply: &str| {
+        checks.on_event(HandoffEvent::UserSaid(said), t0);
+        if let Some(tool) = tool {
+            checks.on_event(HandoffEvent::ToolStarted(tool), t0);
+        }
+        checks.on_event(HandoffEvent::AgentSaid(reply), t0);
+        checks.on_event(HandoffEvent::TurnComplete, t0)
+    };
+    let mut mochi = CallChecks::default();
+    assert_eq!(turn(&mut mochi, "Less chat. Can you search the web for that?", Some("web_search_tool"),
+        "One sec, let me check. I'm not seeing a specific open-source project called Less Chat on GitHub. Want me to \
+         hand this over to get a deeper search done?"), Some(NOT_FOUND_NUDGE));
+    assert_eq!(turn(&mut mochi, "Maybe it could be named Fewa Chat.", Some("web_search_tool"),
+        "I'm not seeing a project called Fewa Chat either. Should I hand this over for a deeper check?"),
+        Some(NOT_FOUND_NUDGE));
+    // handed on in the same turn: nothing to nudge
+    assert_eq!(turn(&mut mochi, "Search for Fewchat.", Some("shell"), "I couldn't find it myself, asking Claude now."), None);
+    // a found answer is left alone
+    assert!(!says_not_found("The share market is open today until three."));
+}

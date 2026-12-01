@@ -744,6 +744,8 @@ pub(crate) struct CallChecks {
     turn_shell: bool,
     /// The voice said it can't do something, this turn.
     cant_said: bool,
+    /// The voice said its own search found nothing (or offered to hand it on), this turn.
+    not_found_said: bool,
     /// The voice said it's watching or learning this turn, and whether it ran mochi-phone learn.
     learn_said: bool,
     learn_asked: bool,
@@ -926,6 +928,24 @@ const CANT_SAID: &[&str] = &[
     "you'll need to do", "do it yourself", "you'll have to do it", "you will have to do it",
 ];
 
+/// How the voice says its own quick search found nothing, or offers to hand it on instead of doing it (2026-12-01:
+/// "I'm not seeing a project called Less Chat. Want me to hand this over?" three times; the name was findable).
+const NOT_FOUND_SAID: &[&str] = &[
+    "couldn't find", "could not find", "can't find", "cannot find", "didn't find", "did not find", "not seeing",
+    "i don't see", "no luck", "nothing came up", "not finding", "want me to hand", "should i hand", "shall i hand",
+    "hand this over", "hand it over", "deeper search", "deeper check", "भेटिन", "फेला परेन", "फेला पार्न सकिन",
+];
+
+/// Sent when the voice's own search came up empty and it stopped or asked, instead of handing the request on.
+pub(crate) const NOT_FOUND_NUDGE: &str = "(Server check, not December speaking: your quick search found nothing and \
+you stopped or asked. Don't ask: hand it to Claude now with mochi-ask, in December's words (Claude searches far \
+deeper: other spellings, sound-alike names, lists of such things), and say in a few words what you're doing.)";
+
+pub(crate) fn says_not_found(text: &str) -> bool {
+    let text = text.to_lowercase().replace('\u{2019}', "'");
+    NOT_FOUND_SAID.iter().any(|w| text.contains(w))
+}
+
 /// ...unless it's about hearing or certainty ("I can't hear you", "I can't say for sure"), not a refusal.
 const CANT_NOT_REFUSAL: &[&str] = &[
     "hear", "understand", "catch", "make out", "wait", "guarantee", "promise", "be sure", "for sure", "सुनि",
@@ -1002,7 +1022,7 @@ pub(crate) fn nudge_kind(nudge: &str) -> &'static str {
     [
         (NUDGE, "handoff claimed"), (LOOKUP_NUDGE, "lookup"), (STATUS_NUDGE, "status"), (MEMORY_NUDGE, "memory"),
         (ANSWER_NUDGE, "answer not sent on"), (BUSY_NUDGE, "busy"), (CANCEL_NUDGE, "cancel"), (HANGING_NUDGE, "hanging"),
-        (BOOK_NUDGE, "library book"), (WORK_NUDGE, "agent work"), (CANT_NUDGE, "said it can't"), (LEARN_NUDGE, "said it's learning"),
+        (BOOK_NUDGE, "library book"), (WORK_NUDGE, "agent work"), (CANT_NUDGE, "said it can't"), (NOT_FOUND_NUDGE, "found nothing, didn't hand on"), (LEARN_NUDGE, "said it's learning"),
         (PROJECT_NUDGE, "own project"), (VERDICT_NUDGE, "answered before the answer"),
         (CORRECTION_NUDGE, "wrong request"), (DONE_NUDGE, "said done while handed on"),
         (FULL_NUDGE, "short when all was asked"),
@@ -1315,6 +1335,9 @@ impl CallChecks {
                 if says_cant(&text) {
                     self.cant_said = true;
                 }
+                if says_not_found(&text) {
+                    self.not_found_said = true;
+                }
                 if says_learning(&text) {
                     self.learn_said = true;
                 }
@@ -1370,6 +1393,7 @@ impl CallChecks {
                 let work = std::mem::take(&mut self.work_asked) && !ran;
                 let project = std::mem::take(&mut self.project_asked) && !ran && !answering;
                 let cant = std::mem::take(&mut self.cant_said) && !ran && !answering;
+                let not_found = std::mem::take(&mut self.not_found_said) && !ran && !answering;
                 let learn = (std::mem::take(&mut self.learn_said) | std::mem::take(&mut self.learn_asked))
                     && !std::mem::take(&mut self.turn_learned);
                 self.turn_learned = false;
@@ -1406,6 +1430,8 @@ impl CallChecks {
                     Some(WORK_NUDGE)
                 } else if cant {
                     Some(CANT_NUDGE)
+                } else if not_found {
+                    Some(NOT_FOUND_NUDGE)
                 } else if short_for_full {
                     Some(FULL_NUDGE)
                 } else {
