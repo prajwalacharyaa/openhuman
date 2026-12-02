@@ -893,3 +893,20 @@ fn a_search_that_found_nothing_is_handed_on() {
     // a found answer is left alone
     assert!(!says_not_found("The share market is open today until three."));
 }
+
+#[test]
+fn an_answer_offers_more_only_when_there_is_more() {
+    // 2026-12-02: a 147-character answer still ended "Do you want to hear the full details?"
+    let answer = |text: &str| WebChannelEvent {
+        event: "chat_done".into(),
+        client_id: "mochi-ask".into(),
+        thread_id: "t1".into(),
+        full_response: Some(text.into()),
+        ..Default::default()
+    };
+    let short = claude_reply_note(&answer("Hold everything today: nothing has broken."), "t1").unwrap();
+    assert!(short.contains("don't offer more"));
+    let long = format!("In short: hold everything today. Detail: {}", "MNBBL is down 4% since you bought it. ".repeat(20));
+    let long = claude_reply_note(&answer(&long), "t1").unwrap();
+    assert!(long.contains("names what the rest is about") && !long.contains("don't offer more"));
+}

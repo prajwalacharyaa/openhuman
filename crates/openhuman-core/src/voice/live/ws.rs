@@ -239,7 +239,11 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
         session_id.clone(),
         provider.clone(),
     );
-    // a test call's sentences are not December's: they stay out of memory
+    // a test call's sentences are not December's: they stay out of memory, and the night digest leaves its lines
+    // out of the day's possible mistakes by this line (2026-12-02: a replay's redirects were weighed as mistakes)
+    if dry_run {
+        tracing::info!(session_id, "{LOG_PREFIX} a test call: tools are named, never run");
+    }
     if !dry_run {
         persister = match agent {
             Some(agent) => persister.for_agent(agent.name, agent.display),
@@ -300,6 +304,10 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     let mut last_ping = std::time::Instant::now();
     // December's words in the current turn (for a nudge that asks for a hand-on: handoff::with_turn_words)
     let (mut heard, mut heard_ended) = (String::new(), false);
+    // project searches the voice gate hands to Claude itself: their start counts as a hand-on (handoff checks)
+    let mut handed_searches: std::collections::HashSet<String> = std::collections::HashSet::new();
+    // the wait while Claude works: a short line at 15 s and at 40 s (waiting.rs)
+    let mut waiting = super::waiting::Waiting::default();
     loop {
         tokio::select! {
             incoming = stream.next() => {
@@ -366,6 +374,14 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
             chat = chat_events.recv() => {
                 match chat {
                     Ok(chat) => {
+                        if chat.thread_id == thread_id && chat.client_id == ASK_CLIENT {
+                            match chat.event.as_str() {
+                                "inference_start" => waiting.handed(std::time::Instant::now()),
+                                "text_delta" => waiting.claude_text(chat.delta.as_deref().unwrap_or_default()),
+                                "chat_done" | "chat_error" => waiting.answered(),
+                                _ => {}
+                            }
+                        }
                         if chat.thread_id == thread_id {
                             match chat.event.as_str() {
                                 "inference_start" => checks.brain_started(),
@@ -463,6 +479,12 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     retell.note_sent(&waited);
                     let _ = sender.send_text(waited).await;
                 }
+                if notes.idle(now) {
+                    if let Some(line) = waiting.due(now) {
+                        tracing::info!(session_id, "{LOG_PREFIX} Claude is still working: a line to fill the wait");
+                        let _ = sender.send_text(line).await;
+                    }
+                }
             }
             event = session.recv() => {
                 let Some(event) = event else {
@@ -500,9 +522,11 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     LiveAgentEvent::Live(LiveEvent::Audio(_)) => {
                         notes.agent_audio();
                         retell.agent_spoke();
+                        waiting.sound(std::time::Instant::now());
                     }
                     LiveAgentEvent::Live(LiveEvent::InputTranscript { is_final, .. }) => {
                         notes.heard(std::time::Instant::now());
+                        waiting.sound(std::time::Instant::now());
                         if *is_final {
                             retell.user_spoke();
                             // December said something: reading pauses ("carry on" starts it again)
@@ -547,7 +571,14 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                 }
                 if let LiveAgentEvent::Live(LiveEvent::ToolCall(call)) = &event {
                     let command = call.args.get("command").and_then(serde_json::Value::as_str).unwrap_or_default();
-                    checks.tool_call(&call.name, command, std::time::Instant::now());
+                    let query = call.args.get("query").and_then(serde_json::Value::as_str).unwrap_or_default();
+                    // a project search: the voice gate hands it to Claude itself (voice_shell), so it is a hand-on
+                    if call.name.contains("web_search") && crate::agent::tinyagents::middleware::finds_a_project(query) {
+                        handed_searches.insert(call.call_id.clone());
+                        checks.tool_call("shell", "mochi-ask", std::time::Instant::now());
+                    } else {
+                        checks.tool_call(&call.name, command, std::time::Instant::now());
+                    }
                     quiet.tool_call(&call.call_id, &call.name, command);
                     if reads_phone(&call.name, &call.args) {
                         persister.mark_private(); // December's phone data stays out of memory
@@ -580,6 +611,9 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     }
                 }
                 let handoff_step = match &event {
+                    LiveAgentEvent::ToolStarted { call_id, .. } if handed_searches.remove(call_id.as_str()) => {
+                        Some(HandoffEvent::ToolStarted("shell"))
+                    }
                     LiveAgentEvent::ToolStarted { name, .. } => Some(HandoffEvent::ToolStarted(name.as_str())),
                     LiveAgentEvent::Live(LiveEvent::InputTranscript { text, is_final: true }) => {
                         Some(HandoffEvent::UserSaid(text.as_str()))

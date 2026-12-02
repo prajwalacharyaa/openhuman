@@ -110,6 +110,20 @@ impl VoiceTurns {
 
 /// Whether a tool call reads December's phone (the `mochi-phone` command
 /// through the shell tool): that exchange stays out of memory.
+/// Whether a final transcript is words someone said. Not: blank, "<no speech>" (the provider's transcript of a
+/// muted call), or markup alone such as "<!-- silence -->", which the voice model wrote as its line 21 times on
+/// 2026-11-22 and which was kept in the chat as if Mochi had said it.
+pub(crate) fn is_speech(content: &str) -> bool {
+    let mut rest = content.trim().to_string();
+    while let (Some(open), Some(close)) = (rest.find('<'), rest.find('>')) {
+        if close < open {
+            break;
+        }
+        rest.replace_range(open..=close, " ");
+    }
+    rest.chars().any(char::is_alphanumeric)
+}
+
 pub(crate) fn reads_phone(tool: &str, args: &serde_json::Value) -> bool {
     tool == "shell" && args.to_string().contains("mochi-phone")
 }
@@ -251,8 +265,7 @@ impl TranscriptPersister {
         text: &str,
     ) -> Option<ConversationMessage> {
         let content = text.trim();
-        // "<no speech>" is the provider's transcript of silence (a muted call), not a line anyone said
-        if content.is_empty() || content == "<no speech>" {
+        if !is_speech(content) {
             return None;
         }
         self.sequence += 1;
@@ -285,6 +298,9 @@ impl TranscriptPersister {
     /// Appends a final utterance to the thread. Failures are logged, never
     /// fatal: losing a transcript row must not end a live conversation.
     pub(crate) async fn save(&mut self, role: TranscriptRole, text: &str) {
+        if !is_speech(text.trim()) {
+            return; // not in the chat, the agent's notes or memory
+        }
         if let Some(memory) = self.memory.as_mut() {
             memory.record(role, text);
         }

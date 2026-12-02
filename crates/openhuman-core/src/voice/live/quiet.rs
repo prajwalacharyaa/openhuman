@@ -6,9 +6,11 @@
 
 use std::collections::HashSet;
 
-/// mochi-phone steps that change only the screen December is looking at.
+/// mochi-phone steps that change only the screen December is looking at. Not `tap`: what a tap opened is said in a
+/// few words (2026-12-02: "tap video" hit the search box and its suggestions seven times, each reply held back or a
+/// bare "Done.", until December said "you tapped the search bar, not the video").
 const SCREEN_STEPS: &[&str] = &[
-    "home", "back", "recents", "notifications", "swipe", "scroll", "app", "tap", "type", "enter", "clear", "media",
+    "home", "back", "recents", "notifications", "swipe", "scroll", "app", "type", "enter", "clear", "media",
     "screen", "open", "textonly", "search",
 ];
 

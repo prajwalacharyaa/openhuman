@@ -95,11 +95,15 @@ pub(crate) fn claude_reply_note(event: &WebChannelEvent, thread_id: &str) -> Opt
             let answer: String = without_labels(answer).chars().take(MAX_ANSWER_CHARS).collect();
             // 2026-11-21: December kept getting summaries when they needed all of it, and didn't know more was
             // there. A long answer now ends with an offer; "yes" reads it all (mochi-ask --read).
+            // 2026-12-02: every retelling ended "Do you want to hear the full details?", the same stock line, even
+            // when there was nothing more: an offer only when there is more, and it names what the rest is about.
             let offer = if has_more(&answer) {
-                " There is more than that part: end by asking in a few words whether December wants the whole \
-                 thing. On a yes, run mochi-ask --read --start and read out what it gives you, part by part."
+                " There is more than that part: end with one short, natural line that names what the rest is about, \
+                 in your own words (like \"there's more on the costs if you want it\"), never a stock question \
+                 like \"do you want the full details?\". On a yes, run mochi-ask --read --start and read out what it \
+                 gives you, part by part."
             } else {
-                ""
+                " That is all of it: don't offer more or ask whether December wants details."
             };
             Some(format!(
                 "(Server note, not December speaking: Claude finished the request you handed it. \
@@ -363,6 +367,11 @@ impl NoteGate {
     pub(crate) fn interrupted(&mut self, now: Instant) {
         self.speaking = false;
         self.heard_at = Some(now);
+    }
+
+    /// Nothing waiting, the model silent and December quiet: a line of its own may go now.
+    pub(crate) fn idle(&self, now: Instant) -> bool {
+        !self.speaking && self.user_quiet(now) && self.waiting.is_empty()
     }
 
     /// Called about once a second: notes that waited for December to finish.

@@ -161,3 +161,16 @@ fn small_talk_stays_out_of_memory() {
     turns.push(TranscriptRole::Agent, "The JiguBites fix is in review, pull request 14.");
     assert_eq!(turns.flush().len(), 2);
 }
+
+#[test]
+fn markup_alone_is_not_speech() {
+    // 2026-11-22: "<!-- silence -->" was kept 21 times as Mochi's line
+    for not_said in ["<!-- silence -->", "<no speech>", "  ", "<silence/> …", "<!-- pause --> <!-- -->"] {
+        assert!(!is_speech(not_said), "{not_said}");
+    }
+    for said in ["Done.", "ठिक छ", "Opened <b>it</b>", "2 < 3", "Samir suggests holding"] {
+        assert!(is_speech(said), "{said}");
+    }
+    let mut p = persister(std::path::Path::new("/tmp"));
+    assert!(p.message(TranscriptRole::Agent, "<!-- silence -->").is_none());
+}

@@ -30,6 +30,8 @@ mod session;
 mod table;
 mod quiet;
 #[cfg(feature = "http-server")]
+mod waiting;
+#[cfg(feature = "http-server")]
 mod timing;
 pub mod types;
 #[cfg(feature = "http-server")]

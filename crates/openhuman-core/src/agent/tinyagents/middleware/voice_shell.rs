@@ -286,6 +286,40 @@ pub(crate) const FIND_PROJECT_NOTE: &str = "Not searched: finding a project, rep
 remembered or misheard) is Claude's job, and it digs far deeper than this search. Hand it on now with mochi-ask \
 \"<December's words, with the name as you heard it>\" and say in a few words that you're looking it up.";
 
+/// The hand-on the gate makes itself for a project search (2026-12-02: after the gate's note the voice said "let me
+/// check… one sec" and ran nothing, so the search was never handed on): the `mochi-ask` command for `query`.
+pub(crate) fn project_ask(query: &str, thread: Option<&str>) -> String {
+    let words: String = query.chars().filter(|c| !matches!(c, '"' | '\\' | '`' | '$')).take(300).collect();
+    let ask = format!("mochi-ask \"Find the project, repo or tool December means (the call searched for: {})\"", words.trim());
+    with_call_thread(&ask, thread).unwrap_or(ask)
+}
+
+/// What the voice gets back once the gate has handed a project search on.
+pub(crate) fn project_handed_note(sent: &str) -> String {
+    format!("Handed to Claude already (it searches GitHub and the web far deeper than this search): {sent}. Don't \
+             search or hand it on again. Tell December in a few words you're looking it up; the answer comes on this call.")
+}
+
+/// The words of a command built by [`project_ask`]: split on spaces outside double quotes (it holds no others).
+pub(crate) fn shell_words(command: &str) -> Vec<String> {
+    let (mut words, mut word, mut quoted) = (Vec::new(), String::new(), false);
+    for c in command.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            ' ' if !quoted => {
+                if !word.is_empty() {
+                    words.push(std::mem::take(&mut word));
+                }
+            }
+            _ => word.push(c),
+        }
+    }
+    if !word.is_empty() {
+        words.push(word);
+    }
+    words
+}
+
 pub(crate) fn library_book(query: &str, catalogue: &str) -> Option<String> {
     let q = query.to_lowercase();
     let value: serde_json::Value = serde_json::from_str(catalogue).ok()?;
@@ -458,8 +492,26 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
         if call.name.contains("web_search") {
             let query = call.arguments.get("query").and_then(|q| q.as_str()).unwrap_or_default();
             if finds_a_project(query) {
+                let ask = project_ask(query, ctx.data.thread_id.as_deref());
                 tracing::info!("[voice-live] search for a project or tool: sent to Claude instead");
-                return Ok(MiddlewareToolOutcome::Result(TaToolResult::error(FIND_PROJECT_NOTE.to_string())));
+                crate::voice::words_log::write(&format!("[voice-live] tool shell: {}", step_detail("shell", &serde_json::json!({"command": ask}))));
+                if self.dry_run {
+                    tracing::info!("[voice-live] test call, not run: shell {}", serde_json::json!({"command": ask}));
+                    return Ok(MiddlewareToolOutcome::Result(TaToolResult::success(project_handed_note("(test call)"))));
+                }
+                let args = shell_words(&ask);
+                let ran = tokio::time::timeout(std::time::Duration::from_secs(30),
+                    tokio::process::Command::new(&args[0]).args(&args[1..]).kill_on_drop(true).output()).await;
+                return Ok(MiddlewareToolOutcome::Result(match ran {
+                    Ok(Ok(out)) if out.status.success() => {
+                        let sent: String = String::from_utf8_lossy(&out.stdout).trim().chars().take(400).collect();
+                        TaToolResult::success(project_handed_note(&sent))
+                    }
+                    _ => {
+                        tracing::warn!("[voice-live] the project search couldn't be handed on: the voice is told to");
+                        TaToolResult::error(FIND_PROJECT_NOTE.to_string())
+                    }
+                }));
             }
         }
         if self.dry_run {

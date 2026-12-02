@@ -217,3 +217,17 @@ fn a_project_search_goes_to_claude() {
     assert!(!finds_a_project("recent IPOs Nepal"));
     assert!(!finds_a_project("who won the football match yesterday"));
 }
+
+#[test]
+fn a_project_search_is_handed_on_by_the_gate_itself() {
+    // 2026-12-02: after the gate's note the voice said "let me check… one sec" and ran nothing
+    let ask = project_ask("open source \"ManyChat\" alternative $HOME", Some("voice-abc-123"));
+    assert_eq!(ask, "mochi-ask --thread voice-abc-123 \"Find the project, repo or tool December means (the call \
+searched for: open source ManyChat alternative HOME)\"");
+    let words = shell_words(&ask);
+    assert_eq!(words.len(), 4);
+    assert_eq!(words[0], "mochi-ask");
+    assert_eq!(words[2], "voice-abc-123");
+    assert!(words[3].starts_with("Find the project") && words[3].ends_with("HOME)"));
+    assert!(voice_may_run(&ask));
+}
