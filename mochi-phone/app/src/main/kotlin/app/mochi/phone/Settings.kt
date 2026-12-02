@@ -181,9 +181,9 @@ private fun LaptopPage() {
                 "it may do before you start; to change it, stop and start again (a new code).", style = Type.small, color = c.muted)
             Bridge.MODES.forEach { (id, name) ->
                 val detail = when (id) {
-                    "chat" -> "Chat with Mochi, drop files in, download what Mochi makes."
-                    "local" -> "Also edit a folder on that laptop; Mochi works on a copy and you OK each change back."
-                    else -> "Also edit Mochi's project clones on the server (no commits unless you ask)."
+                    "chat" -> "An editor on the files you give Mochi and the ones it makes; chat; downloads."
+                    "local" -> "Also edit a folder on that laptop (new, rename, delete, Run); you OK Mochi's changes back."
+                    else -> "Also Mochi's projects on the server: new folders, delete to a 7-day trash, Run (no commits unless you ask)."
                 }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).selectable(mode == id, role = Role.RadioButton) { mode = id }
                     .padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {

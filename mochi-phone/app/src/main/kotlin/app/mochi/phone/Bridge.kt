@@ -39,12 +39,15 @@ import javax.net.ssl.SSLContext
  * reachable. A 6-digit code pairs each laptop; sharing ends after an hour, when the hotspot goes off, or on Stop.
  * HTTPS with a certificate the server made (Chrome lets a page edit a folder on the laptop only on a secure page):
  * the browser warns once, December passes it. Plain Kotlin and OkHttp, no new library.
+ * 2026-12-02: a second port (8444) shows the project the editor's Run started (mochi-live, the server's :8450 on the
+ * tailnet), only to a laptop that paired with the code, and only while sharing projects or a laptop folder.
  */
 object Bridge {
     const val PORT = 8443
+    const val PREVIEW_PORT = 8444
     private const val FOR_MS = 60 * 60_000L
     private const val TRIES = 5
-    val MODES = listOf("chat" to "Chat only", "local" to "A folder on this laptop", "projects" to "Mochi's projects")
+    val MODES = listOf("chat" to "Shared files and chat", "local" to "A folder on this laptop", "projects" to "Mochi's projects")
     fun modeName(m: String) = MODES.firstOrNull { it.first == m }?.second ?: m
 
     class State(val running: Boolean = false, val mode: String = "chat", val url: String = "", val code: String = "",
@@ -53,6 +56,7 @@ object Bridge {
         private set
 
     @Volatile private var server: ServerSocket? = null
+    @Volatile private var preview: ServerSocket? = null
     @Volatile private var session = ""
     private val cookies = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     @Volatile private var failed = 0
@@ -105,14 +109,18 @@ object Bridge {
             val tls = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
             val socket = tls.serverSocketFactory.createServerSocket(PORT, 16, ip)
             server = socket
+            // the editor's Run: the running project, on its own port (its pages use paths from "/")
+            preview = runCatching { tls.serverSocketFactory.createServerSocket(PREVIEW_PORT, 16, ip) }.getOrNull()
             cookies.clear(); failed = 0
             state = State(true, mode, "https://${ip.hostAddress}:$PORT", newCode(), System.currentTimeMillis() + FOR_MS)
-            Thread({ accept(socket) }, "mochi-bridge").start()
+            Thread({ accept(socket, false) }, "mochi-bridge").start()
+            preview?.let { p -> Thread({ accept(p, true) }, "mochi-bridge-preview").start() }
             c.startForegroundService(Intent(c, BridgeService::class.java))
             null
         } catch (e: Exception) {
             Log.i("mochi-bridge", "couldn't start: ${e.message}")
             runCatching { server?.close() }
+            runCatching { preview?.close() }
             "Couldn't start sharing: ${e.message}"
         }
     }
@@ -122,6 +130,8 @@ object Bridge {
         val s = server
         server = null
         runCatching { s?.close() }
+        runCatching { preview?.close() }
+        preview = null
         cookies.clear()
         val was = session
         session = ""
@@ -140,10 +150,10 @@ object Bridge {
         }
     }
 
-    private fun accept(socket: ServerSocket) {
+    private fun accept(socket: ServerSocket, previewPort: Boolean) {
         while (!socket.isClosed) {
             val client = runCatching { socket.accept() }.getOrNull() ?: break
-            Thread({ runCatching { serve(client) }; runCatching { client.close() } }, "mochi-bridge-client").start()
+            Thread({ runCatching { serve(client, previewPort) }; runCatching { client.close() } }, "mochi-bridge-client").start()
         }
     }
 
@@ -160,7 +170,7 @@ object Bridge {
         }
     }
 
-    private fun serve(client: Socket) {
+    private fun serve(client: Socket, previewPort: Boolean) {
         client.soTimeout = 120_000
         val input = BufferedInputStream(client.getInputStream())
         val output = client.getOutputStream()
@@ -177,7 +187,8 @@ object Bridge {
                 if (headers.size > 60) return
             }
             if (headers["transfer-encoding"] != null) return respond(output, 411, "text/plain", "Length required".toByteArray(), close = true)
-            handle(Req(parts[0], parts[1], headers, input), output)
+            val req = Req(parts[0], parts[1], headers, input)
+            if (previewPort) handlePreview(req, output) else handle(req, output)
             if (headers["connection"].equals("close", true)) return
         }
     }
@@ -216,8 +227,20 @@ object Bridge {
         relay(r, path, length, out)
     }
 
-    /** One request to mochi-ring, its answer back; bodies in pieces (a dropped file can be 100 MB). */
-    private fun relay(r: Req, path: String, length: Long, out: OutputStream) {
+    /** The preview port: the project Run started, for a paired laptop only, never in the shared-files-only mode. */
+    private fun handlePreview(r: Req, out: OutputStream) {
+        val length = r.headers["content-length"]?.toLongOrNull() ?: 0L
+        if (!cookieOk(r) || state.mode == "chat") {
+            skip(r.input, length)
+            return respond(out, 403, "text/html; charset=utf-8", ("<p style='font:16px system-ui;padding:20px'>Open Mochi's page " +
+                "on this laptop first (with the code the phone shows), share a project or a folder, then press Run.</p>").toByteArray())
+        }
+        relay(r, r.path.substringBefore("#"), length, out, Mochi.ringUrl(app).replace(":8448", ":8450"), ring = false)
+    }
+
+    /** One request to mochi-ring (or, for the preview port, the running project), its answer back; bodies in pieces
+     *  (a dropped file can be 100 MB). */
+    private fun relay(r: Req, path: String, length: Long, out: OutputStream, base: String = Mochi.ringUrl(app), ring: Boolean = true) {
         val kind = (r.headers["content-type"] ?: "application/octet-stream").toMediaType()
         val body: RequestBody? = if (r.method == "GET" || r.method == "HEAD") null else object : RequestBody() {
             override fun contentType() = kind
@@ -233,11 +256,11 @@ object Bridge {
                 }
             }
         }
-        val req = Request.Builder().url(Mochi.ringUrl(app) + path)
-            .header("Authorization", "Bearer ${Mochi.token(app)}")
-            .header("X-Mochi-Bridge", session)
+        val builder = Request.Builder().url(base + path)
             .method(r.method, body ?: if (r.method in setOf("POST", "PUT", "DELETE")) ByteArray(0).toRequestBody() else null)
-            .build()
+        // December's token and the session go to the ring only, never to the project's own server
+        if (ring) builder.header("Authorization", "Bearer ${Mochi.token(app)}").header("X-Mochi-Bridge", session)
+        val req = builder.build()
         try {
             Mochi.http.newCall(req).execute().use { res ->
                 val stream = res.body?.byteStream()
@@ -255,7 +278,8 @@ object Bridge {
                 out.flush()
             }
         } catch (e: Exception) {
-            respond(out, 502, "text/plain", "Mochi's server isn't reachable from the phone (Tailscale off?)".toByteArray())
+            respond(out, 502, "text/plain", (if (ring) "Mochi's server isn't reachable from the phone (Tailscale off?)"
+                else "The project isn't running (yet): press Run in the editor, wait a moment, reload.").toByteArray())
         }
     }
 
