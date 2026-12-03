@@ -234,8 +234,9 @@ internal fun ChatsScreen(onBack: () -> Unit) {
                         val owner = Mochi.agentOf(t)
                         val agentInfo = owner?.let { o -> team.firstOrNull { it.name == o } }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                            if (owner != null) Mascot(Modifier.size(34.dp), mood = Mood.Idle, look = agentInfo?.look,
-                                label = Agents.display(owner, team))
+                            // every chat has its light: Mochi's blue, or the agent's colour
+                            Mascot(Modifier.size(38.dp), mood = if (current) Mood.Speaking else Mood.Idle, look = agentInfo?.look,
+                                label = owner?.let { Agents.display(it, team) } ?: "Mochi")
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(t.optString("title").ifBlank { "Conversation" }, style = Type.body.copy(fontWeight = Type.strong),
                                     color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)

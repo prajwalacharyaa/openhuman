@@ -67,7 +67,7 @@ fun SwipeRow(
                 Text(deleteLabel, style = Type.body.copy(fontWeight = Type.strong), color = Color.White)
             }
         }) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (selected) c.blueBg else c.card)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.solid).background(if (selected) c.blueBg else c.card)
             .combinedClickable(onClick = { if (selecting) onToggle() else onOpen() }, onLongClick = onToggle)
             .padding(Space.l), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.m)) {
