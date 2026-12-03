@@ -738,7 +738,9 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                     Text(l.text, style = Type.body, color = if (l.role == "user") c.muted else c.ink, textAlign = TextAlign.Center,
                         maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
-                Text(status, style = Type.small, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val secs = ((now - Call.startedAtMs) / 1000).coerceAtLeast(0)
+                Text("%d:%02d".format(secs / 60, secs % 60) + (if (status.isNotBlank()) " · $status" else ""), style = Type.small,
+                    color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Glass(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(horizontal = Space.l, vertical = Space.s).fillMaxWidth(),
                 shape = RoundedCornerShape(36.dp), padding = 8.dp) {
