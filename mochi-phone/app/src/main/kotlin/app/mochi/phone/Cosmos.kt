@@ -629,12 +629,18 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                         Box(Modifier.weight(1f).padding(vertical = Space.m)) {
                             if (ask.isEmpty()) Text(if (connected) "Ask Mochi anything…" else "Not connected: tap Saturn", style = Type.body, color = c.muted)
                             BasicTextField(ask, { ask = it }, textStyle = Type.body.copy(color = c.ink), cursorBrush = SolidColor(c.ink), maxLines = 4,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+                                    imeAction = androidx.compose.ui.text.input.ImeAction.Send),
+                                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = {
+                                    if (ask.isNotBlank()) { MainActivity.openChat(ctx, text = ask.trim(), send = true); ask = "" }
+                                }),
                                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Ask Mochi" })
                         }
                         val sendIt = ask.isNotBlank()
                         Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF5B8CFF), c.coral)))
                             .clickable(role = Role.Button) {
-                                if (sendIt) { MainActivity.openChat(ctx, new = true, text = ask.trim(), send = true); ask = "" } else talk()
+                                if (sendIt) { MainActivity.openChat(ctx, text = ask.trim(), send = true); ask = "" } else talk()
                             }.semantics { contentDescription = if (sendIt) "Send" else "Talk to Mochi" }, contentAlignment = Alignment.Center) {
                             LineIcon(if (sendIt) Icons2.Send else Icons2.Mic, Color.White, 22.dp)
                         }
