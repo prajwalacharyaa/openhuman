@@ -173,7 +173,8 @@ private fun App(tab: String, setTab: (String) -> Unit) {
         "maps" -> MapsHub(view.ifBlank { "work" }, go = setTab) { setTab("home") }
         "command" -> CommandScreen(go = setTab) { setTab("home") }
         "settings" -> SettingsScreen { setTab("home") }
-        else -> TodayScreen { setTab(it) }
+        "today" -> TodayScreen { setTab(it) }
+        else -> CosmosScreen { setTab(it) }
     }
 }
 

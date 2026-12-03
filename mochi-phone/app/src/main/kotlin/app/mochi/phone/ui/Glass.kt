@@ -159,7 +159,7 @@ fun FloatingNav(selected: String, go: (String) -> Unit, talk: () -> Unit, modifi
     Glass(modifier, shape = shape, padding = 6.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            NavItem("Today", Icons2.Home, selected == "today", Modifier.weight(1f)) { go("home") }
+            NavItem("Home", Icons2.Home, selected == "today", Modifier.weight(1f)) { go("home") }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(58.dp).shadow(14.dp, CircleShape, ambientColor = c.coral, spotColor = c.coral)
                     .clip(CircleShape).background(c.coral).clickable(role = Role.Button, onClick = talk)
