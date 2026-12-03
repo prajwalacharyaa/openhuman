@@ -192,7 +192,9 @@ internal fun TodayScreen(go: (String) -> Unit) {
                         }
                     }
                     // greeting, the day, and how the server is
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                    app.mochi.phone.ui.Orb(Modifier.size(52.dp), busy = work != null)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(greeting(), style = Type.display, color = c.ink)
                         Text(java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM")),
                             style = Type.small, color = c.muted)
@@ -219,6 +221,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
                             .map { "${it.key.replaceFirstChar { ch -> ch.uppercase() }} ${Doing.fmt(it.value.total)}" } +
                             (if (gemini > 0) listOf("Gemini ≈${Doing.fmt(gemini)}") else emptyList())
                         if (used.isNotEmpty()) Text("Today: " + used.joinToString(" · "), style = Type.small, color = c.muted)
+                    }
                     }
                     if (configured && !RingService.connected) {
                         Glass(tint = c.stuck.copy(alpha = 0.16f)) {

@@ -77,7 +77,7 @@ val DarkColors = MochiColors(
     dark = true,
 )
 
-val LocalMochi = staticCompositionLocalOf { LightColors }
+val LocalMochi = staticCompositionLocalOf { DarkColors }
 
 /** The four text sizes (13 / 15 / 17 / 24) in two weights. */
 object Type {
