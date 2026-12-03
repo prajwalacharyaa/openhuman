@@ -278,8 +278,8 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
     val pulses = remember { ArrayList<Pulse>() }
     val lit = remember { HashMap<String, Long>() }
     var seen by remember { mutableIntStateOf(-1) }
-    val size = Doing.events.size
-    LaunchedEffect(size, team) {
+    val evCount = Doing.events.size
+    LaunchedEffect(evCount, team) {
         val nowMs = System.currentTimeMillis()
         val list = Doing.events.toList()
         val start = if (seen < 0) list.size else seen.coerceAtMost(list.size)
