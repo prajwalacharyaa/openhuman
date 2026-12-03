@@ -210,8 +210,8 @@ private class Mote(val rx: Float, val ry: Float, val sp: Float, val ph: Float, v
 
 private val motes: List<Mote> by lazy {
     val rnd = Random(3)
-    List(60) { Mote(0.28f + rnd.nextFloat() * 0.62f, 0.2f + rnd.nextFloat() * 0.7f, (0.04f + rnd.nextFloat() * 0.1f) * (if (rnd.nextBoolean()) 1 else -1),
-        rnd.nextFloat() * 6.28f, 0.6f + rnd.nextFloat() * 1.3f) }
+    List(40) { Mote(0.28f + rnd.nextFloat() * 0.62f, 0.2f + rnd.nextFloat() * 0.7f, (0.04f + rnd.nextFloat() * 0.1f) * (if (rnd.nextBoolean()) 1 else -1),
+        rnd.nextFloat() * 6.28f, 0.6f + rnd.nextFloat() * 1.1f) }
 }
 
 private fun bez(a: Offset, c: Offset, b: Offset, f: Float): Offset {
@@ -219,28 +219,89 @@ private fun bez(a: Offset, c: Offset, b: Offset, f: Float): Offset {
     return Offset(g * g * a.x + 2 * g * f * c.x + f * f * b.x, g * g * a.y + 2 * g * f * c.y + f * f * b.y)
 }
 
-/** Where the agent lights sit: around the figure, drifting slowly. */
-private fun nodeAt(i: Int, n: Int, t: Float, w: Float, h: Float): Offset {
-    val outer = n > 6 && i % 2 == 1
-    val ang = 2 * PI.toFloat() * i / max(1, n) - PI.toFloat() / 2f + t * 0.025f * (if (outer) -1 else 1)
-    val rx = w * (if (outer) 0.42f else 0.36f)
-    val ry = h * (if (outer) 0.40f else 0.32f)
+/** A node on Home: one of Mochi's abilities ([lane] = the activity feed's lane) or one of its agents. */
+internal class HNode(val id: String, val label: String, val color: Color, val lane: String? = null, val agent: Agents.Agent? = null)
+
+/** What Mochi actually works with, by how often it is used (2026-12-03 feed: Claude, phone, server, memory, web, GitHub). */
+internal val LANE_NODES = listOf(
+    HNode("brain", "Claude", Color(0xFFB59CFF), "brain"),
+    HNode("phone", "Phone", Color(0xFFFFB86B), "phone"),
+    HNode("server", "Server", Color(0xFF9CE37F), "server"),
+    HNode("memory", "Memory", Color(0xFF7FE3D9), "memory"),
+    HNode("web", "Web", Color(0xFF6FB6FF), "web"),
+    HNode("github", "GitHub", Color(0xFFDADCF0), "github"),
+)
+
+/** Light travelling along a link: Mochi reaching out to an ability or agent, an agent using a tool or asking another
+ *  agent, or a result coming back. [back] = the dimmer return flow. */
+private class Pulse(val from: String, val to: String, val at: Long, val color: Color, val back: Boolean)
+
+private const val FLY_MS = 900L
+private const val LIT_MS = 7_000L
+
+/** Abilities on an inner ring, agents on an outer one turning the other way; both drift slowly. */
+private fun ringPos(i: Int, n: Int, outer: Boolean, t: Float, w: Float, h: Float): Offset {
+    val ang = 2 * PI.toFloat() * i / max(1, n) - PI.toFloat() / 2f + (if (outer) PI.toFloat() / max(1, n) else 0f) +
+        t * 0.02f * (if (outer) -1 else 1)
+    val rx = w * (if (outer) 0.43f else 0.31f)
+    val ry = h * (if (outer) 0.42f else 0.27f)
     return Offset(w / 2 + cos(ang) * rx, h * 0.5f + sin(ang) * ry)
+}
+
+/** Which node an activity event belongs to, and where its light comes from. */
+private fun route(e: Doing.Event, team: List<Agents.Agent>): Pair<String, String>? {
+    val agentOf = { n: String -> team.firstOrNull { it.name.equals(n, true) || it.display.equals(n, true) } }
+    if (e.who.startsWith("Helper: ")) {
+        val me = agentOf(e.who.removePrefix("Helper: ")) ?: return null
+        // an agent asking another agent
+        team.firstOrNull { it.name != me.name && e.text.contains(it.display, ignoreCase = true) }?.let { return "a:" + me.name to "a:" + it.name }
+        val lane = LANE_NODES.firstOrNull { it.lane == e.lane }
+        return if (lane != null) "a:" + me.name to lane.id else "core" to "a:" + me.name
+    }
+    if (e.lane == "helper") {
+        val who = team.firstOrNull { e.text.contains(it.display, ignoreCase = true) } ?: return null
+        return "core" to "a:" + who.name
+    }
+    val lane = LANE_NODES.firstOrNull { it.lane == e.lane } ?: return null
+    return "core" to lane.id
 }
 
 /** 0 idle, 1 listening, 2 talking, 3 muted / resting. */
 @Composable
 private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode: Int, mochiWorking: Boolean,
-                  time: State<Float>, onAgent: (Agents.Agent) -> Unit, onMochi: () -> Unit, modifier: Modifier) {
-    val glowTarget = when {
-        !connected -> 0.16f
-        mode == 3 -> 0.5f
-        else -> 1f
-    }
-    val glow by animateFloatAsState(glowTarget, tween(1200), label = "glow")
+                  time: State<Float>, onAgent: (Agents.Agent) -> Unit, onLane: (HNode) -> Unit, onMochi: () -> Unit, modifier: Modifier) {
     val dim by animateFloatAsState(if (connected) 1f else 0.35f, tween(1200), label = "dim")
     val label = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
-    val busy = team.map { Agents.working(it.name, now) }
+    val initial = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true } }
+    val agentNodes = remember(team) { team.map { HNode("a:" + it.name, it.display, it.color, agent = it) } }
+    // the light show follows the activity feed: each new event sends a pulse; a node stays lit a few seconds after
+    val pulses = remember { ArrayList<Pulse>() }
+    val lit = remember { HashMap<String, Long>() }
+    var seen by remember { mutableIntStateOf(-1) }
+    val size = Doing.events.size
+    LaunchedEffect(size, team) {
+        val nowMs = System.currentTimeMillis()
+        val list = Doing.events.toList()
+        val start = if (seen < 0) list.size else seen.coerceAtMost(list.size)
+        // on first look, what happened in the last seconds is shown as lit, without replaying old pulses
+        if (seen < 0) list.filter { nowMs - it.at < LIT_MS }.forEach { e -> route(e, team)?.let { (_, to) -> lit[to] = it.at } }
+        for (e in list.subList(start, list.size)) {
+            val (from, to) = route(e, team) ?: continue
+            val col = (LANE_NODES.firstOrNull { it.id == to } ?: agentNodes.firstOrNull { it.id == to })?.color ?: Color.White
+            val back = e.kind == "line"
+            pulses += if (back) Pulse(to, from, nowMs, col, true) else Pulse(from, to, nowMs, col, false)
+            lit[to] = nowMs + FLY_MS
+            if (from != "core") lit[from] = nowMs
+        }
+        while (pulses.size > 24) pulses.removeAt(0)
+        seen = list.size
+    }
+    fun positions(t: Float, w: Float, h: Float): Map<String, Offset> {
+        val m = HashMap<String, Offset>()
+        LANE_NODES.forEachIndexed { i, n -> m[n.id] = ringPos(i, LANE_NODES.size, false, t, w, h) }
+        agentNodes.forEachIndexed { i, n -> m[n.id] = ringPos(i, agentNodes.size, true, t, w, h) }
+        return m
+    }
     Canvas(modifier.pointerInput(Unit) {
         detectTransformGestures { _, pan, zoom, _ ->
             FigureState.dragYaw += pan.x * 0.008f
@@ -249,65 +310,72 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
         }
     }.pointerInput(team, connected) {
         detectTapGestures { p ->
-            val t = time.value
-            val d = density
-            var hit: Agents.Agent? = null
-            var bestD = 30f * d
-            team.forEachIndexed { i, a ->
-                val o = nodeAt(i, team.size, t, size.width.toFloat(), size.height.toFloat())
-                val dd = (o - p).getDistance()
-                if (dd < bestD) { bestD = dd; hit = a }
-            }
-            val onFigure = kotlin.math.abs(p.x - size.width / 2f) < size.width * 0.32f && kotlin.math.abs(p.y - size.height / 2f) < size.height * 0.34f
+            val pos = positions(time.value, size.width.toFloat(), size.height.toFloat())
+            val hit = pos.entries.minByOrNull { (it.value - p).getDistance() }?.takeIf { (it.value - p).getDistance() < 34f * density }?.key
+            val onFigure = kotlin.math.abs(p.x - size.width / 2f) < size.width * 0.30f && kotlin.math.abs(p.y - size.height / 2f) < size.height * 0.30f
             when {
-                hit != null -> onAgent(hit!!)
+                hit != null && hit.startsWith("a:") -> agentNodes.firstOrNull { it.id == hit }?.agent?.let(onAgent)
+                hit != null -> LANE_NODES.firstOrNull { it.id == hit }?.let(onLane)
                 onFigure -> onMochi()
             }
         }
     }) {
         val t = time.value
-        val w = size.width
-        val h = size.height
+        val nowMs = System.currentTimeMillis()
+        val w = this.size.width
+        val h = this.size.height
         val d = this.density
         val fig = h * 0.58f
         val cx = w / 2
-        val top = h * 0.5f - fig / 2
+        val core = Offset(cx, h * 0.5f + (0.27f - FigureState.focus()) * fig * FigureState.zoom)
+        val pos = positions(t, w, h)
+        fun posOf(id: String) = if (id == "core") core else pos[id] ?: core
+        fun litK(id: String): Float { val at = lit[id] ?: return 0f; val age = nowMs - at; return if (age < 0) 0f else (1f - age / LIT_MS.toFloat()).coerceIn(0f, 1f) }
+        fun ctrl(a: Offset, b: Offset) = Offset((a.x + b.x) / 2f + (a.y - b.y) * 0.18f, (a.y + b.y) / 2f - (b.x - a.x) * 0.18f)
 
-        // motes: little lights drifting around
-        val count = min(60, 14 + team.size * 4)
-        for (i in 0 until count) {
-            val m = motes[i]
+        // drifting motes
+        for (m in motes) {
             val a = t * m.sp + m.ph
             val p = Offset(cx + cos(a) * m.rx * w * 0.5f, h * 0.5f + sin(a * 1.3f) * m.ry * h * 0.5f)
-            drawCircle(Color(0xFFBFD8FF).copy(alpha = (0.18f + 0.22f * (0.5f + 0.5f * sin(t * 0.8f + m.ph))) * dim), m.r * d, p)
+            drawCircle(Color(0xFFBFD8FF).copy(alpha = (0.12f + 0.18f * (0.5f + 0.5f * sin(t * 0.8f + m.ph))) * dim), m.r * d, p)
         }
 
-        // links: faint always, lit and flowing while an agent works
-        val pos = team.indices.map { nodeAt(it, team.size, t, w, h) }
-        val core = Offset(cx, h * 0.5f + (0.27f - FigureState.focus()) * fig * FigureState.zoom)
-        team.forEachIndexed { i, a ->
-            val o = pos[i]
-            val mid = Offset((o.x + core.x) / 2f + (o.y - core.y) * 0.12f, (o.y + core.y) / 2f - (o.x - core.x) * 0.12f)
-            val path = Path().apply { moveTo(o.x, o.y); quadraticTo(mid.x, mid.y, core.x, core.y) }
-            val on = connected && busy[i]
-            drawPath(path, a.color.copy(alpha = if (on) 0.55f else 0.10f * dim), style = Stroke(width = (if (on) 1.8f else 1f) * d))
-            if (on) for (k in 0 until 3) {
-                val f = (t * 0.5f + k / 3f) % 1f
-                val q = bez(o, mid, core, f)
-                drawCircle(a.color.copy(alpha = 0.28f), 6f * d, q)
-                drawCircle(Color.White.copy(alpha = 0.9f), 2.2f * d, q)
+        // the constellation: every node linked to Mochi, the abilities to each other; links of working nodes glow
+        val all = LANE_NODES + agentNodes
+        for (n in all) {
+            val o = pos[n.id] ?: continue
+            val k = if (connected) litK(n.id) else 0f
+            val c = ctrl(core, o)
+            val path = Path().apply { moveTo(core.x, core.y); quadraticTo(c.x, c.y, o.x, o.y) }
+            drawPath(path, Color.White.copy(alpha = 0.05f * dim), style = Stroke(width = 0.8f * d))
+            if (k > 0f) {
+                drawPath(path, n.color.copy(alpha = 0.18f * k), style = Stroke(width = 5f * d))
+                drawPath(path, n.color.copy(alpha = 0.65f * k), style = Stroke(width = 1.4f * d))
             }
         }
-        // agents talking to each other: a lit link between two working agents
-        for (i in team.indices) for (j in i + 1 until team.size) {
-            val both = connected && busy[i] && busy[j]
-            if (!both && j != i + 1) continue
-            val a = pos[i]
-            val c = pos[j]
-            drawLine(if (both) Color.White.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.04f * dim), a, c, strokeWidth = (if (both) 1.4f else 0.8f) * d)
-            if (both) for (k in 0 until 2) {
-                val f = (t * 0.6f + k / 2f) % 1f
-                drawCircle(Color.White.copy(alpha = 0.9f), 2f * d, Offset(a.x + (c.x - a.x) * f, a.y + (c.y - a.y) * f))
+        for (i in LANE_NODES.indices) {
+            val a = pos[LANE_NODES[i].id] ?: continue
+            val b = pos[LANE_NODES[(i + 1) % LANE_NODES.size].id] ?: continue
+            drawLine(Color.White.copy(alpha = 0.035f * dim), a, b, strokeWidth = 0.7f * d)
+        }
+
+        // the pulses: a bright head with a fading tail, along the curve
+        if (connected) {
+            pulses.removeAll { nowMs - it.at > FLY_MS + 200 }
+            for (p in pulses) {
+                val f = ((nowMs - p.at) / FLY_MS.toFloat()).coerceIn(0f, 1f)
+                val a = posOf(p.from)
+                val b = posOf(p.to)
+                val c = if (p.from == "core") ctrl(a, b) else if (p.to == "core") ctrl(b, a) else Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f - 30f * d)
+                val ease = f * f * (3 - 2 * f)
+                for (k in 6 downTo 0) {
+                    val ff = (ease - k * 0.035f).coerceIn(0f, 1f)
+                    val q = bez(a, c, b, ff)
+                    val fade = 1f - k / 7f
+                    drawCircle(p.color.copy(alpha = (if (p.back) 0.25f else 0.4f) * fade), (6f - k * 0.5f) * d, q)
+                }
+                val head = bez(a, c, b, ease)
+                drawCircle(Color.White.copy(alpha = if (p.back) 0.55f else 0.95f), (if (p.back) 1.8f else 2.6f) * d, head)
             }
         }
 
@@ -318,18 +386,26 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
                 style = Stroke(width = 1.5f * d))
         }
 
-        // the agents: glowing lights with their names
+        // the nodes: a glass disc with its colour round the edge, lit while it works, its name under it
         label.textSize = 11f * d
-        team.forEachIndexed { i, a ->
-            val o = pos[i]
-            val on = connected && busy[i]
-            val pulse = 0.5f + 0.5f * sin(t * 3f + i)
-            drawCircle(Brush.radialGradient(listOf(a.color.copy(alpha = (if (on) 0.5f else 0.16f) * dim), Color.Transparent), o, 26f * d), 26f * d, o)
-            drawCircle(a.color.copy(alpha = (if (on) 1f else 0.7f) * dim), (if (on) 6.5f + 1.5f * pulse else 5f) * d, o)
-            drawCircle(Color.White.copy(alpha = (if (on) 0.9f else 0.45f) * dim), 2.4f * d, o)
-            if (on) drawCircle(a.color.copy(alpha = (1f - pulse) * 0.5f), (8f + 12f * pulse) * d, o, style = Stroke(width = 1.2f * d))
-            label.color = Color.White.copy(alpha = (if (on) 0.95f else 0.6f) * dim).toArgb()
-            drawIntoCanvas { it.nativeCanvas.drawText(a.display, o.x, o.y + 22f * d, label) }
+        initial.textSize = 13f * d
+        for (n in all) {
+            val o = pos[n.id] ?: continue
+            val k = if (connected) litK(n.id) else 0f
+            val isAgent = n.agent != null
+            val r = (if (isAgent) 16f else 13f) * d
+            val beat = 0.5f + 0.5f * sin(t * 4f)
+            drawCircle(Brush.radialGradient(listOf(n.color.copy(alpha = (0.10f + 0.45f * k) * dim), Color.Transparent), o, r * 2.6f), r * 2.6f, o)
+            drawCircle(Color(0xFF0B0E22).copy(alpha = 0.78f), r, o)
+            drawCircle(n.color.copy(alpha = (0.10f + 0.30f * k) * dim), r, o)
+            drawCircle(n.color.copy(alpha = (0.45f + 0.55f * k) * dim), r, o, style = Stroke(width = (1.2f + 1.2f * k) * d))
+            if (k > 0.05f) drawCircle(n.color.copy(alpha = k * (1f - beat) * 0.6f), r + (4f + 10f * beat) * d, o, style = Stroke(width = 1f * d))
+            if (isAgent) {
+                initial.color = Color.White.copy(alpha = (0.75f + 0.25f * k) * dim).toArgb()
+                drawIntoCanvas { it.nativeCanvas.drawText(n.label.take(1).uppercase(), o.x, o.y + 4.6f * d, initial) }
+            } else drawCircle(n.color.copy(alpha = (0.6f + 0.4f * k) * dim), (2.6f + 1.6f * k) * d, o)
+            label.color = Color.White.copy(alpha = (0.55f + 0.4f * k) * dim).toArgb()
+            drawIntoCanvas { it.nativeCanvas.drawText(n.label, o.x, o.y + r + 13f * d, label) }
         }
     }
 }
@@ -344,7 +420,7 @@ internal fun CosmosScreen(go: (String) -> Unit) {
     CompositionLocalProvider(LocalMochi provides DarkColors) { CosmosBody(go, ctx) }
 }
 
-private enum class Sheet { None, Server, Mochi, Agent }
+private enum class Sheet { None, Server, Mochi, Agent, Lane }
 
 @Composable
 private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
@@ -364,6 +440,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
     var update by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(Sheet.None) }
     var picked by remember { mutableStateOf<Agents.Agent?>(null) }
+    var lane by remember { mutableStateOf<HNode?>(null) }
     var tokens by remember { mutableStateOf<Map<String, Doing.Tokens>>(emptyMap()) }
     // the server's answer: only asked for while the Saturn sheet is open
     var probing by remember { mutableStateOf(false) }
@@ -433,7 +510,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
     Box(Modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) { sky(0f) } // only seen if the phone can't do 3D
         FigureGL(Modifier.fillMaxSize())
-        Scene(team, now, connected, mode, mochiWorking, time, onAgent = ::openAgent, onMochi = { sheet = Sheet.Mochi },
+        Scene(team, now, connected, mode, mochiWorking, time, onAgent = ::openAgent, onLane = { lane = it; sheet = Sheet.Lane }, onMochi = { sheet = Sheet.Mochi },
             modifier = Modifier.fillMaxSize().systemBarsPadding().padding(top = 64.dp, bottom = 120.dp).onGloballyPositioned {
                 val r = it.boundsInRoot(); FigureState.cx = r.center.x; FigureState.cy = r.center.y; FigureState.fig = r.height * 0.58f
             })
@@ -509,6 +586,11 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                 Sheet.Agent -> picked?.let { a ->
                     Box(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = 104.dp, start = Space.l, end = Space.l)) {
                         AgentSheet(a, now, tokens[a.name], connected) { sheet = Sheet.None }
+                    }
+                }
+                Sheet.Lane -> lane?.let { n ->
+                    Box(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = 104.dp, start = Space.l, end = Space.l)) {
+                        LaneSheet(n, now, connected, go) { sheet = Sheet.None }
                     }
                 }
                 else -> {}
@@ -644,6 +726,35 @@ private fun AgentSheet(a: Agents.Agent, now: Long, tokens: Doing.Tokens?, connec
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             Pill("Open ${a.display}", false, Modifier.weight(1f)) { close(); AgentsActivity.open(ctx, a.name) }
+            Pill("Close", true, Modifier.weight(1f)) { close() }
+        }
+    }
+}
+
+/** What Mochi did lately with one ability (Claude, Phone, Server, Memory, Web, GitHub), from the activity feed. */
+@Composable
+private fun LaneSheet(n: HNode, now: Long, connected: Boolean, go: (String) -> Unit, close: () -> Unit) {
+    val c = LocalMochi.current
+    val steps = Doing.events.filter { it.lane == n.lane && it.kind == "step" }.takeLast(5)
+    val working = connected && steps.lastOrNull()?.let { now - it.at < Doing.BUSY_MS } == true
+    Glass(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            Box(Modifier.size(14.dp).clip(CircleShape).background(n.color))
+            Text(n.label, style = Type.title, color = c.ink, modifier = Modifier.weight(1f))
+            StateDot(if (working) Phase.Live else Phase.Wait, 18.dp)
+            Text(if (working) "in use" else "idle", style = Type.small.copy(fontWeight = Type.strong), color = c.muted)
+        }
+        if (steps.isEmpty()) Text("Not used lately.", style = Type.body, color = c.muted)
+        else steps.reversed().forEach { e ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                Text("•", style = Type.small, color = n.color)
+                Text(e.text, style = Type.small, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(DateUtils.getRelativeTimeSpanString(e.at, now, DateUtils.SECOND_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString(),
+                    style = Type.small, color = c.muted)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            Pill("Open work map", false, Modifier.weight(1f)) { close(); go("maps:work") }
             Pill("Close", true, Modifier.weight(1f)) { close() }
         }
     }
