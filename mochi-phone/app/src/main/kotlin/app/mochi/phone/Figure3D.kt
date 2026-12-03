@@ -363,9 +363,26 @@ private class FigureRenderer(private val ctx: Context) : GLSurfaceView.Renderer 
 }
 
 internal class FigureView(c: Context) : GLSurfaceView(c) {
+    /** Frames are asked for on the screen's own beat: every beat while something happens, every other beat (30 a
+     *  second, evenly spaced) when all is quiet for 10 s: a touch, a call, Mochi working or reaching out wakes it. */
+    private var running = false
+    private var beat = 0L
+    private val tick = object : android.view.Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!running) return
+            beat++
+            val now = System.currentTimeMillis()
+            val quiet = now - FigureState.touchedAt > 10_000 && now - FigureState.flashAt > 10_000 &&
+                FigureState.energy <= 0.5f && !Call.active
+            if (!quiet || beat % 2 == 0L) requestRender()
+            android.view.Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+    private fun start() { if (!running) { running = true; android.view.Choreographer.getInstance().postFrameCallback(tick) } }
+    private fun stop() { running = false; android.view.Choreographer.getInstance().removeFrameCallback(tick) }
     private val watcher = object : DefaultLifecycleObserver {
-        override fun onResume(owner: LifecycleOwner) { this@FigureView.onResume() }
-        override fun onPause(owner: LifecycleOwner) { this@FigureView.onPause() }
+        override fun onResume(owner: LifecycleOwner) { this@FigureView.onResume(); start() }
+        override fun onPause(owner: LifecycleOwner) { stop(); this@FigureView.onPause() }
     }
     private var owner: LifecycleOwner? = null
 
@@ -374,15 +391,17 @@ internal class FigureView(c: Context) : GLSurfaceView(c) {
         setEGLConfigChooser(8, 8, 8, 8, 0, 0)
         holder.setFormat(PixelFormat.OPAQUE)
         setRenderer(FigureRenderer(c.applicationContext))
-        renderMode = RENDERMODE_CONTINUOUSLY
+        renderMode = RENDERMODE_WHEN_DIRTY
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         owner = findViewTreeLifecycleOwner()?.also { it.lifecycle.addObserver(watcher) }
+        start()
     }
 
     override fun onDetachedFromWindow() {
+        stop()
         owner?.lifecycle?.removeObserver(watcher)
         owner = null
         super.onDetachedFromWindow()
