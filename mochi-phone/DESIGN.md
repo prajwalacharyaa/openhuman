@@ -1,5 +1,28 @@
 # Mochi phone: design
 
+## 2026-12-03: Liquid Glass (this replaces "Soft Bento" below where they differ)
+Chosen with December after two rounds of mockups (artboards kept in the Claude canvas "Mochi app redesign").
+- **Look.** A wallpaper of three soft glows (orange, violet, pink) under translucent glass panels with a thin bright
+  edge; ink text; dark and light follow the phone. The glows are smooth gradients (no live blur: cheap on battery).
+  **Less glass** (Settings > Appearance) makes the panels solid and calms the wallpaper. Code: `ui/Theme.kt`
+  (tokens), `ui/Glass.kt` (`wallpaper`, `Glass`, `FloatingNav`, `StateDot`, `Look`). Every screen gets it through the
+  tokens, so `Tile`, `Pill`, `Field` and the old screens are glass too.
+- **Today** (`Today.kt`) answers three questions in order: NEEDS YOU (approvals, each answerable on its card; at most 3,
+  "+N more"), NOW (the request Mochi is on as a small flow, with a red "stuck" state after 150 s without a step), SINCE
+  YOU LOOKED (notices). Then the latest chat. The bar is Today · Talk · Maps; Settings is the avatar.
+- **Safety.** A swipe never approves; Approve is a button, and a LinkedIn post or an email asks once more. Notices
+  on the lock screen say only "Mochi has something for you"; the words show after unlocking.
+- **Command bar** (`Command.kt`): one box for live work, places, helpers, jobs and memories, and "Ask Mochi".
+- **Maps** (`MapsHub.kt`, `Graph.kt`): Work flow (finished steps fold, a slider replays, stuck is red), Memory around a
+  topic, Agents and their schedule, Server (what runs, what sleeps until opened), Projects. Pan, pinch or +/-; every
+  map also has "Show as list". Only data the server really reported is drawn (`/stats` carries services and jobs from
+  `mochi-status-write`).
+- **Each state is a shape, a colour and words** (✓ done, ● working, ◌ waiting, ? needs you, ! stuck): colour is never
+  the only signal. Orange means work in progress; gold means it needs December.
+- **Not built yet:** "Why did Mochi say that?" (needs the engine to record what each answer used), real tool-step
+  names in the flow (the engine drops Claude's tool steps), the pinned working notification, the home-screen widget in
+  glass, the call screen's glass orb.
+
 The look and the rules every screen follows. Chosen with December on 2026-11-08 (direction "Soft Bento", tuned
 for fewer taps); principles from the vetted design skill `ceorkm/mobile-app-ui-design` (8-point grid, ≤4 text
 sizes / 2 weights, 60/30/10 colour, thumb zone, every state designed). Code: `app/src/main/kotlin/app/mochi/phone/ui/`.

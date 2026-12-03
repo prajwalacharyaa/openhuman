@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -157,7 +158,7 @@ fun FloatingNav(selected: String, go: (String) -> Unit, talk: () -> Unit, modifi
     val shape = RoundedCornerShape(36.dp)
     Glass(modifier, shape = shape, padding = 6.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.padding(horizontal = 4.dp)) {
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
             NavItem("Today", Icons2.Home, selected == "today", Modifier.weight(1f)) { go("home") }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(58.dp).shadow(14.dp, CircleShape, ambientColor = c.coral, spotColor = c.coral)
