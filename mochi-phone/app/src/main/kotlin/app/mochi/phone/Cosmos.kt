@@ -315,7 +315,7 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
             FigureState.zoom = (FigureState.zoom * zoom).coerceIn(1f, 4.5f)
             FigureState.touchedAt = System.currentTimeMillis()
         }
-    }.pointerInput(team, connected) {
+    }.pointerInput(team, connected, needs) {
         detectTapGestures { p ->
             val pos = positions(time.value, size.width.toFloat(), size.height.toFloat())
             val hit = pos.entries.minByOrNull { (it.value - p).getDistance() }?.takeIf { (it.value - p).getDistance() < 34f * density }?.key
