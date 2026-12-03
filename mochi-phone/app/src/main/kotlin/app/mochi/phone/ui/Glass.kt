@@ -185,7 +185,7 @@ fun FloatingNav(selected: String, go: (String) -> Unit, talk: () -> Unit, modifi
             NavItem("Home", Icons2.Home, selected == "today", Modifier.weight(1f)) { go("home") }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(58.dp).shadow(14.dp, CircleShape, ambientColor = c.coral, spotColor = c.coral)
-                    .clip(CircleShape).background(c.coral).clickable(role = Role.Button, onClick = talk)
+                    .clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF4F7BFF), c.coral))).clickable(role = Role.Button, onClick = talk)
                     .semantics { contentDescription = "Talk to Mochi" }, contentAlignment = Alignment.Center) {
                     LineIcon(Icons2.Mic, Color.White, 26.dp)
                 }
