@@ -113,6 +113,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
     var approvals by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var latest by remember { mutableStateOf<JSONObject?>(null) }
     var unread by remember { mutableStateOf(Mochi.unreadInbox(ctx)) }
+    var notes by remember { mutableStateOf(Mochi.inbox(ctx)) }
     var ram by remember { mutableStateOf("") }
     var showLogins by remember { mutableStateOf(false) }
     var fixList by remember { mutableStateOf(fixes(ctx)) }
@@ -145,6 +146,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
         io(scope, { Agents.load(ctx) }) { team = it }
         io(scope, { Agents.board(ctx).first.count { it.optString("status") == "waiting" } }) { hiringWaiting = it }
         unread = Mochi.unreadInbox(ctx)
+        notes = Mochi.inbox(ctx)
         fixList = fixes(ctx)
         // a new app version is rare: look every 30 min, not on every refresh
         if (updating < 0 && System.currentTimeMillis() - updateCheckedAt > 30 * 60_000L) {
@@ -366,7 +368,6 @@ internal fun TodayScreen(go: (String) -> Unit) {
                     }
 
                     // ---- 3. what happened ----
-                    val notes = Mochi.inbox(ctx)
                     if (notes.isNotEmpty()) {
                         SectionLabel(if (unread > 0) "Since you looked · $unread new" else "Recently", action = "Inbox ›", onAction = { go("inbox") })
                         Glass(padding = Space.s, spacing = 0.dp) {
