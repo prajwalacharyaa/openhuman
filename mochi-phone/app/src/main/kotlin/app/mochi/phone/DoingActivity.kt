@@ -75,6 +75,7 @@ import app.mochi.phone.ui.Icons2
 import app.mochi.phone.ui.LineIcon
 import app.mochi.phone.ui.MuteFabIdle
 import app.mochi.phone.ui.LocalMochi
+import app.mochi.phone.ui.wallpaper
 import app.mochi.phone.ui.Mascot
 import app.mochi.phone.ui.MochiColors
 import app.mochi.phone.ui.MochiTheme
@@ -210,7 +211,7 @@ private fun DoingScreen(onBack: () -> Unit) {
             " · ≈Gemini ${Doing.fmt(Doing.geminiToday(ctx))}"
     }
 
-    Box(Modifier.fillMaxSize().background(c.bg)) {
+    Box(Modifier.fillMaxSize().wallpaper(c)) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s)) {

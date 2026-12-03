@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.mochi.phone.ui.Icons2
 import app.mochi.phone.ui.LocalMochi
+import app.mochi.phone.ui.wallpaper
 import app.mochi.phone.ui.MochiTheme
 import app.mochi.phone.ui.RoundButton
 import app.mochi.phone.ui.Space
@@ -106,7 +107,7 @@ private fun BookScreen(onClose: () -> Unit) {
             delay(500)
         }
     }
-    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().wallpaper(c).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             RoundButton(Icons2.Close, "Close the book", c.field, c.ink, 44.dp) { onClose() }

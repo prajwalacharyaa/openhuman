@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.mochi.phone.ui.LocalMochi
+import app.mochi.phone.ui.wallpaper
 import app.mochi.phone.ui.MochiTheme
 import app.mochi.phone.ui.Pill
 import app.mochi.phone.ui.Space
@@ -142,7 +143,7 @@ private fun LivePage(url: String, created: (android.webkit.WebView) -> Unit, sim
     val c = LocalMochi.current
     val host = android.net.Uri.parse(url).host
     var failed by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(c.bg).systemBarsPadding()) {
+    Column(Modifier.fillMaxSize().wallpaper(c).systemBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.xs),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             Text("Mochi's browser", style = Type.body.copy(fontWeight = Type.strong), color = c.ink, modifier = Modifier.weight(1f))
@@ -210,7 +211,7 @@ private fun LiveScreen(close: () -> Unit) {
     fun act(path: String, body: JSONObject = JSONObject(), then: () -> Unit = {}) =
         io(scope, { LiveBrowser.post(ctx, path, body) }, { note = it.message ?: "failed" }) { note = ""; then() }
 
-    Column(Modifier.fillMaxSize().background(c.bg).systemBarsPadding().verticalScroll(rememberScrollState())
+    Column(Modifier.fillMaxSize().wallpaper(c).systemBarsPadding().verticalScroll(rememberScrollState())
         .padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

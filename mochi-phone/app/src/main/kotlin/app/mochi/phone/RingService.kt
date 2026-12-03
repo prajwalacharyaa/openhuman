@@ -249,6 +249,9 @@ class RingService : Service() {
                 .setStyle(Notification.BigTextStyle().bigText(body))
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                // on the lock screen only "Mochi has something for you": the words show once the phone is unlocked
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicNote(c, "Mochi has something for you"))
                 .apply { if (browse != null) addAction(Notification.Action.Builder(null, "Open link", browse).build()) }
                 .apply { if (Mochi.configured(c)) addAction(ReplyReceiver.action(c, id, title, body, agent)) }
                 .build()
@@ -312,9 +315,16 @@ class RingService : Service() {
                 .setNumber(waiting)
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicNote(c, "Mochi needs you"))
                 .build()
             c.getSystemService(NotificationManager::class.java).notify(Mochi.NOTIFY_APPROVALS, n)
         }
+
+        /** What anyone holding a locked phone sees instead of the real words (2026-12-03). */
+        fun publicNote(c: Context, text: String): Notification =
+            Notification.Builder(c, Mochi.CHANNEL_NOTICES).setSmallIcon(R.drawable.ic_stat_mochi).setContentTitle("Mochi")
+                .setContentText(text).build()
 
         fun clearApprovalNotice(c: Context) {
             waiting = 0

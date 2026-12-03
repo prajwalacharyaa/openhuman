@@ -17,7 +17,7 @@ object AppNav {
     /** Screen names the server may send, with what each is (mochi-phone screen lists these). */
     val SCREENS = linkedMapOf(
         "home" to "Home", "chats" to "all chats", "chat" to "the latest chat (arg new: a new chat)",
-        "memory" to "Memory", "inbox" to "Inbox", "reminders" to "Reminders", "maps" to "project maps",
+        "memory" to "Memory", "inbox" to "Inbox", "reminders" to "Reminders", "maps" to "Maps (arg: work, memory, agents, server or projects)",
         "settings" to "Settings (arg: a page: laptop, calls, chat, security, claude, trading, server, about)",
         "doing" to "what Mochi is doing", "agents" to "the agents (arg: an agent's name)",
         "trading" to "Portfolio & market (arg: a tab, or a stock symbol)", "abilities" to "Phone abilities", "books" to "Books (December's library)",
@@ -34,7 +34,8 @@ object AppNav {
                     SettingsNav.PAGES[a.lowercase().split(" ").last()]?.let(SettingsNav::ask)
                         ?: return fail("no settings page called $a; pages: ${SettingsNav.PAGES.keys.joinToString()}")
                 }
-                Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, s)
+                val tab = if (s == "maps" && a.lowercase() in setOf("work", "memory", "agents", "server", "projects")) "maps:${a.lowercase()}" else s
+                Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab)
             }
             "chat" -> Intent(c, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_NEW, a.lowercase() == "new")
             "doing" -> Intent(c, DoingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)

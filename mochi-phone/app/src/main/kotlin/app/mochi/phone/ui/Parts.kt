@@ -184,7 +184,11 @@ fun Pill(text: String, filled: Boolean, modifier: Modifier = Modifier, height: D
 /** A colour-coded tile on the home screen. */
 @Composable
 fun Tile(bg: Color, modifier: Modifier = Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(24.dp)).background(bg).clickable(role = Role.Button, onClick = onClick).padding(Space.l),
+    val c = LocalMochi.current
+    // tinted glass: the tint over a faint white fill, with the thin bright edge of a glass panel
+    val shape = RoundedCornerShape(24.dp)
+    Column(modifier.clip(shape).background(if (c.dark) Color(0x14FFFFFF) else Color(0x80FFFFFF), shape).background(bg, shape)
+        .border(1.dp, c.line, shape).clickable(role = Role.Button, onClick = onClick).padding(Space.l),
         verticalArrangement = Arrangement.spacedBy(Space.s)) { content() }
 }
 

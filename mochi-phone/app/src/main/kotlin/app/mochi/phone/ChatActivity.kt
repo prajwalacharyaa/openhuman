@@ -62,6 +62,7 @@ import app.mochi.phone.ui.Field
 import app.mochi.phone.ui.Icons2
 import app.mochi.phone.ui.LineIcon
 import app.mochi.phone.ui.LocalMochi
+import app.mochi.phone.ui.wallpaper
 import app.mochi.phone.ui.MarkdownText
 import app.mochi.phone.ui.Mascot
 import app.mochi.phone.ui.MochiTheme
@@ -367,7 +368,7 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
         wasBusy = busy
     }
 
-    Column(Modifier.fillMaxSize().background(c.bg).systemBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().wallpaper(c).systemBarsPadding().imePadding()) {
         // header: back, title, Mochi (thinks while working, talks while writing)
         Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s),
             verticalAlignment = Alignment.CenterVertically) {

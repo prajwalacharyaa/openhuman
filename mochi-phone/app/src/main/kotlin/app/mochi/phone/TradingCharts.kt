@@ -91,6 +91,7 @@ import app.mochi.phone.ui.Icons2
 import app.mochi.phone.ui.LineIcon
 import app.mochi.phone.ui.MuteFabIdle
 import app.mochi.phone.ui.LocalMochi
+import app.mochi.phone.ui.wallpaper
 import app.mochi.phone.ui.MochiColors
 import app.mochi.phone.ui.MochiTheme
 import app.mochi.phone.ui.Pill
@@ -131,7 +132,7 @@ internal fun StockSheet(symbol: String, holding: JSONObject? = null, onClose: ()
         }
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(c.bg).systemBarsPadding()) {
+        Column(Modifier.fillMaxSize().wallpaper(c).systemBarsPadding()) {
             val x = d
             val bars = x?.optJSONArray("bars").objs()
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {

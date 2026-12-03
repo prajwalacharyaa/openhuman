@@ -14,8 +14,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Mochi's look (mochi-phone/DESIGN.md): white or near-black ground, ink text, soft colour-coded tiles, one coral
- * accent for "Call Mochi". Follows the phone's light/dark setting. Four text sizes, two weights, an 8 dp grid.
+ * Mochi's look (mochi-phone/DESIGN.md): Liquid Glass (2026-12-03). A soft wallpaper of three glows (orange, violet,
+ * pink) under translucent glass panels, ink text, colour-coded tiles that are tinted glass, one orange accent for
+ * work in progress and the Talk button. Follows the phone's light/dark setting; "Less glass" (Settings) makes the
+ * panels solid and calms the wallpaper. Four text sizes, two weights, an 8 dp grid.
  */
 @Immutable
 data class MochiColors(
@@ -33,31 +35,44 @@ data class MochiColors(
     val danger: Color,
     val userBubble: Color, val onUserBubble: Color,
     val codeBg: Color,
+    /** Solid panel colour for "Less glass". */
+    val solid: Color,
+    /** The wallpaper's three glows. */
+    val glow1: Color, val glow2: Color, val glow3: Color,
+    /** Work in progress (orange), a thing waiting for December (gold), done (green), stuck (red): each also has its
+     *  own shape on screen, so colour is never the only signal. */
+    val live: Color, val needs: Color, val ok: Color, val stuck: Color,
     val dark: Boolean,
 )
 
 val LightColors = MochiColors(
-    bg = Color(0xFFFFFFFF), ink = Color(0xFF111111), muted = Color(0xFF5F6368), line = Color(0xFFE3E5E8),
-    field = Color(0xFFF2F3F5), card = Color(0xFFF7F7F8),
-    amberBg = Color(0xFFFFF4E5), amberInk = Color(0xFF8A4B00),
-    blueBg = Color(0xFFEAF1FF), blueInk = Color(0xFF2A55AE),
-    greenBg = Color(0xFFEAF7EF), greenInk = Color(0xFF1E7A45),
-    violetBg = Color(0xFFF3EEFF), violetInk = Color(0xFF5B3FC4),
-    coral = Color(0xFFE8613C), danger = Color(0xFFB4472C),
-    userBubble = Color(0xFF111111), onUserBubble = Color(0xFFFFFFFF),
-    codeBg = Color(0xFFECEDEF), dark = false,
+    bg = Color(0xFFF4EEF8), ink = Color(0xFF1E1226), muted = Color(0xFF5E5069), line = Color(0x331E1226),
+    field = Color(0xB3FFFFFF), card = Color(0x99FFFFFF),
+    amberBg = Color(0x38FF8A3D), amberInk = Color(0xFF8A3B00),
+    blueBg = Color(0x2E3E8EDB), blueInk = Color(0xFF1F4F7E),
+    greenBg = Color(0x3047C98A), greenInk = Color(0xFF1B6B43),
+    violetBg = Color(0x2E8B5CFF), violetInk = Color(0xFF553BB5),
+    coral = Color(0xFFE0541A), danger = Color(0xFFB3402B),
+    userBubble = Color(0xFF1E1226), onUserBubble = Color(0xFFFFFFFF),
+    codeBg = Color(0x14000000), solid = Color(0xFFFFFFFF),
+    glow1 = Color(0x59FF8A3D), glow2 = Color(0x4D8B5CFF), glow3 = Color(0x38FF4F8B),
+    live = Color(0xFFE0541A), needs = Color(0xFFB07A00), ok = Color(0xFF1B6B43), stuck = Color(0xFFB3402B),
+    dark = false,
 )
 
 val DarkColors = MochiColors(
-    bg = Color(0xFF111214), ink = Color(0xFFF1F2F4), muted = Color(0xFFA6ABB3), line = Color(0xFF2C2F35),
-    field = Color(0xFF1E2024), card = Color(0xFF1A1C20),
-    amberBg = Color(0xFF2E2416), amberInk = Color(0xFFF2B866),
-    blueBg = Color(0xFF18233A), blueInk = Color(0xFF8FB2FF),
-    greenBg = Color(0xFF15291E), greenInk = Color(0xFF7FD3A0),
-    violetBg = Color(0xFF241C3A), violetInk = Color(0xFFBCA8FF),
-    coral = Color(0xFFE8613C), danger = Color(0xFFE07A5F),
-    userBubble = Color(0xFFF1F2F4), onUserBubble = Color(0xFF111214),
-    codeBg = Color(0xFF26292E), dark = true,
+    bg = Color(0xFF160C1C), ink = Color(0xFFF6F1F8), muted = Color(0xFFBBB0C4), line = Color(0x33FFFFFF),
+    field = Color(0x26FFFFFF), card = Color(0x1FFFFFFF),
+    amberBg = Color(0x40FF8A3D), amberInk = Color(0xFFFFC08A),
+    blueBg = Color(0x383E8EDB), blueInk = Color(0xFF9CCBFF),
+    greenBg = Color(0x3847C98A), greenInk = Color(0xFF8FE3B5),
+    violetBg = Color(0x388B5CFF), violetInk = Color(0xFFCDBBFF),
+    coral = Color(0xFFF0662B), danger = Color(0xFFFF9A8A),
+    userBubble = Color(0xFFF6F1F8), onUserBubble = Color(0xFF160C1C),
+    codeBg = Color(0x40000000), solid = Color(0xFF2A1E30),
+    glow1 = Color(0x8CFF8A3D), glow2 = Color(0x808B5CFF), glow3 = Color(0x59FF4F8B),
+    live = Color(0xFFFF8A3D), needs = Color(0xFFFFD166), ok = Color(0xFF7FE3D9), stuck = Color(0xFFFF9A8A),
+    dark = true,
 )
 
 val LocalMochi = staticCompositionLocalOf { LightColors }
@@ -83,6 +98,8 @@ object Space {
 
 @Composable
 fun MochiTheme(content: @Composable () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember { Look.load(ctx) }
     val dark = isSystemInDarkTheme()
     val c = if (dark) DarkColors else LightColors
     val scheme = if (dark) {

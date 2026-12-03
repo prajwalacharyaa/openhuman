@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.mochi.phone.ui.LocalMochi
+import app.mochi.phone.ui.wallpaper
 import app.mochi.phone.ui.Mascot
 import app.mochi.phone.ui.MochiTheme
 import app.mochi.phone.ui.Pill
@@ -111,7 +112,7 @@ class LockActivity : ComponentActivity() {
         setContent {
             MochiTheme {
                 val c = LocalMochi.current
-                Column(Modifier.fillMaxSize().background(c.bg).padding(Space.xl),
+                Column(Modifier.fillMaxSize().wallpaper(c).padding(Space.xl),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.l, Alignment.CenterVertically)) {
                     Mascot(Modifier.size(96.dp), onTap = { prompt() })
                     Text("Mochi is locked", style = Type.title, color = c.ink)

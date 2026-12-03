@@ -91,6 +91,7 @@ import app.mochi.phone.ui.Icons2
 import app.mochi.phone.ui.LineIcon
 import app.mochi.phone.ui.MuteFabIdle
 import app.mochi.phone.ui.LocalMochi
+import app.mochi.phone.ui.wallpaper
 import app.mochi.phone.ui.MochiColors
 import app.mochi.phone.ui.MochiTheme
 import app.mochi.phone.ui.Pill
@@ -523,7 +524,7 @@ internal fun ResearchScreen(requested: Triple<String?, String?, Long>?, onBack: 
     }
     val snap = data?.optJSONObject("snapshot")
     val mode = view ?: snap?.optString("mode") ?: "paper"
-    Box(Modifier.fillMaxSize().background(c.bg).systemBarsPadding()) {
+    Box(Modifier.fillMaxSize().wallpaper(c).systemBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Icons2.Back, "Back", c.field, c.ink, 44.dp, onBack)

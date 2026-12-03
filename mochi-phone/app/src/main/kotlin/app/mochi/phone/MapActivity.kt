@@ -57,6 +57,7 @@ import app.mochi.phone.ui.Field
 import app.mochi.phone.ui.Icons2
 import app.mochi.phone.ui.Label
 import app.mochi.phone.ui.LocalMochi
+import app.mochi.phone.ui.wallpaper
 import app.mochi.phone.ui.Mascot
 import app.mochi.phone.ui.MochiColors
 import app.mochi.phone.ui.MochiTheme
@@ -231,7 +232,7 @@ private fun MapScreen(repo: String, onBack: () -> Unit) {
     }
     fun go(s: Spot) { searching = false; if (trail.last() != s) trail.add(s) }
 
-    Column(Modifier.fillMaxSize().background(c.bg).systemBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().wallpaper(c).systemBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             RoundButton(Icons2.Back, "Back", c.field, c.ink, 44.dp) { if (trail.size > 1) trail.removeAt(trail.lastIndex) else onBack() }

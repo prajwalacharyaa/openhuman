@@ -138,7 +138,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 Section("Look") {
-                    NavRow("Appearance", when (Appearance.get(ctx)) { Appearance.LIGHT -> "Light"; Appearance.DARK -> "Dark"; else -> "Follows the phone" }) {
+                    NavRow("Appearance", (when (Appearance.get(ctx)) { Appearance.LIGHT -> "Light"; Appearance.DARK -> "Dark"; else -> "Follows the phone" }) +
+                        if (app.mochi.phone.ui.Look.less) " · less glass" else "") {
                         page = "appearance"
                     }
                 }
@@ -448,6 +449,11 @@ private fun AppearancePage() {
             }
         }
         Text("System follows the phone's dark mode.", style = Type.small, color = c.muted)
+    }
+    Section("Glass") {
+        // 2026-12-03: the panels are translucent glass over a soft wallpaper; this makes them solid and calms the wallpaper
+        SwitchRow("Less glass", "Solid panels and a calmer wallpaper: easier to read in sunlight, lighter on an old phone.",
+            app.mochi.phone.ui.Look.less) { want -> app.mochi.phone.ui.Look.setLess(ctx, want) }
     }
 }
 

@@ -1,0 +1,185 @@
+package app.mochi.phone.ui
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * The look's one setting: "Less glass" (Settings > Display). Panels turn solid and the wallpaper's glows calm down:
+ * easier to read in sunlight, lighter on an old phone. Kept on the phone.
+ */
+object Look {
+    var less by mutableStateOf(false)
+        private set
+
+    fun load(c: Context) {
+        less = c.getSharedPreferences("mochi", Context.MODE_PRIVATE).getBoolean("less_glass", false)
+    }
+
+    fun setLess(c: Context, on: Boolean) {
+        less = on
+        c.getSharedPreferences("mochi", Context.MODE_PRIVATE).edit().putBoolean("less_glass", on).apply()
+    }
+}
+
+/**
+ * The ground of a screen: the theme's ground colour with three soft glows (orange, violet, pink). The glows are
+ * smooth gradients, so panels over them look frosted without any live blur (which costs battery on every scroll).
+ */
+fun Modifier.wallpaper(c: MochiColors): Modifier = this.background(c.bg).drawBehind {
+    val k = if (Look.less) 0.35f else 1f
+    val w = size.width
+    val h = size.height
+    fun glow(color: Color, cx: Float, cy: Float, r: Float) {
+        drawRect(Brush.radialGradient(listOf(color.copy(alpha = color.alpha * k), Color.Transparent),
+            center = Offset(cx, cy), radius = r))
+    }
+    glow(c.glow1, w * 0.05f, h * 0.02f, w * 1.0f)
+    glow(c.glow2, w * 1.0f, h * 0.40f, w * 1.0f)
+    glow(c.glow3, w * 0.10f, h * 0.92f, w * 0.9f)
+}
+
+/**
+ * A glass panel: a translucent fill that is lighter at the top, a thin bright edge, and the content padded inside.
+ * [tint] lays a colour over it (a card that needs December, one that is stuck). With "Less glass" it is solid.
+ */
+@Composable
+fun Glass(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(24.dp),
+    tint: Color = Color.Transparent,
+    padding: Dp = Space.l,
+    spacing: Dp = Space.s,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = LocalMochi.current
+    val top = if (c.dark) Color(0x2BFFFFFF) else Color(0xC7FFFFFF)
+    val bottom = if (c.dark) Color(0x14FFFFFF) else Color(0x8CFFFFFF)
+    val edge = if (c.dark) listOf(Color(0x66FFFFFF), Color(0x14FFFFFF)) else listOf(Color(0xE6FFFFFF), Color(0x261E1226))
+    val fill = if (Look.less) Modifier.background(c.solid, shape) else Modifier.background(Brush.verticalGradient(listOf(top, bottom)), shape)
+    Column(
+        modifier.clip(shape).then(fill).background(tint, shape).border(1.dp, Brush.verticalGradient(edge), shape)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(padding),
+        verticalArrangement = Arrangement.spacedBy(spacing),
+    ) { content() }
+}
+
+/** A small caps section label with an optional action on the right ("See all"). */
+@Composable
+fun SectionLabel(text: String, action: String? = null, onAction: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+    val c = LocalMochi.current
+    Row(modifier.padding(top = Space.s), verticalAlignment = Alignment.CenterVertically) {
+        Text(text.uppercase(), style = Type.small.copy(fontWeight = Type.strong, letterSpacing = 0.6.sp), color = c.ink,
+            modifier = Modifier.weight(1f).semantics { heading() })
+        if (action != null && onAction != null) {
+            Text(action, style = Type.small.copy(fontWeight = Type.strong), color = c.muted,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onAction)
+                    .heightIn(min = 44.dp).padding(horizontal = Space.s).padding(top = 12.dp))
+        }
+    }
+}
+
+/** What a thing is doing, always as a shape AND a colour AND words: done ✓, live ●, waiting ◌, needs you ?, stuck !. */
+enum class Phase(val mark: String, val word: String) {
+    Done("✓", "done"), Live("●", "working"), Wait("◌", "waiting"), Needs("?", "needs you"), Stuck("!", "stuck"), Off("–", "off")
+}
+
+fun Phase.color(c: MochiColors): Color = when (this) {
+    Phase.Done -> c.ok
+    Phase.Live -> c.live
+    Phase.Wait, Phase.Off -> c.muted
+    Phase.Needs -> c.needs
+    Phase.Stuck -> c.stuck
+}
+
+/** A round mark for a [Phase]: its shape inside, its colour around. */
+@Composable
+fun StateDot(state: Phase, size: Dp = 20.dp) {
+    val c = LocalMochi.current
+    val col = state.color(c)
+    Box(Modifier.size(size).clip(CircleShape).background(col.copy(alpha = 0.22f))
+        .border(1.5.dp, col, CircleShape).semantics { contentDescription = state.word }, contentAlignment = Alignment.Center) {
+        Text(state.mark, style = Type.small.copy(fontSize = (size.value * 0.55f).sp, lineHeight = (size.value * 0.6f).sp,
+            fontWeight = FontWeight.Bold), color = col)
+    }
+}
+
+/** A small pill of text on a tinted ground (a count, a state word, a model name). */
+@Composable
+fun Chip(text: String, bg: Color, ink: Color, modifier: Modifier = Modifier) {
+    Text(text, style = Type.small.copy(fontWeight = Type.strong), color = ink, maxLines = 1,
+        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(bg).padding(horizontal = Space.m, vertical = 3.dp))
+}
+
+/**
+ * The bottom bar: three places, Today · Talk · Maps, floating over the content as one glass pill. The round Talk
+ * button in the middle calls Mochi (or goes back to the call). Settings is the avatar at the top of Today.
+ */
+@Composable
+fun FloatingNav(selected: String, go: (String) -> Unit, talk: () -> Unit, modifier: Modifier = Modifier) {
+    val c = LocalMochi.current
+    val shape = RoundedCornerShape(36.dp)
+    Glass(modifier, shape = shape, padding = 6.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.padding(horizontal = 4.dp)) {
+            NavItem("Today", Icons2.Home, selected == "today", Modifier.weight(1f)) { go("home") }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(58.dp).shadow(14.dp, CircleShape, ambientColor = c.coral, spotColor = c.coral)
+                    .clip(CircleShape).background(c.coral).clickable(role = Role.Button, onClick = talk)
+                    .semantics { contentDescription = "Talk to Mochi" }, contentAlignment = Alignment.Center) {
+                    LineIcon(Icons2.Mic, Color.White, 26.dp)
+                }
+            }
+            NavItem("Maps", Icons2.Map, selected == "maps", Modifier.weight(1f)) { go("maps") }
+        }
+    }
+}
+
+@Composable
+private fun NavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, modifier: Modifier,
+                    onClick: () -> Unit) {
+    val c = LocalMochi.current
+    Column(modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp))
+        .then(if (on) Modifier.background(c.field) else Modifier)
+        .selectable(selected = on, role = Role.Tab, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center) {
+        LineIcon(icon, if (on) c.ink else c.muted, 22.dp)
+        Text(label, style = Type.small.copy(fontWeight = if (on) Type.strong else null), color = if (on) c.ink else c.muted)
+    }
+}

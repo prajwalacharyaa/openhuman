@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import app.mochi.phone.ui.Field
 import app.mochi.phone.ui.Icons2
 import app.mochi.phone.ui.LocalMochi
+import app.mochi.phone.ui.wallpaper
 import app.mochi.phone.ui.MarkdownText
 import app.mochi.phone.ui.MochiTheme
 import app.mochi.phone.ui.Pill
@@ -255,7 +256,7 @@ private fun RoomScreen(startSession: String?, onBack: () -> Unit) {
         if (toast.isNotEmpty()) { Toast.makeText(ctx, toast, Toast.LENGTH_LONG).show(); toast = "" }
     }
 
-    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().wallpaper(c).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             RoundButton(Icons2.Back, "Back", c.field, c.ink, 44.dp) {

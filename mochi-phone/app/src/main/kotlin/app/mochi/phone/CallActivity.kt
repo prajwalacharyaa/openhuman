@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.mochi.phone.ui.LocalMochi
+import app.mochi.phone.ui.wallpaper
 import app.mochi.phone.ui.Mascot
 import app.mochi.phone.ui.MochiTheme
 import app.mochi.phone.ui.Mood
@@ -222,7 +223,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
             mood == Mood.Sleepy && !Call.frozen && !incoming -> "Listening (quiet for a while)"
             else -> status
         }
-        Column(Modifier.fillMaxSize().background(c.bg).systemBarsPadding()) {
+        Column(Modifier.fillMaxSize().wallpaper(c).systemBarsPadding()) {
             // top bar: back to Home (the call goes on; Home shows "Back to call"), and on Mochi's call the agent
             // working for it now (tap: pass the phone; hold: see what they're doing)
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s),

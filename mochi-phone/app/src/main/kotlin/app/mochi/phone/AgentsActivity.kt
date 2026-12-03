@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import app.mochi.phone.ui.Field
 import app.mochi.phone.ui.Icons2
 import app.mochi.phone.ui.LocalMochi
+import app.mochi.phone.ui.wallpaper
 import app.mochi.phone.ui.MarkdownText
 import app.mochi.phone.ui.Mascot
 import app.mochi.phone.ui.MochiTheme
@@ -145,7 +146,7 @@ private fun AgentsScreen(requested: Pair<String, Long>?, onBack: () -> Unit) {
     }
     val working = agents.filter { Agents.working(it.name, now) }
 
-    Column(Modifier.fillMaxSize().background(c.bg).systemBarsPadding()) {
+    Column(Modifier.fillMaxSize().wallpaper(c).systemBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             RoundButton(Icons2.Back, "Back", c.field, c.ink, 44.dp, onBack)
