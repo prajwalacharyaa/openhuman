@@ -213,7 +213,7 @@ internal fun ChatsScreen(onBack: () -> Unit) {
     val shown = all.filter { query.isBlank() || it.optString("title").contains(query, ignoreCase = true) }
     Box(Modifier.fillMaxSize()) {
         Screen("All chats", onBack, action = {
-            RoundButton(Icons2.Plus, "New chat", c.ink, c.bg, 44.dp) { MainActivity.openChat(ctx, new = true) }
+            app.mochi.phone.ui.AccentButton(Icons2.Plus, "New chat", 44.dp) { MainActivity.openChat(ctx, new = true) }
         }) {
             if (selecting) SelectionBar(selected.size, "Delete", { selected = shown.map { it.optString("id") }.toSet() },
                 { confirm = true }, { selected = emptySet() })

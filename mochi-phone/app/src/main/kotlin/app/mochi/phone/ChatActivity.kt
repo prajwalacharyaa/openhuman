@@ -518,7 +518,7 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
                             ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                         }
                     }
-                    RoundButton(Icons2.Send, "Send", c.ink, c.bg) { paused = false; send(input) }
+                    app.mochi.phone.ui.AccentButton(Icons2.Send, "Send") { paused = false; send(input) }
                 }
             }
         }

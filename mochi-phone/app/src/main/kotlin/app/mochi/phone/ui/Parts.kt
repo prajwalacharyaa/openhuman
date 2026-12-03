@@ -155,6 +155,16 @@ fun RoundButton(icon: ImageVector, label: String, bg: Color, tint: Color, size: 
     }
 }
 
+/** The main round action of a screen (Send, New chat): the deep-space accent, blue to violet. */
+@Composable
+fun AccentButton(icon: ImageVector, label: String, size: Dp = 48.dp, onClick: () -> Unit) {
+    val c = LocalMochi.current
+    Box(Modifier.size(size).clip(CircleShape).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF4F7BFF), c.coral)))
+        .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        LineIcon(icon, Color.White)
+    }
+}
+
 /** The stop button shown while Mochi is replying. */
 @Composable
 fun StopButton(onClick: () -> Unit) {
