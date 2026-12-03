@@ -319,7 +319,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
                 }
             }
             key(tick) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).glassCard(c, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Color(0xB3060816)).glassCard(c, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                     .padding(start = Space.l, end = Space.l, top = Space.m, bottom = Space.l)) {
                     // while Mochi talks: one big tap stops the rest of that reply (no speech detection needed). Always laid
                     // out and only faded in and out: adding and removing it each time Mochi started or stopped talking
@@ -393,7 +393,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
                 modifier = Modifier.padding(start = Space.s, end = Space.s, top = Space.s, bottom = 2.dp))
             Text(text, style = Type.body, color = (if (user) c.onUserBubble else c.ink).copy(alpha = if (final) 1f else 0.6f),
                 modifier = Modifier.widthIn(max = 300.dp).clip(shape)
-                    .background(if (user) c.userBubble else c.card).padding(horizontal = Space.l, vertical = Space.m))
+                    .background(if (user) c.userBubble else Color(0xD90B0E22)).padding(horizontal = Space.l, vertical = Space.m))
         }
     }
 
