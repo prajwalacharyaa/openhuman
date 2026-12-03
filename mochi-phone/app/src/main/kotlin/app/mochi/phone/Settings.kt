@@ -253,8 +253,9 @@ private fun CallsPage() {
     Section("Quiet") {
         var rest by remember { mutableStateOf(Mochi.restWhenQuiet(ctx)) }
         SwitchRow("Rest when nobody talks",
-            "After 45 seconds of silence the call rests: nothing is sent and Mochi waits. Say \"Mochi\" (or " +
-                "\"Mochi, …\" with your question) to wake it; an answer Mochi was waiting for wakes it too.", rest) { want ->
+            "After 45 seconds of silence the call rests: nothing is sent and Mochi waits. Just talk to wake it (with " +
+                "voice recognition on, only your voice does) and what you said is answered; a tap or an answer Mochi " +
+                "was waiting for wakes it too.", rest) { want ->
             Mochi.setRestWhenQuiet(ctx, want); rest = want
         }
     }
@@ -290,6 +291,14 @@ private fun VoiceRecognition() {
     } else {
         SwitchRow("Voice recognition", if (on) "On: Mochi knows your voice. Say \"stranger mode\" on a call and only your voice reaches it." else "Off: Mochi doesn't check who's talking.", on) { want ->
             VoiceId.setEnabled(ctx, want); on = want
+        }
+        if (on) {
+            var auto by remember { mutableStateOf(Mochi.autoStranger(ctx)) }
+            SwitchRow("Stranger mode by itself", "When other voices (people, a TV) reach a call, only your voice is " +
+                "sent from then on. Teach Mochi more first (on speaker, across the room, somewhere noisy): until " +
+                "your voice is matched well, it can mute you too. Say \"stranger mode off\" to hear everyone again.", auto) { want ->
+                Mochi.setAutoStranger(ctx, want); auto = want
+            }
         }
         NavRow(if (own) "Teach Mochi more" else "Teach Mochi your voice", if (own)
             "${VoiceId.ownClips(ctx)} sentences so far. Add 5 more somewhere else (on speaker, across the room, a noisy " +

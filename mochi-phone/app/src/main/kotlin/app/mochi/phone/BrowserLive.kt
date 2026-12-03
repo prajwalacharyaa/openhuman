@@ -92,17 +92,94 @@ object LiveBrowser {
             if (!r.isSuccessful) null else r.body?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
         }
 
+    /** The live page: the same one `mochi-phone show-browser` opens (the server's approval listener, :8449). */
+    fun pageUrl(c: Context) = base(c) + "/live"
+
     fun open(c: Context) = c.startActivity(Intent(c, BrowserLiveActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
 }
 
 class BrowserLiveActivity : ComponentActivity() {
+    private var web: android.webkit.WebView? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // a login page may be on screen: no screenshots, no picture in the recent-apps list
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
-        setContent { MochiTheme { LiveScreen { finish() } } }
+        setContent {
+            MochiTheme {
+                // 2026-12-03: the full live page (the same one a laptop opens: moving picture, tap, type, keyboard,
+                // logins) inside the app; the picture view stays as "Simple view", and takes over if the page fails
+                var simple by remember { mutableStateOf(false) }
+                if (simple) LiveScreen { finish() }
+                else LivePage(LiveBrowser.pageUrl(this), { web = it }, { simple = true }) { finish() }
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        val w = web
+        if (w != null && w.canGoBack()) w.goBack() else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        web?.destroy()
+        web = null
+        super.onDestroy()
+    }
+}
+
+/**
+ * The server's live browser page (`/live` on :8449, December's own Tailscale login only) in a web view that stays on
+ * that one address: any other link opens nowhere. No file or content access; nothing from it is kept by the app.
+ */
+@android.annotation.SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun LivePage(url: String, created: (android.webkit.WebView) -> Unit, simple: () -> Unit, close: () -> Unit) {
+    val c = LocalMochi.current
+    val host = android.net.Uri.parse(url).host
+    var failed by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().background(c.bg).systemBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.xs),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            Text("Mochi's browser", style = Type.body.copy(fontWeight = Type.strong), color = c.ink, modifier = Modifier.weight(1f))
+            Text("Simple view", style = Type.small, color = c.violetInk,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { simple() }.padding(Space.xs))
+            Text("Close", style = Type.small, color = c.violetInk,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { close() }.padding(Space.xs))
+        }
+        if (failed.isNotEmpty()) {
+            Text("The live page didn't open ($failed): showing the simple view.", style = Type.small, color = c.muted,
+                modifier = Modifier.padding(Space.m))
+            LaunchedEffect(failed) { delay(1500); simple() }
+        }
+        androidx.compose.ui.viewinterop.AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = { ctx ->
+            android.webkit.WebView(ctx).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.mediaPlaybackRequiresUserGesture = false
+                settings.setSupportMultipleWindows(false)
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: android.webkit.WebView, req: android.webkit.WebResourceRequest) =
+                        req.url.host != host   // only the server's own page; nothing else opens in here
+                    override fun onReceivedError(view: android.webkit.WebView, req: android.webkit.WebResourceRequest,
+                                                 err: android.webkit.WebResourceError) {
+                        if (req.isForMainFrame) failed = err.description?.toString() ?: "no answer"
+                    }
+                    override fun onReceivedHttpError(view: android.webkit.WebView, req: android.webkit.WebResourceRequest,
+                                                     res: android.webkit.WebResourceResponse) {
+                        if (req.isForMainFrame && res.statusCode >= 400) failed = "HTTP ${res.statusCode}"
+                    }
+                }
+                created(this)
+                loadUrl(url)
+            }
+        })
     }
 }
 

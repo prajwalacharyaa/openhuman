@@ -428,6 +428,8 @@ object Call {
         Doing.addGeminiToday(app, geminiTokens)
         // a slow line's skipped sound, for the call review (the server can't see what never left the phone)
         if (skippedBytes > 0) Crashes.note(app, "call: slow line, skipped ${skippedBytes / 32_000} s of microphone sound")
+        if (resting) RestWake.stop(app, "ended with the call")
+        autoStrangerDone = false
         frozen = false
         resting = false
         Unfreeze.stop()
@@ -565,22 +567,41 @@ object Call {
                else "Frozen: nothing is sent. Tap Unfreeze to continue ($why).")
     }
 
-    /** Nobody has talked for a while: stop sending the mic (nothing goes to Gemini) and listen on the phone. */
+    /**
+     * Other voices are reaching Mochi (VoiceId heard someone clearly not December twice in 90 s): stranger mode goes
+     * on by itself, so only December's voice is sent from now on (2026-12-03, December: "mochi is taking lots of
+     * background voices"). Once per call; off in Settings > Voice recognition, or say "stranger mode off".
+     */
+    fun otherVoices() {
+        if (!active || Stranger.on || autoStrangerDone || !Mochi.autoStranger(app)) return
+        autoStrangerDone = true
+        val said = Stranger.set(app, true)
+        if (!Stranger.on) return
+        status("Other voices nearby: only your voice reaches Mochi now")
+        Crashes.note(app, "call: stranger mode switched itself on (other voices reached the call): $said")
+    }
+    @Volatile private var autoStrangerDone = false
+
+    /** Nobody has talked for a while: stop sending the mic (nothing goes to Gemini) and listen on the phone. The call
+     *  keeps its own mic: [RestWake] wakes it on December's voice and sends on what they said (2026-12-03: Android's
+     *  recognizer, used before, never heard "Mochi" on December's phone). */
     private fun rest() {
         if (ws == null || frozen) return
-        resting = true
+        RestWake.start(app)
         restedAt = System.currentTimeMillis()
         frozen = true
-        val why = Unfreeze.start(app) { words -> wake(words) }
-        status(if (why == null) "Quiet. Say \"Mochi\" when you want me." else "Quiet. Tap Wake to continue ($why).")
+        resting = true
+        status(if (RestWake.mode(app) == "voice") "Quiet. Just talk when you want me: your voice wakes me."
+               else "Quiet. Talk when you want me (or tap Wake).")
     }
 
     /** Back from resting: by "Mochi" ([words] = what December said, passed on so it's answered), a tap, or Mochi
      *  starting to speak. */
     @Synchronized
-    fun wake(words: String = "") {
+    fun wake(words: String = "", how: String = "ended by a tap or Mochi") {
         if (!resting) return
         resting = false
+        RestWake.stop(app, how)
         Unfreeze.stop()
         frozen = false
         lastSpoke = System.currentTimeMillis()
@@ -881,7 +902,15 @@ object Call {
                         Crashes.note(app, "call: the microphone works again after ${failed / 10} s")
                     }
                     failed = 0
-                    if (muted || frozen) {
+                    if (resting && !muted) {
+                        // resting: nothing goes out until December's voice (RestWake); then that speech, and the call wakes
+                        val out = RestWake.frame(app, buf.copyOf())
+                        if (out.isEmpty()) quiet() else {
+                            wake(how = "woke")
+                            quietSent = 0
+                            for (f in out) { socket.send(f.toByteString()); sentBytes += f.size }
+                        }
+                    } else if (muted || frozen) {
                         quiet()
                     } else if (Stranger.on) {
                         // stranger mode: only December's voice goes on (the held second first); others get silence

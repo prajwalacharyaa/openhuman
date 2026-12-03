@@ -320,9 +320,37 @@ class PhoneControl : AccessibilityService() {
             if (rows.isEmpty()) return fail("no list of videos or posts on the screen now")
             val hit = (if (n == -1) rows.last() else rows.getOrNull(n - 1))
                 ?: return fail("only ${rows.size} on the screen now: scroll down for more")
-            val said = if (n == -1) "the last one" else "number $n"
+            val title = itemTitle(s, hit.first)
+            val said = (if (n == -1) "the last one" else "number $n") + (title?.let { ": \"$it\"" } ?: "")
             if (hit.first.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return ok("opened $said")
             return gesture(s, Path().apply { moveTo(hit.second.exactCenterX(), hit.second.exactCenterY()) }, 60L, "opened $said")
+        }
+
+        /** Apps whose list items are public titles (a video, a song, a search result), never a person's messages. */
+        private val TITLED_APPS = setOf("com.google.android.youtube", "com.google.android.apps.youtube.music",
+            "com.spotify.music", "com.netflix.mediaclient", "com.android.vending", "com.android.chrome")
+
+        /**
+         * What the item opened by its place is called, so the call can say "Opened 'Why You Can't Sleep'" and a wrong
+         * tap shows at once (2026-12-03: "tap video" hit the search suggestions seven times, each a bare "Done").
+         * Only in [TITLED_APPS]: in a chat app the first item is a person and their last message, which never leaves
+         * the phone for Mochi (privacy rule). The card's own description, else its longest text, cut short.
+         */
+        private fun itemTitle(s: PhoneControl, item: AccessibilityNodeInfo): String? {
+            val pkg = item.packageName?.toString() ?: s.rootInActiveWindow?.packageName?.toString() ?: return null
+            if (pkg !in TITLED_APPS) return null
+            val texts = ArrayList<String>()
+            fun walk(n: AccessibilityNodeInfo, depth: Int) {
+                if (depth > 8 || texts.size > 40) return
+                listOfNotNull(n.text?.toString(), n.contentDescription?.toString()).map { it.trim() }
+                    .filter { it.length >= 3 }.forEach { texts.add(it) }
+                for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it, depth + 1) }
+            }
+            walk(item, 0)
+            val best = texts.maxByOrNull { it.length } ?: return null
+            // YouTube describes a card as "Title - 12 minutes - Go to channel - …": the title is the first part
+            val title = best.split(" - ", " · ", "\n").first().trim()
+            return title.take(70).ifEmpty { null }
         }
 
         /**

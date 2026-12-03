@@ -401,6 +401,11 @@ object Mochi {
     /** Calls go quiet by themselves after a silence; "Mochi" wakes them (Settings > Calls & voice). */
     fun restWhenQuiet(c: Context) = prefs(c).getBoolean("rest_when_quiet", true)
     fun setRestWhenQuiet(c: Context, on: Boolean) = prefs(c).edit().putBoolean("rest_when_quiet", on).apply()
+    /** Stranger mode switches itself on when other voices reach the call (2026-12-03; Settings > Voice recognition). */
+    // off by default: December's own voice scored 0.27-0.33 in 5 of 11 stretches of a call alone (2026-12-02 00:15),
+    // under stranger mode's 0.35, so switched on by itself it would sometimes mute December. On after more teaching.
+    fun autoStranger(c: Context) = prefs(c).getBoolean("auto_stranger", false)
+    fun setAutoStranger(c: Context, on: Boolean) = prefs(c).edit().putBoolean("auto_stranger", on).apply()
 
     /** Empties the Inbox and returns what it held, for Undo ([restoreInbox]). */
     /** Voice typing in chats: "en-US" or "ne-NP" (Settings > Chat). */

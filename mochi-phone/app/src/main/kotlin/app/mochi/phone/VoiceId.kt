@@ -191,6 +191,13 @@ object VoiceId {
 
     private val segment = java.io.ByteArrayOutputStream()
     private var silentFrames = 0
+    @Volatile private var lastMochiAt = 0L
+    private const val ECHO_TAIL_MS = 1_500L
+    /** Clearly someone else (under this score), twice within [OTHER_WINDOW_MS]: stranger mode switches itself on
+     *  (when December turned that on). Low: December's own voice has scored 0.27 on a bad line, others 0.03-0.08. */
+    private const val OTHER_SCORE = 0.10f
+    private const val OTHER_WINDOW_MS = 90_000L
+    private val others = ArrayDeque<Long>()
     private var noise = 300.0          // the room's noise level (RMS), learned as the call goes
 
     /** One 100 ms frame of the mic (16 kHz PCM16, little-endian), only while December isn't muted or frozen. */
@@ -200,6 +207,7 @@ object VoiceId {
         val rms = rms(frame)
         val speech = rms > max(noise * 2.5, 250.0)
         if (!speech) noise = noise * 0.95 + rms * 0.05
+        if (mochiTalking) lastMochiAt = System.currentTimeMillis()
         if (speech) { segment.write(frame); silentFrames = 0 }
         else if (segment.size() > 0) { silentFrames++; if (silentFrames <= 2) segment.write(frame) }
         val secs = segment.size() / (RATE * 2.0)
@@ -207,7 +215,8 @@ object VoiceId {
             val bytes = segment.toByteArray()
             segment.reset(); silentFrames = 0
             if (bytes.size >= RATE * 2 * MIN_SECS) {
-                val talking = mochiTalking
+                // Mochi's own voice still coming out of the speaker isn't another person (the auto switch below)
+                val talking = mochiTalking || System.currentTimeMillis() - lastMochiAt < ECHO_TAIL_MS
                 worker.execute { score(c, bytes, talking) }
             }
         }
@@ -228,6 +237,15 @@ object VoiceId {
         val all = scores(c, emb)
         val best = all["own"] ?: all["phone"] ?: all["laptop"] ?: return
         lastScore = best
+        if (best < OTHER_SCORE && !mochiTalking) {
+            val now = System.currentTimeMillis()
+            val twice = synchronized(others) {
+                others.addLast(now)
+                while (others.isNotEmpty() && now - others.first() > OTHER_WINDOW_MS) others.removeFirst()
+                others.size >= 2
+            }
+            if (twice) { synchronized(others) { others.clear() }; Call.otherVoices() }
+        }
         lastLabel = when {
             best >= TRIAL_THRESHOLD -> "you"
             best < TRIAL_THRESHOLD - 0.15f -> "someone else"
