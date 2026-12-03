@@ -49,6 +49,8 @@ internal object FigureState {
     @Volatile var zoom = 2.4f
     /** When a finger last turned or zoomed it (ms): it eases back to front a moment after. */
     @Volatile var touchedAt = 0L
+    /** When Mochi last reached out to a tool or agent (ms): the chest core flashes for a moment. */
+    @Volatile var flashAt = 0L
 
     /** Which height of the figure (0 top of head .. 1 feet) is at the middle of the screen: the face when close, the middle when far. */
     fun focus(z: Float = zoom): Float = 0.5f + (0.16f - 0.5f) * ((z - 1f) / 1.4f).coerceIn(0f, 1f)
@@ -320,7 +322,8 @@ private class FigureRenderer(private val ctx: Context) : GLSurfaceView.Renderer 
         val beat = 0.5f + 0.5f * sin(t * (1.4f + 1.8f * energy))
         GLES30.glUniform1f(u(sky, "uCoreR"), fig * zoom * (0.075f + 0.03f * beat * energy))
         GLES30.glUniform1f(u(sky, "uAuraR"), fig * zoom * 0.5f)
-        GLES30.glUniform1f(u(sky, "uK"), (0.12f + 0.55f * glow) * (0.6f + 0.35f * energy))
+        val flash = (1f - (System.currentTimeMillis() - FigureState.flashAt) / 900f).coerceIn(0f, 1f)
+        GLES30.glUniform1f(u(sky, "uK"), (0.12f + 0.55f * glow) * (0.6f + 0.35f * energy) * (1f + 0.9f * flash * glow))
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
 
         GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)

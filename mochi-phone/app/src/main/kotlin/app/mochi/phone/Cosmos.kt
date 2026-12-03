@@ -294,7 +294,7 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
             val back = e.kind == "line"
             pulses += if (back) Pulse(to, from, nowMs, col, true) else Pulse(from, to, nowMs, col, false)
             lit[to] = nowMs + FLY_MS
-            if (from != "core") lit[from] = nowMs
+            if (from != "core") lit[from] = nowMs else if (!back) FigureState.flashAt = nowMs
         }
         while (pulses.size > 24) pulses.removeAt(0)
         seen = list.size
@@ -777,8 +777,8 @@ private fun AgentSheet(a: Agents.Agent, now: Long, tokens: Doing.Tokens?, connec
             tokens?.takeIf { it.total > 0 }?.let { Chip("${Doing.fmt(it.total)} tokens today", c.violetBg, c.violetInk) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            Pill("Open ${a.display}", false, Modifier.weight(1f)) { close(); AgentsActivity.open(ctx, a.name) }
-            Pill("Close", true, Modifier.weight(1f)) { close() }
+            Pill("Ask ${a.display}", true, Modifier.weight(1f)) { close(); ChatActivity.openAgent(ctx, a.name) }
+            Pill("Its work", false, Modifier.weight(1f)) { close(); AgentsActivity.open(ctx, a.name) }
         }
     }
 }
