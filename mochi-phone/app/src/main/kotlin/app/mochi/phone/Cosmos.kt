@@ -606,7 +606,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
         // the plain galaxy: only seen if the phone can't draw the 3D figure (then it twinkles itself)
         Canvas(Modifier.fillMaxSize()) { sky(if (FigureState.failed) time.value else 0f) }
         FigureGL(Modifier.fillMaxSize())
-        Scene(team, now, connected, mode, mochiWorking, time, onAgent = ::openAgent, onLane = { lane = it; sheet = Sheet.Lane }, onMochi = { sheet = Sheet.Mochi }, needs = needs, onYou = { go("today") },
+        Scene(team, now, connected, mode, mochiWorking, time, onAgent = ::openAgent, onLane = { lane = it; sheet = Sheet.Lane }, onMochi = { if (connected) sheet = Sheet.Mochi else openServer() }, needs = needs, onYou = { go("today") },
             modifier = Modifier.fillMaxSize().systemBarsPadding().padding(top = 64.dp, bottom = 200.dp).onGloballyPositioned {
                 val r = it.boundsInRoot(); FigureState.cx = r.center.x; FigureState.cy = r.center.y; FigureState.fig = r.height * 0.58f
             })
