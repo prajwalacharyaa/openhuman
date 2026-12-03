@@ -288,6 +288,8 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
     val label = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
     val initial = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true } }
     val agentNodes = remember(team) { team.map { HNode("a:" + it.name, it.display, it.color, agent = it) } }
+    // agents on a long job keep a steady glow between their events (checked once a second, not every frame)
+    val busyAgents = team.filter { Agents.working(it.name, now) }.map { "a:" + it.name }.toSet()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     // the light show follows the activity feed: each new event sends a pulse; a node stays lit a few seconds after
     val pulses = remember { ArrayList<Pulse>() }
@@ -358,7 +360,12 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
         val core = Offset(cx, h * 0.5f + (0.27f - FigureState.focus()) * fig * FigureState.zoom)
         val pos = positions(t, w, h)
         fun posOf(id: String) = if (id == "core") core else pos[id] ?: core
-        fun litK(id: String): Float { val at = lit[id] ?: return 0f; val age = nowMs - at; return if (age < 0) 0f else (1f - age / LIT_MS.toFloat()).coerceIn(0f, 1f) }
+        fun litK(id: String): Float {
+            val steady = if (id in busyAgents) 0.45f else 0f
+            val at = lit[id] ?: return steady
+            val age = nowMs - at
+            return maxOf(steady, if (age < 0) 0f else (1f - age / LIT_MS.toFloat()).coerceIn(0f, 1f))
+        }
         fun ctrl(a: Offset, b: Offset) = Offset((a.x + b.x) / 2f + (a.y - b.y) * 0.18f, (a.y + b.y) / 2f - (b.x - a.x) * 0.18f)
 
         // drifting motes: more of them the more Mochi has been doing (December: "nodes increasing as our things increase")
