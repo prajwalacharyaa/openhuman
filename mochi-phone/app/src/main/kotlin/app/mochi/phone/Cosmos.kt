@@ -287,7 +287,7 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
         val list = Doing.events.toList()
         val start = if (seen < 0) list.size else seen.coerceAtMost(list.size)
         // on first look, what happened in the last seconds is shown as lit, without replaying old pulses
-        if (seen < 0) list.filter { nowMs - it.at < LIT_MS }.forEach { e -> route(e, team)?.let { (_, to) -> lit[to] = it.at } }
+        if (seen < 0) list.filter { nowMs - it.at < LIT_MS }.forEach { e -> route(e, team)?.let { (_, to) -> lit[to] = e.at } }
         for (e in list.subList(start, list.size)) {
             val (from, to) = route(e, team) ?: continue
             val col = (LANE_NODES.firstOrNull { it.id == to } ?: agentNodes.firstOrNull { it.id == to })?.color ?: Color.White
