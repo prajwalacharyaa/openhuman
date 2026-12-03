@@ -417,6 +417,9 @@ private fun Color.toArgb(): Int = android.graphics.Color.argb((alpha * 255).toIn
 
 // ---------------------------------------------------------------- the screen
 
+/** Another page's Talk button: go Home and start the call there (Home is where calls happen now). */
+internal object HomeTalk { @Volatile var pending = false }
+
 @Composable
 internal fun CosmosScreen(go: (String) -> Unit) {
     val ctx = LocalContext.current
@@ -492,6 +495,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
             ctx.startForegroundService(Intent(ctx, CallService::class.java))
         else perm.launch(Manifest.permission.RECORD_AUDIO)
     }
+    LaunchedEffect(Unit) { if (HomeTalk.pending) { HomeTalk.pending = false; talk() } }
     fun openServer() {
         sheet = Sheet.Server; probeFailed = false; probeMs = -1
         if (tail == null && !connected) return // the phone isn't on Tailscale: nothing to ask

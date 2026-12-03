@@ -61,6 +61,7 @@ import app.mochi.phone.ui.StateDot
 import app.mochi.phone.ui.Type
 import app.mochi.phone.ui.WhileVisible
 import app.mochi.phone.ui.io
+import app.mochi.phone.ui.rail
 import app.mochi.phone.ui.wallpaper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -264,7 +265,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
                     val needCount = approvals.size + (if (hiringWaiting > 0) 1 else 0)
                     SectionLabel(if (needCount > 0) "Needs you · $needCount" else "Needs you")
                     if (needCount == 0) {
-                        Glass(padding = Space.m) {
+                        Glass(Modifier.rail(c.ok), padding = Space.m) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                                 StateDot(Phase.Done)
                                 Text(if (reachFailed && configured) "Can't check right now" else "Nothing needs you",
@@ -280,7 +281,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
                         val isPost = a.optString("kind") == "linkedin"
                         val outward = isPost || a.optString("kind") == "mail"
                         val off = id in busy
-                        Glass(tint = c.needs.copy(alpha = 0.14f), onClick = if (isPost || replyThread.isNotEmpty()) ({
+                        Glass(Modifier.rail(c.needs), tint = c.needs.copy(alpha = 0.14f), onClick = if (isPost || replyThread.isNotEmpty()) ({
                             if (isPost) ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(approve)))
                             else MainActivity.openChat(ctx, replyThread)
                         }) else null) {
@@ -323,7 +324,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
                                 .heightIn(min = 44.dp).padding(horizontal = Space.s, vertical = 12.dp))
                     }
                     if (hiringWaiting > 0) {
-                        Glass(tint = c.needs.copy(alpha = 0.14f), onClick = { AgentsActivity.open(ctx, hr?.name) }) {
+                        Glass(Modifier.rail(c.needs), tint = c.needs.copy(alpha = 0.14f), onClick = { AgentsActivity.open(ctx, hr?.name) }) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                                 StateDot(Phase.Needs)
                                 Text("${hr?.display ?: "SY"}: $hiringWaiting to approve", style = Type.title, color = c.ink, modifier = Modifier.weight(1f))
@@ -336,7 +337,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
                     SectionLabel("Now", action = if (work != null) "Flow ›" else null, onAction = { go("maps:work") })
                     if (work == null) {
                         val agent = team.firstOrNull { Agents.working(it.name, now) }
-                        Glass(padding = Space.m, onClick = if (agent != null) ({ go("maps:work") }) else null) {
+                        Glass(Modifier.rail(if (agent != null) c.live else c.muted), padding = Space.m, onClick = if (agent != null) ({ go("maps:work") }) else null) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                                 StateDot(if (agent != null) Phase.Live else Phase.Off)
                                 Text(if (agent != null) "${agent.display} is working" else "Nothing running right now",
@@ -345,7 +346,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
                         }
                     } else {
                         val thread = work.thread
-                        Glass(tint = if (work.stuck) c.stuck.copy(alpha = 0.16f) else Color.Transparent, onClick = { go("maps:work") }) {
+                        Glass(Modifier.rail(if (work.stuck) c.stuck else c.live), tint = if (work.stuck) c.stuck.copy(alpha = 0.16f) else Color.Transparent, onClick = { go("maps:work") }) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                                 StateDot(if (work.stuck) Phase.Stuck else Phase.Live)
                                 Text(work.ask, style = Type.title, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -370,7 +371,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
                     // ---- 3. what happened ----
                     if (notes.isNotEmpty()) {
                         SectionLabel(if (unread > 0) "Since you looked · $unread new" else "Recently", action = "Inbox ›", onAction = { go("inbox") })
-                        Glass(padding = Space.s, spacing = 0.dp) {
+                        Glass(Modifier.rail(c.ok), padding = Space.s, spacing = 0.dp) {
                             notes.take(3).forEach { n ->
                                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = Space.s),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
@@ -387,7 +388,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
 
                     // ---- the latest chat ----
                     SectionLabel("Chats", action = "All chats ›", onAction = { go("chats") })
-                    Glass(onClick = { MainActivity.openChat(ctx, latest?.optString("id")) }) {
+                    Glass(Modifier.rail(c.violetInk, last = true), onClick = { MainActivity.openChat(ctx, latest?.optString("id")) }) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                             LineIcon(Icons2.Chat, c.blueInk, 24.dp)
                             Column(Modifier.weight(1f)) {
@@ -407,7 +408,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
             if (onCall) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                     Box(Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(26.dp)).background(Color(0xFF2E9D5B))
-                        .clickable(role = Role.Button) { ctx.startActivity(Intent(ctx, CallActivity::class.java)) }
+                        .clickable(role = Role.Button) { go("home") }
                         .semantics { contentDescription = "Back to the call" }, contentAlignment = Alignment.Center) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                             LineIcon(Icons2.Phone, Color.White)
@@ -422,7 +423,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
                     RoundButton(Icons2.HangUp, "Hang up", c.danger, Color.White, 52.dp) { Call.end(); onCall = false }
                 }
             }
-            FloatingNav("today", go = go, talk = { MainActivity.callMochi(ctx) }, modifier = Modifier.fillMaxWidth())
+            FloatingNav("today", go = go, talk = { HomeTalk.pending = true; go("home") }, modifier = Modifier.fillMaxWidth())
         }
     }
 

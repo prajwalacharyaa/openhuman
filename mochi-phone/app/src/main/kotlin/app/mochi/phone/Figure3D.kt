@@ -66,10 +66,28 @@ private const val SEGS = 28
  * number) and 1,800 fibers (28 points each), which follow the limbs and the skin from the chest core out to the head,
  * hands and feet. Positions are in figure heights: x from the middle, y down from the top of the head, z toward the viewer.
  */
-private fun floats(c: Context, name: String): FloatArray {
-    val bytes = c.assets.open(name).use { it.readBytes() }
-    val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
-    return FloatArray(buf.remaining()).also { buf.get(it) }
+private fun bytes(c: Context, name: String): ByteBuffer =
+    ByteBuffer.wrap(c.assets.open(name).use { it.readBytes() }).order(ByteOrder.LITTLE_ENDIAN)
+
+/** figure_points.q: 11 bytes a point (position 3 x int16 /30000, direction 3 x int8 /127, near-skin and random as 0..255)
+ *  unpacked to 8 floats a point; a third of the size of plain floats (2026-12-04: the app is 0.9 MB smaller). */
+private fun points(c: Context): FloatArray {
+    val b = bytes(c, "figure_points.q")
+    val n = b.remaining() / 11
+    val out = FloatArray(n * 8)
+    for (i in 0 until n) {
+        val o = i * 8
+        out[o] = b.short / 30000f; out[o + 1] = b.short / 30000f; out[o + 2] = b.short / 30000f
+        out[o + 3] = b.get() / 127f; out[o + 4] = b.get() / 127f; out[o + 5] = b.get() / 127f
+        out[o + 6] = (b.get().toInt() and 255) / 255f; out[o + 7] = (b.get().toInt() and 255) / 255f
+    }
+    return out
+}
+
+/** figure_fibers.q: the fibers' points as int16 /30000, 3 a point, 28 points a fiber. */
+private fun fiberPoints(c: Context): FloatArray {
+    val b = bytes(c, "figure_fibers.q")
+    return FloatArray(b.remaining() / 2) { b.short / 30000f }
 }
 
 /** The fibers as line segments, 6 floats a vertex: position (3), how far along (0 core .. 1 end), phase, id. */
@@ -248,7 +266,7 @@ private class FigureRenderer(private val ctx: Context) : GLSurfaceView.Renderer 
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        if (pointData.isEmpty()) { pointData = floats(ctx, "figure_points.bin"); fiberData = fiberVertices(floats(ctx, "figure_fibers.bin")) }
+        if (pointData.isEmpty()) { pointData = points(ctx); fiberData = fiberVertices(fiberPoints(ctx)) }
         sky = program(SKY_V, SKY_F); pointP = program(POINT_V, POINT_F); fiberP = program(FIBER_V, FIBER_F)
         GLES30.glGenBuffers(2, vbo, 0); GLES30.glGenVertexArrays(2, vao, 0)
         val pts = fb(pointData)

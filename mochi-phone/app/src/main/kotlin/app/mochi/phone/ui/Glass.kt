@@ -108,6 +108,21 @@ fun Glass(
     ) { content() }
 }
 
+/**
+ * A node on a page's timeline: a thin glowing rail down the left with this card's dot on it, so a page reads as one
+ * connected flow (what needs you → what is running → what happened). [last] ends the rail at this card.
+ */
+fun Modifier.rail(color: Color, last: Boolean = false): Modifier = this.padding(start = 26.dp).drawBehind {
+    val x = -14.dp.toPx()
+    val dotY = 26.dp.toPx()
+    val end = if (last) dotY else size.height + 12.dp.toPx()
+    drawLine(Brush.verticalGradient(listOf(color.copy(alpha = 0.55f), color.copy(alpha = 0.15f)), 0f, end), Offset(x, 0f), Offset(x, end),
+        strokeWidth = 1.5.dp.toPx())
+    drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.45f), Color.Transparent), Offset(x, dotY), 12.dp.toPx()), 12.dp.toPx(), Offset(x, dotY))
+    drawCircle(color, 4.dp.toPx(), Offset(x, dotY))
+    drawCircle(Color.White.copy(alpha = 0.85f), 1.6.dp.toPx(), Offset(x, dotY))
+}
+
 /** A small caps section label with an optional action on the right ("See all"). */
 @Composable
 fun SectionLabel(text: String, action: String? = null, onAction: (() -> Unit)? = null, modifier: Modifier = Modifier) {

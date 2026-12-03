@@ -163,7 +163,7 @@ internal fun MapsHub(view: String, go: (String) -> Unit, onBack: () -> Unit) {
                 }
             }
         }
-        FloatingNav("maps", go = go, talk = { MainActivity.callMochi(ctx) },
+        FloatingNav("maps", go = go, talk = { HomeTalk.pending = true; go("home") },
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
                 .padding(horizontal = Space.xl, vertical = Space.m).fillMaxWidth())
     }
