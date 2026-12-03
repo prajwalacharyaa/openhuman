@@ -572,6 +572,19 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                 val r = it.boundsInRoot(); FigureState.cx = r.center.x; FigureState.cy = r.center.y; FigureState.fig = r.height * 0.58f
             })
 
+        // the first visits: how to use the scene, shown for a few seconds, three times at most
+        var hint by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            val p = ctx.getSharedPreferences("mochi", android.content.Context.MODE_PRIVATE)
+            val seen = p.getInt("home_hint", 0)
+            if (seen < 3) { p.edit().putInt("home_hint", seen + 1).apply(); delay(1_200); hint = true; delay(7_000); hint = false }
+        }
+        androidx.compose.animation.AnimatedVisibility(hint, Modifier.align(Alignment.Center),
+            enter = androidx.compose.animation.fadeIn(tween(500)), exit = androidx.compose.animation.fadeOut(tween(800))) {
+            Text("Pinch to zoom · drag to turn · tap a light", style = Type.small, color = c.ink,
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0x99060816)).padding(horizontal = Space.m, vertical = Space.s))
+        }
+
         // top: Saturn, and on the right what needs you + settings
         Row(Modifier.fillMaxWidth().systemBarsPadding().padding(horizontal = Space.l, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(60.dp).clip(CircleShape).clickable(role = Role.Button) { openServer() }
