@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import androidx.compose.animation.core.animateFloat
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,6 +80,10 @@ internal fun GraphCanvas(nodes: List<GNode>, edges: List<GEdge>, selected: Strin
                          contentW: Float, contentH: Float, modifier: Modifier = Modifier) {
     val c = LocalMochi.current
     val d = LocalDensity.current.density
+    // light that runs along the links of things that are working
+    val flowT = androidx.compose.animation.core.rememberInfiniteTransition(label = "flow")
+    val flow by flowT.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.LinearEasing)), label = "f")
     BoxWithConstraints(modifier.clipToBounds()) {
         val viewW = constraints.maxWidth.toFloat()
         val fit = minOf(1f, viewW / (contentW * d))
@@ -108,9 +114,18 @@ internal fun GraphCanvas(nodes: List<GNode>, edges: List<GEdge>, selected: Strin
                         val bottom = b.y * d
                         val mid = (ay + bottom) / 2f
                         val path = Path().apply { moveTo(ax, ay); cubicTo(ax, mid, bx, mid, bx, bottom) }
-                        val col = when { e.live -> c.live; e.dashed -> c.muted.copy(alpha = 0.55f); else -> c.ok.copy(alpha = 0.75f) }
-                        drawPath(path, col, style = Stroke(width = (if (e.live) 3.5f else 2f) * d, cap = StrokeCap.Round,
-                            pathEffect = if (e.dashed) PathEffect.dashPathEffect(floatArrayOf(10f * d, 9f * d)) else null))
+                        val col = when { e.live -> c.live; e.dashed -> c.muted.copy(alpha = 0.45f); else -> c.ok.copy(alpha = 0.55f) }
+                        if (e.live) drawPath(path, c.live.copy(alpha = 0.18f), style = Stroke(width = 9f * d, cap = StrokeCap.Round))
+                        drawPath(path, col, style = Stroke(width = (if (e.live) 2.4f else 1.4f) * d, cap = StrokeCap.Round,
+                            pathEffect = if (e.dashed) PathEffect.dashPathEffect(floatArrayOf(8f * d, 8f * d)) else null))
+                        if (e.live) for (k in 0 until 3) {
+                            val f = (flow + k / 3f) % 1f
+                            val g = 1 - f
+                            val px = g * g * g * ax + 3 * g * g * f * ax + 3 * g * f * f * bx + f * f * f * bx
+                            val py = g * g * g * ay + 3 * g * g * f * mid + 3 * g * f * f * mid + f * f * f * bottom
+                            drawCircle(c.live.copy(alpha = 0.35f), 6f * d, Offset(px, py))
+                            drawCircle(Color.White, 2.2f * d, Offset(px, py))
+                        }
                     }
                 }
                 Layout(content = { nodes.forEach { n -> GraphNodeView(n, n.id == selected) { onPick(n.id) } } },
@@ -149,8 +164,8 @@ private fun GraphNodeView(n: GNode, selected: Boolean, onClick: () -> Unit) {
     val live = n.phase == Phase.Live
     val waiting = n.phase == Phase.Wait || n.phase == Phase.Off
     Row(
-        Modifier.then(if (live) Modifier.shadow(10.dp, shape, ambientColor = c.live, spotColor = c.live) else Modifier)
-            .clip(shape).background(c.solid.copy(alpha = 0.92f), shape).background(tone.copy(alpha = if (waiting) 0.05f else 0.18f), shape)
+        Modifier.then(if (live) Modifier.shadow(16.dp, shape, ambientColor = c.live, spotColor = c.live) else Modifier)
+            .clip(shape).background(Color(0xE60B0E22), shape).background(tone.copy(alpha = if (waiting) 0.05f else 0.16f), shape)
             .border(if (selected) 2.dp else 1.dp, if (selected) c.ink else tone.copy(alpha = if (waiting) 0.45f else 0.85f), shape)
             .clickable(role = Role.Button, onClick = onClick).heightIn(min = if (n.big) 52.dp else 44.dp)
             .padding(horizontal = 12.dp, vertical = 6.dp),
