@@ -5,6 +5,8 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.graphics.PixelFormat
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -51,6 +53,9 @@ internal object FigureState {
     @Volatile var touchedAt = 0L
     /** When Mochi last reached out to a tool or agent (ms): the chest core flashes for a moment. */
     @Volatile var flashAt = 0L
+    /** The phone couldn't build the 3D figure (a shader didn't compile, no OpenGL ES 3): Home falls back to the
+     *  plain galaxy drawn without it, instead of a black screen. Why is in the log (tag mochi-figure). */
+    var failed by androidx.compose.runtime.mutableStateOf(false)
 
     /** Which height of the figure (0 top of head .. 1 feet) is at the middle of the screen: the face when close, the middle when far. */
     fun focus(z: Float = zoom): Float = 0.5f + (0.16f - 0.5f) * ((z - 1f) / 1.4f).coerceIn(0f, 1f)
@@ -255,15 +260,25 @@ private class FigureRenderer(private val ctx: Context) : GLSurfaceView.Renderer 
     private var energy = 0.45f; private var glow = 1f; private var yaw = 0f; private var dragYaw = 0f
     private var dens = 3f
 
+    private fun fail(why: String) {
+        android.util.Log.e("mochi-figure", why)
+        android.os.Handler(android.os.Looper.getMainLooper()).post { FigureState.failed = true }
+    }
     private fun shader(type: Int, src: String): Int {
         val s = GLES30.glCreateShader(type)
         GLES30.glShaderSource(s, src); GLES30.glCompileShader(s)
+        val ok = IntArray(1)
+        GLES30.glGetShaderiv(s, GLES30.GL_COMPILE_STATUS, ok, 0)
+        if (ok[0] == 0) fail("shader didn't compile: " + GLES30.glGetShaderInfoLog(s))
         return s
     }
     private fun program(v: String, f: String): Int {
         val p = GLES30.glCreateProgram()
         GLES30.glAttachShader(p, shader(GLES30.GL_VERTEX_SHADER, v)); GLES30.glAttachShader(p, shader(GLES30.GL_FRAGMENT_SHADER, f))
         GLES30.glLinkProgram(p)
+        val ok = IntArray(1)
+        GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, ok, 0)
+        if (ok[0] == 0) fail("program didn't link: " + GLES30.glGetProgramInfoLog(p))
         return p
     }
 
@@ -377,5 +392,12 @@ internal class FigureView(c: Context) : GLSurfaceView(c) {
 /** The figure and its sky, filling [modifier]'s box. It stops drawing whenever the screen isn't showing. */
 @Composable
 internal fun FigureGL(modifier: Modifier = Modifier) {
+    if (FigureState.failed) return
+    // a phone without OpenGL ES 3 gets the plain galaxy (its GL thread would otherwise stop the app)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val es3 = androidx.compose.runtime.remember {
+        (ctx.getSystemService(android.app.ActivityManager::class.java)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0) >= 0x30000
+    }
+    if (!es3) return
     AndroidView(factory = { FigureView(it) }, modifier = modifier)
 }
