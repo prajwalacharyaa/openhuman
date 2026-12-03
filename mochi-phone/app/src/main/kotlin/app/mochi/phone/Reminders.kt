@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.rail
+
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
@@ -158,7 +160,8 @@ internal fun RemindersScreen(onBack: () -> Unit) {
                 }
             }
             items(items, key = { it.jobId }) { r ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card).padding(Space.l),
+                // reminders as a timeline of what is coming, gold nodes on one rail
+                Row(Modifier.fillMaxWidth().rail(c.needs, last = r === items.lastOrNull()).clip(RoundedCornerShape(20.dp)).background(c.card).padding(Space.l),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                     LineIcon(if (r.call) Icons2.Phone else Icons2.Bell, c.ink, 22.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
