@@ -53,6 +53,8 @@ internal object FigureState {
     @Volatile var touchedAt = 0L
     /** When Mochi last reached out to a tool or agent (ms): the chest core flashes for a moment. */
     @Volatile var flashAt = 0L
+    /** The colour of what Mochi last reached out to (ARGB); the fibres lean toward it for a few seconds after [flashAt]. */
+    @Volatile var tint = 0
     /** The phone couldn't build the 3D figure (a shader didn't compile, no OpenGL ES 3): Home falls back to the
      *  plain galaxy drawn without it, instead of a black screen. Why is in the log (tag mochi-figure). */
     var failed by androidx.compose.runtime.mutableStateOf(false)
@@ -230,7 +232,7 @@ void main() {
 
 private const val FIBER_V = """#version 300 es
 layout(location = 0) in vec3 aPos; layout(location = 1) in float aU; layout(location = 2) in float aPh; layout(location = 3) in float aId;
-uniform float uPulse;
+uniform float uPulse; uniform vec4 uTint;
 """ + COMMON + """
 out vec3 vCol;
 void main() {
@@ -238,7 +240,7 @@ void main() {
     gl_Position = place(aPos, aId * 0.001, ps);
     float pulse = 0.16 + 0.84 * pow(max(0.0, sin(aU * 9.0 - uTime * uPulse + aPh)), 8.0) * clamp(uEnergy, 0.0, 1.6);
     float a = pulse * (1.0 - 0.5 * aU);
-    vec3 col = vec3(0.2 + 0.4 * aU, 0.55 - 0.2 * aU, 1.0);
+    vec3 col = mix(vec3(0.2 + 0.4 * aU, 0.55 - 0.2 * aU, 1.0), uTint.rgb, uTint.a * 0.65);
     vCol = col * a * 0.5 * mix(0.25, 1.0, uGlow);
 }
 """
@@ -356,6 +358,9 @@ private class FigureRenderer(private val ctx: Context) : GLSurfaceView.Renderer 
         scene(pointP); GLES30.glUniform1f(u(pointP, "uHalo"), 0f); GLES30.glDrawArrays(GLES30.GL_POINTS, 0, nPts)
         GLES30.glBindVertexArray(vao[1])
         scene(fiberP); GLES30.glUniform1f(u(fiberP, "uPulse"), 1.5f + 2f * energy)
+        val tk = (1f - (System.currentTimeMillis() - FigureState.flashAt) / 4_000f).coerceIn(0f, 1f)
+        val tc = FigureState.tint
+        GLES30.glUniform4f(u(fiberP, "uTint"), ((tc shr 16) and 255) / 255f, ((tc shr 8) and 255) / 255f, (tc and 255) / 255f, if (tc == 0) 0f else tk)
         GLES30.glLineWidth(1.5f)
         GLES30.glDrawArrays(GLES30.GL_LINES, 0, if (lite) (nFiber * 2 / 5) and 1.inv() else nFiber)
         GLES30.glBindVertexArray(0)

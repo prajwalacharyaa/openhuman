@@ -308,7 +308,7 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
             val back = e.kind == "line"
             pulses += if (back) Pulse(to, src, nowMs, col, true) else Pulse(src, to, nowMs, col, false)
             lit[to] = nowMs + FLY_MS
-            if (src != "core") lit[src] = nowMs else if (!back) FigureState.flashAt = nowMs
+            if (src != "core") lit[src] = nowMs else if (!back) { FigureState.flashAt = nowMs; FigureState.tint = col.toArgb() }
         }
         while (pulses.size > 24) pulses.removeAt(0)
         seenId = list.lastOrNull()?.id ?: ""
