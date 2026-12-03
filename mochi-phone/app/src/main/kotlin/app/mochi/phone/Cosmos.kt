@@ -465,7 +465,8 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
     val scope = rememberCoroutineScope()
     val time = remember { mutableFloatStateOf(0f) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var tail by remember { mutableStateOf<String?>(null) }
+    var tail by remember { mutableStateOf<String?>(tailnetIp()) }
+    var tailAt by remember { mutableLongStateOf(0L) }
     var ringUp by remember { mutableStateOf(RingService.connected) }
     var onCall by remember { mutableStateOf(Call.active) }
     var muted by remember { mutableStateOf(false) }
@@ -490,13 +491,21 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
     // the sky's clock (30 frames a second at most), only while the screen is showing
     WhileVisible {
         var last = 0L
-        while (true) androidx.compose.runtime.withFrameMillis { ms -> last = ms; time.floatValue = ms / 1000f }
+        var beat = 0L
+        while (true) androidx.compose.runtime.withFrameMillis { ms ->
+            // when all is quiet the node layer moves every other beat, like the 3D figure under it (battery)
+            beat++
+            val quiet = System.currentTimeMillis() - FigureState.touchedAt > 10_000 &&
+                System.currentTimeMillis() - FigureState.flashAt > 10_000 && !Call.active && FigureState.energy <= 0.5f
+            if (!quiet || beat % 2 == 0L) { last = ms; time.floatValue = ms / 1000f }
+        }
     }
     // the phone's own state: local looks, no network
     WhileVisible {
         while (true) {
             now = System.currentTimeMillis()
-            tail = tailnetIp(); ringUp = RingService.connected
+            if (now - tailAt > 5_000 || sheet == Sheet.Server) { tail = tailnetIp(); tailAt = now }
+            ringUp = RingService.connected
             onCall = Call.active; muted = Call.muted || Call.frozen; talking = Call.talking(); resting = Call.resting; status = Call.status
             delay(if (Call.active) 300 else 1_500)
         }
