@@ -112,7 +112,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var configured by remember { mutableStateOf(Mochi.configured(ctx)) }
     var approvals by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var latest by remember { mutableStateOf<JSONObject?>(null) }
+    var chats by remember { mutableStateOf<List<JSONObject>>(Mochi.cachedThreads(ctx).take(3)) }
     var unread by remember { mutableStateOf(Mochi.unreadInbox(ctx)) }
     var notes by remember { mutableStateOf(Mochi.inbox(ctx)) }
     var ram by remember { mutableStateOf("") }
@@ -141,7 +141,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
     fun refresh() {
         if (!Mochi.configured(ctx)) return
         io(scope, { Mochi.approvals(ctx) }, { reachFailed = true }) { approvals = it; reachFailed = false; asOf = System.currentTimeMillis() }
-        io(scope, { Mochi.threads(ctx).firstOrNull() }, { if (latest == null) latest = Mochi.cachedThreads(ctx).firstOrNull() }) { latest = it }
+        io(scope, { Mochi.threads(ctx).take(3) }) { chats = it }
         io(scope, { Mochi.ramLabel(ctx) }) { ram = it }
         io(scope, { Doing.today(ctx) }) { tokens = it }
         io(scope, { Agents.load(ctx) }) { team = it }
@@ -389,15 +389,23 @@ internal fun TodayScreen(go: (String) -> Unit) {
                         }
                     }
 
-                    // ---- the latest chat ----
+                    // ---- the latest chats, as the last nodes on the page's rail ----
                     SectionLabel("Chats", action = "All chats ›", onAction = { go("chats") })
-                    Glass(Modifier.rail(c.violetInk, last = true), onClick = { MainActivity.openChat(ctx, latest?.optString("id")) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                            LineIcon(Icons2.Chat, c.blueInk, 24.dp)
-                            Column(Modifier.weight(1f)) {
-                                Text(latest?.optString("title")?.ifBlank { null } ?: "Start a chat", style = Type.body.copy(fontWeight = Type.strong),
-                                    color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(latest?.optString("lastMessageAt")?.let(::ago)?.ifBlank { null } ?: "Your latest chat", style = Type.small, color = c.muted)
+                    if (chats.isEmpty()) Glass(Modifier.rail(c.violetInk, last = true), onClick = { MainActivity.openChat(ctx, new = true) }) {
+                        Text("Start a chat", style = Type.body.copy(fontWeight = Type.strong), color = c.ink)
+                    }
+                    chats.forEachIndexed { i, t ->
+                        val owner = Mochi.agentOf(t)
+                        val agent = owner?.let { o -> team.firstOrNull { it.name == o } }
+                        Glass(Modifier.rail(agent?.color ?: c.violetInk, last = i == chats.size - 1), padding = Space.m,
+                            onClick = { MainActivity.openChat(ctx, t.optString("id")) }) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                                app.mochi.phone.ui.Mascot(Modifier.size(34.dp), look = agent?.look, label = agent?.display ?: "Mochi")
+                                Column(Modifier.weight(1f)) {
+                                    Text(t.optString("title").ifBlank { "Conversation" }, style = Type.body.copy(fontWeight = Type.strong),
+                                        color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text((agent?.display?.let { "$it · " } ?: "") + ago(t.optString("lastMessageAt")), style = Type.small, color = c.muted)
+                                }
                             }
                         }
                     }
