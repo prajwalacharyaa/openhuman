@@ -304,19 +304,19 @@ private fun MemoryView(asList: Boolean) {
         loading = false
         r.onSuccess { items = it.items.take(10); error = "" }.onFailure { error = "Can't reach memory: ${Room.friendly(it)}" }
     }
-    val pos = fan(items.size, top = 150f)
+    val pos = orbit(items.size)
     val nodes = ArrayList<GNode>()
     val edges = ArrayList<GEdge>()
     nodes += GNode("hub", if (query.isBlank()) "Newest" else query.trim().take(20),
-        if (loading) "searching…" else "${items.size} memories", 180f, 66f, if (loading) Phase.Live else Phase.Done, big = true, w = 200f,
+        if (loading) "searching…" else "${items.size} memories", 200f, 230f, if (loading) Phase.Live else Phase.Done, big = true, w = 150f,
         detail = if (query.isBlank()) "What Mochi learned most recently." else "What Mochi remembers about this.")
     items.forEachIndexed { i, m ->
         val text = m.optString("text").replace('\n', ' ').trim()
         val kind = m.optString("kind").ifBlank { "memory" }
         val at = m.optJSONObject("meta")?.optString("observed_at").orEmpty()
         val id = "m$i"
-        nodes += GNode(id, text.take(28).ifBlank { kind }, listOf(kind, ago(at)).filter { it.isNotBlank() }.joinToString(" · "),
-            pos[i].first, pos[i].second, Phase.Done, w = 150f, detail = text.take(600),
+        nodes += GNode(id, text.take(22).ifBlank { kind }, listOf(kind, ago(at)).filter { it.isNotBlank() }.joinToString(" · "),
+            pos[i].first, pos[i].second, Phase.Done, w = 124f, detail = text.take(600),
             actions = listOf(GAct("Forget") { forgetting = m }, GAct("Around this", true) { query = text.take(40); selected = null }))
         edges += GEdge("hub", id)
     }
@@ -326,7 +326,7 @@ private fun MemoryView(asList: Boolean) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (!loading && items.isEmpty() && error.isEmpty()) EmptyGlass("Nothing remembered about this.")
             else if (asList) Column(Modifier.verticalScroll(rememberScrollState())) { GraphList(nodes, selected, { selected = it }) }
-            else GraphCanvas(nodes, edges, selected, { selected = it }, 360f, fanHeight(items.size, 150f), Modifier.fillMaxSize())
+            else GraphCanvas(nodes, edges, selected, { selected = it }, 400f, 460f, Modifier.fillMaxSize())
         }
         NodePanel(nodes.firstOrNull { it.id == selected }, "Tap a memory to read it. “Around this” re-centres the map on it.")
     }

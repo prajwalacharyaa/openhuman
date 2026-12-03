@@ -227,3 +227,14 @@ internal fun fan(count: Int, top: Float = 150f, rowGap: Float = 84f): List<Pair<
     (0 until count).map { i -> (if (i % 2 == 0) 100f else 260f) to (top + (i / 2) * rowGap + (if (i % 2 == 0) 0f else 20f)) }
 
 internal fun fanHeight(count: Int, top: Float = 150f, rowGap: Float = 84f) = top + ((count + 1) / 2) * rowGap + 50f
+
+/** Nodes in two rings round a hub in the middle (a small galaxy): the first five close in, the rest further out. */
+internal fun orbit(count: Int, cx: Float = 200f, cy: Float = 230f): List<Pair<Float, Float>> =
+    (0 until count).map { i ->
+        val outer = i >= 5
+        val k = if (outer) i - 5 else i
+        val n = if (outer) maxOf(1, count - 5) else minOf(5, count)
+        val a = 2 * Math.PI * k / n - Math.PI / 2 + (if (outer) Math.PI / n else 0.0)
+        val r = if (outer) 190f else 118f
+        (cx + r * kotlin.math.cos(a).toFloat()) to (cy + r * 0.92f * kotlin.math.sin(a).toFloat())
+    }
