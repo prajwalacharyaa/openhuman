@@ -1,5 +1,11 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.horizontalScroll
+
 import androidx.compose.animation.core.animateFloat
 
 import androidx.compose.foundation.layout.height
@@ -572,7 +578,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
         Canvas(Modifier.fillMaxSize()) { sky(if (FigureState.failed) time.value else 0f) }
         FigureGL(Modifier.fillMaxSize())
         Scene(team, now, connected, mode, mochiWorking, time, onAgent = ::openAgent, onLane = { lane = it; sheet = Sheet.Lane }, onMochi = { sheet = Sheet.Mochi }, needs = needs, onYou = { go("today") },
-            modifier = Modifier.fillMaxSize().systemBarsPadding().padding(top = 64.dp, bottom = 170.dp).onGloballyPositioned {
+            modifier = Modifier.fillMaxSize().systemBarsPadding().padding(top = 64.dp, bottom = 200.dp).onGloballyPositioned {
                 val r = it.boundsInRoot(); FigureState.cx = r.center.x; FigureState.cy = r.center.y; FigureState.fig = r.height * 0.58f
             })
 
@@ -658,6 +664,17 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                 } else {
                     Text(if (!configured) "Set up Mochi in Settings" else greeting(), style = Type.title, color = c.ink.copy(alpha = 0.85f),
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+                // one-tap asks, while the bar is empty
+                if (ask.isEmpty() && connected) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                    listOf("What did I miss?", "Plan my day", "Server health", "Reminders").forEach { q ->
+                        Text(q, style = Type.small.copy(fontWeight = Type.strong), color = c.ink,
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).glassCard(c, RoundedCornerShape(16.dp))
+                                .clickable(role = Role.Button) {
+                                    if (q == "Reminders") go("reminders") else MainActivity.openChat(ctx, text = q, send = true)
+                                }.padding(horizontal = Space.m, vertical = Space.s))
+                    }
                 }
                 Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(32.dp), padding = 6.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
