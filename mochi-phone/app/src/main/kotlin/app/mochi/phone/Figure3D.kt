@@ -47,117 +47,38 @@ internal object FigureState {
     @Volatile var lite = false
 }
 
-private const val POINTS = 15_000
-private const val STRANDS = 1_500
-private const val SEGS = 26
+private const val POINTS = 30_000
+private const val STRANDS = 1_800
+private const val SEGS = 28
 
-/** (x1, y1, x2, y2, radius, depth) in figure heights: x from the middle, y from the top, depth thinner for the torso. */
-private val BONES = arrayOf(
-    floatArrayOf(0f, .072f, 0f, .086f, .046f, 1f), floatArrayOf(0f, .122f, 0f, .150f, .021f, 1f),
-    floatArrayOf(-.108f, .178f, .108f, .178f, .027f, .8f),
-    floatArrayOf(0f, .20f, 0f, .31f, .088f, .58f), floatArrayOf(0f, .33f, 0f, .42f, .074f, .62f), floatArrayOf(0f, .45f, 0f, .50f, .086f, .66f),
-    floatArrayOf(-.126f, .18f, -.165f, .34f, .032f, .9f), floatArrayOf(-.165f, .34f, -.19f, .50f, .026f, .9f), floatArrayOf(-.195f, .52f, -.20f, .55f, .030f, .8f),
-    floatArrayOf(.126f, .18f, .165f, .34f, .032f, .9f), floatArrayOf(.165f, .34f, .19f, .50f, .026f, .9f), floatArrayOf(.195f, .52f, .20f, .55f, .030f, .8f),
-    floatArrayOf(-.05f, .50f, -.065f, .72f, .048f, .9f), floatArrayOf(-.065f, .72f, -.06f, .95f, .034f, .9f),
-    floatArrayOf(.05f, .50f, .065f, .72f, .048f, .9f), floatArrayOf(.065f, .72f, .06f, .95f, .034f, .9f),
-)
-
-private fun smooth(a: Float, b: Float, x: Float): Float { val t = ((x - a) / (b - a)).coerceIn(0f, 1f); return t * t * (3 - 2 * t) }
-
-/** 8 floats a point: position (3), outward direction (3), how near the surface (0 middle, 1 edge), a random number. */
-private val pointData: FloatArray by lazy {
-    val rnd = Random(11)
-    // a bone gets points in proportion to its volume
-    val vol = FloatArray(BONES.size) { i -> val b = BONES[i]; val len = sqrt((b[2] - b[0]).pow(2) + (b[3] - b[1]).pow(2)); b[4] * b[4] * b[5] * (len + b[4] * 1.3f) }
-    val total = vol.sum()
-    val out = FloatArray(POINTS * 8)
-    var n = 0
-    while (n < POINTS) {
-        var r = rnd.nextFloat() * total
-        var bi = 0
-        while (bi < BONES.size - 1 && r > vol[bi]) { r -= vol[bi]; bi++ }
-        val b = BONES[bi]
-        val u = rnd.nextFloat()
-        // a random direction (gaussian trio, normalised) and a depth inside the limb, mostly near its surface
-        var dx = gauss(rnd); var dy = gauss(rnd); var dz = gauss(rnd)
-        val dl = sqrt(dx * dx + dy * dy + dz * dz) + 1e-6f
-        dx /= dl; dy /= dl; dz /= dl
-        val s = rnd.nextFloat().pow(1f / 3f)
-        val accept = 0.015f + 0.985f * smooth(0.5f, 1f, s).pow(2.2f)
-        val y = b[1] + u * (b[3] - b[1]) + dy * s * b[4]
-        val fade = 1f - smooth(0.78f, 0.98f, y)
-        if (rnd.nextFloat() > accept * fade) continue
-        out[n * 8] = b[0] + u * (b[2] - b[0]) + dx * s * b[4]
-        out[n * 8 + 1] = y
-        out[n * 8 + 2] = dz * s * b[4] * b[5]
-        out[n * 8 + 3] = dx; out[n * 8 + 4] = dy; out[n * 8 + 5] = dz
-        out[n * 8 + 6] = s
-        out[n * 8 + 7] = rnd.nextFloat()
-        n++
-    }
-    out
+/**
+ * The body is a real human mesh (MakeHuman's base mesh, released as CC0 / public domain), sampled once on a computer into
+ * two files in assets: 30,000 points (8 floats each: position, outward direction, how near the skin 0..1, a random
+ * number) and 1,800 fibers (28 points each), which follow the limbs and the skin from the chest core out to the head,
+ * hands and feet. Positions are in figure heights: x from the middle, y down from the top of the head, z toward the viewer.
+ */
+private fun floats(c: Context, name: String): FloatArray {
+    val bytes = c.assets.open(name).use { it.readBytes() }
+    val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+    return FloatArray(buf.remaining()).also { buf.get(it) }
 }
 
-private fun gauss(r: Random): Float = (r.nextFloat() + r.nextFloat() + r.nextFloat() + r.nextFloat() - 2f) * 1.7f
-
-private val PATHS = arrayOf(
-    floatArrayOf(0f, .30f, 0f, .22f, 0f, .14f, 0f, .075f),
-    floatArrayOf(0f, .30f, -.10f, .19f, -.165f, .34f, -.19f, .50f, -.20f, .55f),
-    floatArrayOf(0f, .30f, .10f, .19f, .165f, .34f, .19f, .50f, .20f, .55f),
-    floatArrayOf(0f, .30f, 0f, .40f, -.05f, .50f, -.065f, .72f, -.06f, .93f),
-    floatArrayOf(0f, .30f, 0f, .40f, .05f, .50f, .065f, .72f, .06f, .93f),
-    floatArrayOf(0f, .30f, 0f, .20f, 0f, .40f, 0f, .46f),
-)
-private val PATH_R = arrayOf(
-    floatArrayOf(.05f, .07f, .025f, .045f), floatArrayOf(.05f, .04f, .03f, .025f, .025f), floatArrayOf(.05f, .04f, .03f, .025f, .025f),
-    floatArrayOf(.06f, .07f, .06f, .045f, .03f), floatArrayOf(.06f, .07f, .06f, .045f, .03f), floatArrayOf(.08f, .09f, .08f, .07f),
-)
-private val PATH_W = floatArrayOf(.12f, .22f, .22f, .17f, .17f, .10f)
-
-/** 6 floats a vertex, two vertices a segment (GL_LINES): position (3), how far along the strand (0 core .. 1 end), phase, id. */
-private val fiberData: FloatArray by lazy {
-    val rnd = Random(5)
-    val out = FloatArray(STRANDS * (SEGS - 1) * 2 * 6)
+/** The fibers as line segments, 6 floats a vertex: position (3), how far along (0 core .. 1 end), phase, id. */
+private fun fiberVertices(strands: FloatArray): FloatArray {
+    val m = strands.size / (SEGS * 3)
+    val out = FloatArray(m * (SEGS - 1) * 2 * 6)
     var o = 0
-    val wsum = PATH_W.sum()
-    repeat(STRANDS) { id ->
-        var pick = rnd.nextFloat() * wsum
-        var k = 0
-        while (k < PATH_W.size - 1 && pick > PATH_W[k]) { pick -= PATH_W[k]; k++ }
-        val pts = PATHS[k]
-        val rr = PATH_R[k]
-        val joints = pts.size / 2
-        val ph = rnd.nextFloat() * 6.28f
-        var dx = gauss(rnd); var dy = gauss(rnd); var dz = gauss(rnd)
-        val dl = sqrt(dx * dx + dy * dy + dz * dz) + 1e-6f
-        dx /= dl; dy /= dl; dz /= dl
-        val rho = rnd.nextFloat().pow(0.6f) * 0.9f
-        val sw = (rnd.nextFloat() - 0.5f) * 7f
-        val wob = rnd.nextFloat() * 0.012f
-        val wf = 8f + rnd.nextFloat() * 10f
-        var px = 0f; var py = 0f; var pz = 0f; var pu = 0f
-        for (j in 0 until SEGS) {
-            val u = j / (SEGS - 1f)
-            val f = u * (joints - 1)
-            val a = min(f.toInt(), joints - 2)
-            val t = f - a
-            val x = pts[a * 2] * (1 - t) + pts[a * 2 + 2] * t
-            val y = pts[a * 2 + 1] * (1 - t) + pts[a * 2 + 3] * t
-            val r = rr[a] * (1 - t) + rr[a + 1] * t
-            val ang = u * sw
-            val vx = dx * cos(ang) - dz * sin(ang)
-            val vz = dx * sin(ang) + dz * cos(ang)
-            val nx = x + vx * r * rho + wob * sin(u * wf + ph)
-            val ny = y + dy * 0.3f * r * rho
-            val nz = vz * 0.6f * r * rho + wob * cos(u * wf * 0.7f + ph)
-            if (j > 0) {
-                fun v(x: Float, y: Float, z: Float, uu: Float) { out[o++] = x; out[o++] = y; out[o++] = z; out[o++] = uu; out[o++] = ph; out[o++] = id.toFloat() }
-                v(px, py, pz, pu); v(nx, ny, nz, u)
+    for (i in 0 until m) {
+        val ph = (i * 0.37f) % 6.28f
+        for (j in 0 until SEGS - 1) {
+            for (e in 0..1) {
+                val k = (i * SEGS + j + e) * 3
+                out[o++] = strands[k]; out[o++] = strands[k + 1]; out[o++] = strands[k + 2]
+                out[o++] = (j + e) / (SEGS - 1f); out[o++] = ph; out[o++] = i.toFloat()
             }
-            px = nx; py = ny; pz = nz; pu = u
         }
     }
-    out
+    return out
 }
 
 private fun fb(a: FloatArray): FloatBuffer = ByteBuffer.allocateDirect(a.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(a); position(0) }
@@ -223,7 +144,7 @@ void main() {
     float spark = step(0.965, fract(aH * 91.7)) * (0.5 + 0.5 * sin(uTime * 3.0 + aH * 200.0));
     float k = mix(0.25, 1.0, uGlow) * (0.7 + 0.5 * uEnergy);
     vCol = col * bright * tw * k * (1.0 + spark * 4.0);
-    gl_PointSize = (uHalo > 0.5 ? 15.0 : 3.2) * uDensity * ps * (1.0 + spark * 1.2);
+    gl_PointSize = (uHalo > 0.5 ? 13.0 : 2.7) * uDensity * ps * (1.0 + spark * 1.2);
     if (uHalo > 0.5) vCol *= 0.06;
 }
 """
@@ -266,7 +187,9 @@ uniform vec3 uColor; uniform float uSharp; out vec4 o;
 void main() { vec2 d = gl_PointCoord - 0.5; float r2 = dot(d, d) * 4.0; o = vec4(uColor * (exp(-r2 * uSharp) + 0.25 * exp(-r2 * uSharp * 0.25)), 1.0); }
 """
 
-private class FigureRenderer : GLSurfaceView.Renderer {
+private class FigureRenderer(private val ctx: Context) : GLSurfaceView.Renderer {
+    private var pointData = FloatArray(0)
+    private var fiberData = FloatArray(0)
     private var w = 1; private var h = 1
     private var sky = 0; private var pointP = 0; private var fiberP = 0; private var spriteP = 0
     private val vbo = IntArray(2)
@@ -290,6 +213,7 @@ private class FigureRenderer : GLSurfaceView.Renderer {
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        if (pointData.isEmpty()) { pointData = floats(ctx, "figure_points.bin"); fiberData = fiberVertices(floats(ctx, "figure_fibers.bin")) }
         sky = program(SKY_V, SKY_F); pointP = program(POINT_V, POINT_F); fiberP = program(FIBER_V, FIBER_F); spriteP = program(SPRITE_V, SPRITE_F)
         GLES30.glGenBuffers(2, vbo, 0); GLES30.glGenVertexArrays(2, vao, 0)
         val pts = fb(pointData)
@@ -360,7 +284,7 @@ private class FigureRenderer : GLSurfaceView.Renderer {
             GLES30.glUniform2f(u(p, "uCenter"), cx, cy); GLES30.glUniform1f(u(p, "uFig"), fig)
             GLES30.glUniform1f(u(p, "uYaw"), yaw); GLES30.glUniform1f(u(p, "uEnergy"), energy); GLES30.glUniform1f(u(p, "uGlow"), glow)
         }
-        val nPts = if (lite) 6_000 else POINTS
+        val nPts = if (lite) 12_000 else pointData.size / 8
         GLES30.glBindVertexArray(vao[0])
         if (!lite) { scene(pointP); GLES30.glUniform1f(u(pointP, "uHalo"), 1f); GLES30.glDrawArrays(GLES30.GL_POINTS, 0, nPts) }
         scene(pointP); GLES30.glUniform1f(u(pointP, "uHalo"), 0f); GLES30.glDrawArrays(GLES30.GL_POINTS, 0, nPts)
@@ -391,7 +315,7 @@ internal class FigureView(c: Context) : GLSurfaceView(c) {
         setEGLContextClientVersion(3)
         setEGLConfigChooser(8, 8, 8, 8, 0, 0)
         holder.setFormat(PixelFormat.OPAQUE)
-        setRenderer(FigureRenderer())
+        setRenderer(FigureRenderer(c.applicationContext))
         renderMode = RENDERMODE_CONTINUOUSLY
     }
 
