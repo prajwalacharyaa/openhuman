@@ -272,7 +272,8 @@ private fun route(e: Doing.Event, team: List<Agents.Agent>): Pair<String, String
 /** 0 idle, 1 listening, 2 talking, 3 muted / resting. */
 @Composable
 private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode: Int, mochiWorking: Boolean,
-                  time: State<Float>, onAgent: (Agents.Agent) -> Unit, onLane: (HNode) -> Unit, onMochi: () -> Unit, modifier: Modifier) {
+                  time: State<Float>, onAgent: (Agents.Agent) -> Unit, onLane: (HNode) -> Unit, onMochi: () -> Unit, modifier: Modifier,
+                  needs: Int = 0, onYou: () -> Unit = {}) {
     val dim by animateFloatAsState(if (connected) 1f else 0.35f, tween(1200), label = "dim")
     val label = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
     val initial = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true } }
@@ -316,7 +317,9 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
             val pos = positions(time.value, size.width.toFloat(), size.height.toFloat())
             val hit = pos.entries.minByOrNull { (it.value - p).getDistance() }?.takeIf { (it.value - p).getDistance() < 34f * density }?.key
             val onFigure = kotlin.math.abs(p.x - size.width / 2f) < size.width * 0.30f && kotlin.math.abs(p.y - size.height / 2f) < size.height * 0.30f
+            val you = Offset(size.width / 2f, 20f * density)
             when {
+                needs > 0 && (you - p).getDistance() < 34f * density -> onYou()
                 hit != null && hit.startsWith("a:") -> agentNodes.firstOrNull { it.id == hit }?.agent?.let(onAgent)
                 hit != null -> LANE_NODES.firstOrNull { it.id == hit }?.let(onLane)
                 onFigure -> onMochi()
@@ -387,6 +390,32 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
             val f = (t * (if (mode == 2) 0.55f else 0.3f) + k * 0.5f) % 1f
             drawCircle(Color(0xFF9CD2FF).copy(alpha = (1f - f) * 0.30f), fig * FigureState.zoom * (0.05f + 0.32f * f), core,
                 style = Stroke(width = 1.5f * d))
+        }
+
+        // you: when something waits for December, a gold node at the top pulses and light flows up to it from Mochi
+        if (needs > 0) {
+            val you = Offset(cx, 20f * d)
+            val gold = Color(0xFFFFD166)
+            val c2 = Offset(cx + 40f * d, (core.y + you.y) / 2f)
+            val path = Path().apply { moveTo(core.x, core.y); quadraticTo(c2.x, c2.y, you.x, you.y) }
+            drawPath(path, gold.copy(alpha = 0.35f * dim), style = Stroke(width = 1.4f * d))
+            for (k in 0 until 2) {
+                val f = (t * 0.45f + k * 0.5f) % 1f
+                val q = bez(core, c2, you, f)
+                drawCircle(gold.copy(alpha = 0.35f), 6f * d, q)
+                drawCircle(Color.White, 2.2f * d, q)
+            }
+            val beat = 0.5f + 0.5f * sin(t * 3f)
+            drawCircle(Brush.radialGradient(listOf(gold.copy(alpha = 0.5f), Color.Transparent), you, 34f * d), 34f * d, you)
+            drawCircle(Color(0xFF0B0E22), 15f * d, you)
+            drawCircle(gold, 15f * d, you, style = Stroke(width = 2f * d))
+            drawCircle(gold.copy(alpha = (1f - beat) * 0.6f), (19f + 10f * beat) * d, you, style = Stroke(width = 1f * d))
+            initial.color = android.graphics.Color.WHITE
+            initial.textSize = 13f * d
+            drawIntoCanvas { it.nativeCanvas.drawText(needs.toString(), you.x, you.y + 4.6f * d, initial) }
+            label.color = gold.toArgb()
+            label.textSize = 11f * d
+            drawIntoCanvas { it.nativeCanvas.drawText("needs you", you.x, you.y + 30f * d, label) }
         }
 
         // the nodes: a glass disc with its colour round the edge, lit while it works, its name under it
@@ -519,7 +548,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
     Box(Modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) { sky(0f) } // only seen if the phone can't do 3D
         FigureGL(Modifier.fillMaxSize())
-        Scene(team, now, connected, mode, mochiWorking, time, onAgent = ::openAgent, onLane = { lane = it; sheet = Sheet.Lane }, onMochi = { sheet = Sheet.Mochi },
+        Scene(team, now, connected, mode, mochiWorking, time, onAgent = ::openAgent, onLane = { lane = it; sheet = Sheet.Lane }, onMochi = { sheet = Sheet.Mochi }, needs = needs, onYou = { go("today") },
             modifier = Modifier.fillMaxSize().systemBarsPadding().padding(top = 64.dp, bottom = 170.dp).onGloballyPositioned {
                 val r = it.boundsInRoot(); FigureState.cx = r.center.x; FigureState.cy = r.center.y; FigureState.fig = r.height * 0.58f
             })
