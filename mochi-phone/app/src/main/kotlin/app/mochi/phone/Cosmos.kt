@@ -361,8 +361,9 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
         fun litK(id: String): Float { val at = lit[id] ?: return 0f; val age = nowMs - at; return if (age < 0) 0f else (1f - age / LIT_MS.toFloat()).coerceIn(0f, 1f) }
         fun ctrl(a: Offset, b: Offset) = Offset((a.x + b.x) / 2f + (a.y - b.y) * 0.18f, (a.y + b.y) / 2f - (b.x - a.x) * 0.18f)
 
-        // drifting motes
-        for (m in motes) {
+        // drifting motes: more of them the more Mochi has been doing (December: "nodes increasing as our things increase")
+        val moteCount = (16 + Doing.events.count { nowMs - it.at < 6 * 3_600_000L } / 15).coerceAtMost(motes.size)
+        for (m in motes.take(moteCount)) {
             val a = t * m.sp + m.ph
             val p = Offset(cx + cos(a) * m.rx * w * 0.5f, h * 0.5f + sin(a * 1.3f) * m.ry * h * 0.5f)
             drawCircle(Color(0xFFBFD8FF).copy(alpha = (0.12f + 0.18f * (0.5f + 0.5f * sin(t * 0.8f + m.ph))) * dim), m.r * d, p)
