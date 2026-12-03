@@ -912,6 +912,9 @@ private fun AgentSheet(a: Agents.Agent, now: Long, tokens: Doing.Tokens?, connec
         }, style = Type.body, color = c.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
         job?.task?.text?.takeIf { it.isNotBlank() }?.let { Text("Job: $it", style = Type.small, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         if (job != null && job.steps.isNotEmpty()) StepList(job.steps.takeLast(4), now)
+        if (a.skills.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            a.skills.take(4).forEach { Chip(it.replace('-', ' '), a.color.copy(alpha = 0.18f), c.ink) }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             if (a.model.isNotBlank()) Chip(a.model, c.blueBg, c.blueInk)
             tokens?.takeIf { it.total > 0 }?.let { Chip("${Doing.fmt(it.total)} tokens today", c.violetBg, c.violetInk) }
