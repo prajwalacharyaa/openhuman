@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -206,7 +208,7 @@ internal fun StockSheet(symbol: String, holding: JSONObject? = null, onClose: ()
 @Composable
 internal fun Panel(title: String, trailing: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalMochi.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card).padding(Space.l),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp)).padding(Space.l),
         verticalArrangement = Arrangement.spacedBy(Space.m)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = Type.title, color = c.ink, modifier = Modifier.weight(1f))
@@ -456,7 +458,7 @@ internal fun PriceChart(all: List<JSONObject>, ind: JSONObject?, buy: Double?, s
     val vmax = vols.maxOrNull()?.takeIf { it > 0 } ?: 1.0
     val tm = rememberTextMeasurer()
     val labelStyle = TextStyle(fontSize = 10.sp)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card).padding(Space.m),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp)).padding(Space.m),
         verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {

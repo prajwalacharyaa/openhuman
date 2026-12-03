@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
@@ -215,7 +217,7 @@ internal fun SetupCard(framed: Boolean = true, onSaved: () -> Unit) {
     var host by remember { mutableStateOf(Mochi.host(ctx)) }
     var token by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
-    Column(if (framed) Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.card).padding(20.dp)
+    Column(if (framed) Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).glassCard(c, RoundedCornerShape(24.dp)).padding(20.dp)
         else Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.m)) {
         if (framed) Text("Connect to your server", style = Type.title, color = c.ink)
         Text("Over Tailscale only: keep the Tailscale app connected.", style = Type.small, color = c.muted)

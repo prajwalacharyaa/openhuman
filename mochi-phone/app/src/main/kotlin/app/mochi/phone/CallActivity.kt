@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import androidx.compose.runtime.SideEffect
 
 import android.Manifest
@@ -317,7 +319,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
                 }
             }
             key(tick) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(c.card)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).glassCard(c, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                     .padding(start = Space.l, end = Space.l, top = Space.m, bottom = Space.l)) {
                     // while Mochi talks: one big tap stops the rest of that reply (no speech detection needed). Always laid
                     // out and only faded in and out: adding and removing it each time Mochi started or stopped talking

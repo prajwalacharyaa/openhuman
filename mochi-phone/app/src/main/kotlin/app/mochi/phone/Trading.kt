@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -299,7 +301,7 @@ internal fun SummaryStrip(mode: String, b: JSONObject, nepsePct: Double?, money:
     // "If you sell everything today" sits first, one swipe to the left; the card opens on Portfolio value
     val pager = rememberPagerState(initialPage = if (sold != null) 1 else 0, pageCount = { pages.size })
     val open = marketOpen(holidays)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.card)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).glassCard(c, RoundedCornerShape(28.dp))
         .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = "Open portfolio and market", onClick = onOpen) else Modifier)
         .padding(horizontal = Space.xl, vertical = Space.l)) {
         HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, pageSpacing = Space.xl) { i ->
@@ -368,7 +370,7 @@ internal fun TradeCard(k: JSONObject, onChanged: () -> Unit) {
     }
     var kitta by remember(k.optString("id")) { mutableStateOf(k.optInt("min", 10).toString()) }
     var ipoNote by remember(k.optString("id")) { mutableStateOf("") }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card).clickable(role = Role.Button) { open = true }.padding(Space.m),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp)).clickable(role = Role.Button) { open = true }.padding(Space.m),
         verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
             if (k.optString("mode") == "paper") Badge("PAPER", c.blueBg, c.blueInk)

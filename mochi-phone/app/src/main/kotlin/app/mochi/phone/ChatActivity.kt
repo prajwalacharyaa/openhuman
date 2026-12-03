@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.Color
 
@@ -439,7 +441,7 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
             verticalArrangement = Arrangement.spacedBy(Space.s)) {
             // a file on its way: getting it ready on the phone, then a bar with how much is sent
             val up = uploading
-            if (preparing > 0 || up != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card)
+            if (preparing > 0 || up != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).glassCard(c, RoundedCornerShape(16.dp))
                 .padding(horizontal = Space.m, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (up != null) (if (up < 1f) "Uploading $uploadNames… ${(up * 100).toInt()}%" else "Uploaded: Mochi is reading it")
                     else "Getting the file ready…", style = Type.small, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -591,7 +593,7 @@ private fun LiveReply(steps: List<Step>, text: String) {
     val c = LocalMochi.current
     Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
         if (steps.isNotEmpty()) StepFlow(steps.takeLast(5))
-        Box(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp)).background(c.card)
+        Box(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp)).glassCard(c, RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp))
             .padding(horizontal = Space.l, vertical = Space.m)) {
             if (text.isEmpty()) Text("Thinking…", style = Type.body, color = c.muted)
             else MarkdownText("$text▍", c.ink)

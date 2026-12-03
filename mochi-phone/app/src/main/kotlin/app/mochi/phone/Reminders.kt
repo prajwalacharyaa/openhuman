@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import app.mochi.phone.ui.rail
 
 import android.app.DatePickerDialog
@@ -161,7 +163,7 @@ internal fun RemindersScreen(onBack: () -> Unit) {
             }
             items(items, key = { it.jobId }) { r ->
                 // reminders as a timeline of what is coming, gold nodes on one rail
-                Row(Modifier.fillMaxWidth().rail(c.needs, last = r === items.lastOrNull()).clip(RoundedCornerShape(20.dp)).background(c.card).padding(Space.l),
+                Row(Modifier.fillMaxWidth().rail(c.needs, last = r === items.lastOrNull()).clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp)).padding(Space.l),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                     LineIcon(if (r.call) Icons2.Phone else Icons2.Bell, c.ink, 22.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -194,7 +196,7 @@ private fun NewReminder(save: (String, ZonedDateTime, Boolean, Boolean) -> Unit)
     val quick = listOf("In 10 min" to now.plusMinutes(10), "In 1 hour" to now.plusHours(1),
         "8 PM" to today(20), "Tomorrow 9 AM" to now.plusDays(1).with(LocalTime.of(9, 0)))
 
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card).padding(Space.l),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp)).padding(Space.l),
         verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Field(text, { text = it }, "Remind me to…", Modifier.fillMaxWidth())
         Label("When")

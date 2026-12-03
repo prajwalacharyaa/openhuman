@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import android.app.Activity
 import android.app.UiModeManager
 import android.content.Context
@@ -62,7 +64,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
     Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Text(title, style = Type.small.copy(fontWeight = Type.strong), color = c.muted,
             modifier = Modifier.padding(start = Space.s).semantics { heading() })
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.card).padding(20.dp),
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).glassCard(c, RoundedCornerShape(24.dp)).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(Space.m), content = content)
     }
 }

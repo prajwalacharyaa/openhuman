@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import androidx.compose.foundation.layout.height
 
 import androidx.compose.foundation.layout.width
@@ -365,7 +367,7 @@ private fun AgentDoingPage(name: String, agent: Agents.Agent?, tokens: Doing.Tok
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(Space.l),
         verticalArrangement = Arrangement.spacedBy(Space.s)) {
         item("who") {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.card).padding(Space.m),
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).glassCard(c, RoundedCornerShape(24.dp)).padding(Space.m),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                 Mascot(Modifier.size(84.dp), mood = if (busy) Mood.Thinking else Mood.Sleepy, look = agent?.look,
                     label = Agents.display(name, listOfNotNull(agent)), onTap = onProfile)
@@ -466,7 +468,7 @@ private fun ProfileSheet(a: Agents.Agent, tokens: Doing.Tokens?, onClose: () -> 
                 Pill("What ${a.display} is doing", false, Modifier.weight(1f), onClick = onDoing)
             }
             Text("What ${a.display} remembers", style = Type.title, color = c.ink, modifier = Modifier.padding(top = Space.s))
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card).padding(Space.m)) {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp)).padding(Space.m)) {
                 if (a.notes.isBlank()) Text("Nothing yet. ${a.display} writes notes after each job.", style = Type.body,
                     color = c.muted)
                 else MarkdownText(a.notes.trim(), c.ink)

@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -194,7 +196,7 @@ internal fun VisualPicker(fit: String, why: String, onPhoto: () -> Unit,
 @Composable
 private fun KindRow(kind: VisualKind, hint: String, onClick: () -> Unit) {
     val c = LocalMochi.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).glassCard(c, RoundedCornerShape(16.dp))
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.l, vertical = Space.m)) {
         Text(kind.label, style = Type.title, color = c.ink)
         Text(hint, style = Type.small, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)

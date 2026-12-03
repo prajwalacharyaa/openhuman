@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -108,7 +110,7 @@ private fun ProposalCard(p: JSONObject, sent: Boolean, onOpen: () -> Unit, onApp
     val c = LocalMochi.current
     val kind = p.optString("kind", "hire")
     val revising = p.optString("status") == "revising"
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.card)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).glassCard(c, RoundedCornerShape(24.dp))
         .clickable(role = Role.Button, onClickLabel = "Read the whole proposal", onClick = onOpen).padding(Space.m),
         verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {

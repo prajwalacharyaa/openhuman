@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import androidx.compose.ui.draw.drawBehind
 
 import android.Manifest
@@ -253,7 +255,7 @@ private fun DoingScreen(onBack: () -> Unit) {
             LazyColumn(state = list, contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 item("hero") {
-                    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)).background(c.card),
+                    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)).glassCard(c, RoundedCornerShape(28.dp)),
                         contentAlignment = Alignment.Center) {
                         val side = maxWidth
                         val ring = side * 0.36f

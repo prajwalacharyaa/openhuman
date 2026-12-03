@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import app.mochi.phone.ui.rail
 
 import android.Manifest
@@ -404,7 +406,7 @@ internal fun MapsScreen(onBack: () -> Unit) {
                 Text("No maps yet: Mochi makes one when it first works on a project.", style = Type.body, color = c.muted)
             }
             items(projects.orEmpty()) { p ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp))
                     .clickable(role = Role.Button) { MapActivity.open(ctx, p.optString("name")) }.padding(Space.l),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                     Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.violetBg), contentAlignment = Alignment.Center) {
@@ -458,7 +460,7 @@ internal fun InboxScreen(onBack: () -> Unit) {
                 val title = n.optString("title").ifBlank { "Mochi" }
                 val agent = team.firstOrNull { title.startsWith(it.display + " ") || title.startsWith(it.display + ":") }
                 // the inbox as a timeline: each notice a node on one rail, in its agent's colour (Mochi's teal otherwise)
-                Column(Modifier.fillMaxWidth().rail(agent?.color ?: c.ok, last = n === notices.lastOrNull()).clip(RoundedCornerShape(20.dp)).background(c.card)
+                Column(Modifier.fillMaxWidth().rail(agent?.color ?: c.ok, last = n === notices.lastOrNull()).clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp))
                     .clickable(onClickLabel = if (open) "Show less" else "Show all") { open = !open }.padding(Space.l),
                     verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {

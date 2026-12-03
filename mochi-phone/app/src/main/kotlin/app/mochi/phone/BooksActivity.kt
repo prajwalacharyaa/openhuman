@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -200,7 +202,7 @@ private fun BooksScreen(onBack: () -> Unit) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 horizontal = Space.l, vertical = Space.m), verticalArrangement = Arrangement.spacedBy(Space.m)) {
                 item {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.card).padding(Space.l),
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).glassCard(c, RoundedCornerShape(14.dp)).padding(Space.l),
                         verticalArrangement = Arrangement.spacedBy(Space.s)) {
                         Text("Add books", style = Type.title, color = c.ink)
                         Text("PDF, EPUB or MOBI, up to 150 MB. On a call, ask Mochi to read from a book or about any " +
@@ -221,7 +223,7 @@ private fun BooksScreen(onBack: () -> Unit) {
                         done > 0 -> "Summaries: $done of $chapters parts"
                         else -> "Ready to read"
                     }
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.card)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).glassCard(c, RoundedCornerShape(14.dp))
                         .clickable(role = Role.Button) { open = b.optString("id"); detail = null }.padding(Space.l),
                         horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                     Cover(b.optString("id"), b.optBoolean("cover"), 52.dp)
@@ -269,7 +271,7 @@ private fun BooksScreen(onBack: () -> Unit) {
                     }
                 }
                 item {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.card).padding(Space.l),
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).glassCard(c, RoundedCornerShape(14.dp)).padding(Space.l),
                         verticalArrangement = Arrangement.spacedBy(Space.s)) {
                         Text("The whole book", style = Type.title, color = c.ink)
                         val s = d.optString("summary").takeIf { it.isNotBlank() && it != "null" }
@@ -284,7 +286,7 @@ private fun BooksScreen(onBack: () -> Unit) {
                     val num = ch.optInt("n")
                     val sum = ch.optString("summary").takeIf { it.isNotBlank() && it != "null" }
                     val isOpen = num in expanded
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.card)
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).glassCard(c, RoundedCornerShape(12.dp))
                         .clickable(role = Role.Button) { expanded = if (isOpen) expanded - num else expanded + num }
                         .padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                         Text("$num. ${ch.optString("title")}", style = Type.body.copy(fontWeight = Type.strong), color = c.ink)

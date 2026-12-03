@@ -229,3 +229,10 @@ fun Orb(modifier: Modifier, busy: Boolean = false, speaking: Boolean = false, ti
         }
     }
 }
+
+/** A card's glass: a translucent fill lighter at the top and a thin bright edge (the same as [Glass], for cards built
+ *  by hand with a clip and padding of their own). Solid with "Less glass". */
+fun Modifier.glassCard(c: MochiColors, shape: Shape): Modifier =
+    if (Look.less) this.background(c.solid, shape)
+    else this.background(Brush.verticalGradient(listOf(Color(0x24B9C3FF), Color(0x10B9C3FF))), shape)
+        .border(1.dp, Brush.verticalGradient(listOf(Color(0x59C9D2FF), Color(0x12FFFFFF))), shape)

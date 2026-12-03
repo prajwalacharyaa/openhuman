@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
@@ -484,7 +486,7 @@ private fun DraftEditor(d: JSONObject, status: JSONObject, onClose: () -> Unit, 
             if (present.isEmpty()) Text("No visual yet.", style = Type.small, color = c.muted)
             present.forEach { k ->
                 val chosen = k == goes
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).glassCard(c, RoundedCornerShape(16.dp))
                     .border(if (chosen) 2.dp else 1.dp, if (chosen) c.ink else c.line, RoundedCornerShape(16.dp)).padding(Space.m),
                     verticalArrangement = Arrangement.spacedBy(Space.s)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {

@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -94,7 +96,7 @@ internal fun ClaudeAccounts() {
                 }
             }
             if (r.id == null) {
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.card).padding(Space.l)) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).glassCard(c, RoundedCornerShape(24.dp)).padding(Space.l)) {
                     if (r.token.isEmpty()) Text("Paste the token", style = Type.body, color = c.muted)
                     androidx.compose.foundation.text.BasicTextField(r.token, { r.token = it.trim() }, singleLine = true,
                         textStyle = Type.body.copy(color = c.ink), cursorBrush = SolidColor(c.ink),

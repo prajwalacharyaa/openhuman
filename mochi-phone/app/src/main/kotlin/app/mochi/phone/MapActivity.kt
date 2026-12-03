@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -291,7 +293,7 @@ private fun MapScreen(repo: String, onBack: () -> Unit) {
                     item { Hint("Each bubble is an area of the project (bigger = more parts). Tap one to look inside.") }
                     item { Section("All ${m.areas.size} areas") }
                     items(m.areas) { a ->
-                        Row(Modifier.padding(horizontal = Space.l).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card)
+                        Row(Modifier.padding(horizontal = Space.l).fillMaxWidth().clip(RoundedCornerShape(18.dp)).glassCard(c, RoundedCornerShape(18.dp))
                             .clickable(role = Role.Button) { go(Spot.InArea(a.id)) }.padding(Space.l), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                             Box(Modifier.size(12.dp).clip(RoundedCornerShape(6.dp)).background(areaColor(c, a.id)))
@@ -332,7 +334,7 @@ private fun MapScreen(repo: String, onBack: () -> Unit) {
                                     m.degree(it.other).toFloat(), if (it.out) 1 else 2) }, emptyList()) { id -> go(Spot.OnPart(id)) }
                         }
                         item {
-                            Column(Modifier.padding(horizontal = Space.l).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card)
+                            Column(Modifier.padding(horizontal = Space.l).fillMaxWidth().clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp))
                                 .padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                                 Text(p.label, style = Type.title, color = c.ink)
                                 Text(explain(m, p), style = Type.body, color = c.ink)
@@ -376,7 +378,7 @@ private fun Hint(text: String) {
 private fun PartRow(m: ProjectMap, id: String, rel: String?, dot: Color? = null, onClick: () -> Unit) {
     val c = LocalMochi.current
     val p = m.parts[id]
-    Row(Modifier.padding(horizontal = Space.l).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card)
+    Row(Modifier.padding(horizontal = Space.l).fillMaxWidth().clip(RoundedCornerShape(16.dp)).glassCard(c, RoundedCornerShape(16.dp))
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.l, vertical = Space.m),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
         Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(dot ?: areaColor(c, p?.area ?: 0)))
@@ -399,7 +401,7 @@ private fun Diagram(centre: Bubble, ring: List<Bubble>, ties: List<Pair<String, 
     var zoom by remember(centre.key) { mutableStateOf(1f) }
     var pan by remember(centre.key) { mutableStateOf(Offset.Zero) }
     val maxW = (ring.maxOfOrNull { it.weight } ?: 1f).coerceAtLeast(1f)
-    Box(Modifier.padding(horizontal = Space.l).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp)).background(c.card)) {
+    Box(Modifier.padding(horizontal = Space.l).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp)).glassCard(c, RoundedCornerShape(24.dp))) {
         Canvas(Modifier.fillMaxSize()
             .pointerInput(centre.key) {
                 detectTransformGestures { _, p, z, _ -> zoom = (zoom * z).coerceIn(0.6f, 3f); pan += p }

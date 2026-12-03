@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
+
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -182,7 +184,7 @@ internal fun HoldingRow(h: JSONObject, onTap: () -> Unit) {
     val since = h.optString("since").takeIf { it.isNotBlank() && it != "null" }?.let {
         runCatching { java.time.LocalDate.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy")) }.getOrDefault(it)
     }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card).clickable(role = Role.Button, onClick = onTap).padding(Space.l),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onTap).padding(Space.l),
         verticalArrangement = Arrangement.spacedBy(Space.m)) {
         // name, how many, since when · the change and the little graph
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -271,7 +273,7 @@ internal fun TradesTab(data: JSONObject, mode: String, onStock: (String) -> Unit
         items(trades, key = { "t" + it.optInt("id") }) { t ->
             val pnl = t.optString("pnl").toDoubleOrNull() ?: 0.0
             val sell = t.optString("side") == "sell"
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card).clickable(role = Role.Button) { onStock(t.optString("symbol")) }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).glassCard(c, RoundedCornerShape(16.dp)).clickable(role = Role.Button) { onStock(t.optString("symbol")) }
                 .padding(Space.m), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("${if (sell) "SOLD" else "BOUGHT"} ${t.optInt("qty")} ${t.optString("symbol")} @ ${t.optString("price")}",
@@ -309,7 +311,7 @@ internal fun IpoTab(data: JSONObject, onChanged: () -> Unit) {
             val d = a.optJSONObject("detail") ?: JSONObject()
             val st = d.optString("statusName").ifBlank { a.optString("statusName") }
             val color = when { st.startsWith("Alloted", true) -> c.greenInk; st.contains("Rejected", true) -> c.danger; else -> c.muted }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card).padding(Space.m)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).glassCard(c, RoundedCornerShape(16.dp)).padding(Space.m)) {
                 Text("${a.optString("scrip")} · ${a.optString("shareTypeName")}: $st", style = Type.body.copy(fontWeight = Type.strong), color = color)
                 Text("Applied ${d.optInt("appliedKitta")} on ${d.optString("appliedDate").take(10)}" +
                     (if (d.has("receivedKitta")) " · got ${d.optInt("receivedKitta")}" else "") +
@@ -338,7 +340,7 @@ internal fun WatchTab(data: JSONObject, onStock: (String) -> Unit, onChanged: ()
         item { Text("Watching (${watches.size})", style = Type.title, color = c.ink, modifier = Modifier.padding(top = Space.s)) }
         if (watches.isEmpty()) item { Text("Nothing yet: approve one of Samir's suggestions, or ask him to watch a stock.", style = Type.body, color = c.muted) }
         items(watches, key = { "w" + it.optInt("id") }) { w ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).clickable(role = Role.Button) { onStock(w.optString("symbol")) }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).glassCard(c, RoundedCornerShape(18.dp)).clickable(role = Role.Button) { onStock(w.optString("symbol")) }
                 .padding(horizontal = Space.m, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("${w.optString("symbol")} · ${w.dbl("ltp")?.let { "%.1f".format(it) } ?: "–"}", style = Type.body.copy(fontWeight = Type.strong), color = c.ink)
@@ -373,7 +375,7 @@ internal fun MarketTab(data: JSONObject, onStock: (String) -> Unit) {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 m.optJSONArray("indices").objs().forEach { i ->
-                    Column(Modifier.clip(RoundedCornerShape(18.dp)).background(c.card).padding(Space.m)) {
+                    Column(Modifier.clip(RoundedCornerShape(18.dp)).glassCard(c, RoundedCornerShape(18.dp)).padding(Space.m)) {
                         Text(i.optString("name"), style = Type.small, color = c.muted)
                         Text("%.2f".format(i.optDouble("close")), style = Type.title, color = c.ink)
                         Text(pct(i.dbl("pct")), style = Type.small, color = upDown(c, i.dbl("pct")))
@@ -436,7 +438,7 @@ internal fun JournalTab(data: JSONObject, mode: String) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 listOf("paper", "live").forEach { m ->
                     val st = snap.optJSONObject("stats")?.optJSONObject(m) ?: JSONObject()
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(c.card).padding(Space.m)) {
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).glassCard(c, RoundedCornerShape(18.dp)).padding(Space.m)) {
                         Text(m.uppercase(), style = Type.small.copy(fontWeight = Type.strong), color = if (m == "paper") c.blueInk else c.greenInk)
                         if (st.optInt("scored") == 0) Text("No scored decisions yet", style = Type.small, color = c.muted)
                         else {
@@ -452,7 +454,7 @@ internal fun JournalTab(data: JSONObject, mode: String) {
         if (lessons.isNotEmpty()) item { Text("Lessons", style = Type.title, color = c.ink) }
         items(lessons, key = { "l" + it.optInt("id") }) { l ->
             val n = l.optInt("hits") + l.optInt("misses")
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card).padding(Space.m)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).glassCard(c, RoundedCornerShape(16.dp)).padding(Space.m)) {
                 Text(l.optString("text"), style = Type.body, color = c.ink)
                 Text("${l.optString("status")} · ${l.optInt("hits")}/$n right · ${l.optString("tags")}", style = Type.small,
                     color = if (l.optString("status") == "trusted") c.greenInk else c.muted)
@@ -463,7 +465,7 @@ internal fun JournalTab(data: JSONObject, mode: String) {
         if (decisions.isEmpty()) item { Text("None yet.", style = Type.body, color = c.muted) }
         items(decisions, key = { "d" + it.optInt("id") }) { d ->
             val o = d.optJSONObject("outcome")
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card).padding(Space.m)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).glassCard(c, RoundedCornerShape(16.dp)).padding(Space.m)) {
                 Row {
                     Text("${d.optString("side").uppercase()} ${d.optString("symbol")} @ ${d.optString("entry")}", style = Type.body.copy(fontWeight = Type.strong),
                         color = c.ink, modifier = Modifier.weight(1f))
@@ -482,7 +484,7 @@ internal fun EquityChart(arr: JSONArray?) {
     val c = LocalMochi.current
     val rows = arr.objs()
     val days = rows.map { it.optString("day") }.distinct().sorted()
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).padding(Space.m), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).glassCard(c, RoundedCornerShape(18.dp)).padding(Space.m), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Text("Paper vs Live vs NEPSE", style = Type.small.copy(fontWeight = Type.strong), color = c.ink)
         if (days.size < 2) { Text("Starts after two market days.", style = Type.small, color = c.muted); return@Column }
         fun series(sel: (JSONObject) -> Double?): List<Double?> {
@@ -524,7 +526,7 @@ internal fun CalendarTab(data: JSONObject, onStock: (String) -> Unit) {
         item { Text("Book closes, dividends, bonus and right shares for your stocks (from ShareSansar / Samir's reading)", style = Type.small, color = c.muted) }
         if (ev.isEmpty()) item { Text("Nothing coming up for your stocks.", style = Type.body, color = c.muted) }
         items(ev, key = { "e" + it.optInt("id") }) { e ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card).clickable(role = Role.Button) { onStock(e.optString("symbol")) }.padding(Space.m)) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).glassCard(c, RoundedCornerShape(16.dp)).clickable(role = Role.Button) { onStock(e.optString("symbol")) }.padding(Space.m)) {
                 Column(Modifier.width(92.dp)) {
                     Text(e.optString("day"), style = Type.small.copy(fontWeight = Type.strong), color = c.ink)
                     Text(e.optString("kind"), style = Type.small, color = c.amberInk)
