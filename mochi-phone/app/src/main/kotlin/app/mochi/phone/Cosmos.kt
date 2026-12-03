@@ -278,6 +278,7 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
     val label = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
     val initial = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true } }
     val agentNodes = remember(team) { team.map { HNode("a:" + it.name, it.display, it.color, agent = it) } }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     // the light show follows the activity feed: each new event sends a pulse; a node stays lit a few seconds after
     val pulses = remember { ArrayList<Pulse>() }
     val lit = remember { HashMap<String, Long>() }
@@ -320,6 +321,8 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
             val hit = pos.entries.minByOrNull { (it.value - p).getDistance() }?.takeIf { (it.value - p).getDistance() < 34f * density }?.key
             val onFigure = kotlin.math.abs(p.x - size.width / 2f) < size.width * 0.30f && kotlin.math.abs(p.y - size.height / 2f) < size.height * 0.30f
             val you = Offset(size.width / 2f, 20f * density)
+            if (hit != null || onFigure || (needs > 0 && (you - p).getDistance() < 34f * density))
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
             when {
                 needs > 0 && (you - p).getDistance() < 34f * density -> onYou()
                 hit != null && hit.startsWith("a:") -> agentNodes.firstOrNull { it.id == hit }?.agent?.let(onAgent)
@@ -530,8 +533,10 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) ctx.startForegroundService(Intent(ctx, CallService::class.java))
     }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     fun talk() {
         if (!configured || Call.active) return
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
             ctx.startForegroundService(Intent(ctx, CallService::class.java))
         else perm.launch(Manifest.permission.RECORD_AUDIO)
