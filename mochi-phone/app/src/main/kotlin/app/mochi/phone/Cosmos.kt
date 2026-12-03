@@ -718,7 +718,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                 indication = null) { sheet = Sheet.None })
             when (shown) {
                 Sheet.Server -> Box(Modifier.align(Alignment.TopStart).systemBarsPadding().padding(top = 68.dp, start = Space.l, end = Space.l)) {
-                    ServerSheet(tail, connected, probing, probeMs, probeFailed, ::openServer) { sheet = Sheet.None }
+                    ServerSheet(tail, connected, probing, probeMs, probeFailed, ::openServer, go) { sheet = Sheet.None }
                 }
                 Sheet.Mochi -> Box(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = 104.dp, start = Space.l, end = Space.l)) {
                     MochiSheet(now, connected, go) { sheet = Sheet.None }
@@ -773,7 +773,7 @@ private fun Line(label: String, value: String, phase: Phase? = null) {
 }
 
 @Composable
-private fun ServerSheet(tail: String?, connected: Boolean, probing: Boolean, ms: Long, failed: Boolean, again: () -> Unit, close: () -> Unit) {
+private fun ServerSheet(tail: String?, connected: Boolean, probing: Boolean, ms: Long, failed: Boolean, again: () -> Unit, go: (String) -> Unit, close: () -> Unit) {
     val c = LocalMochi.current
     val ctx = LocalContext.current
     Glass(Modifier.fillMaxWidth(), spacing = Space.s) {
@@ -804,7 +804,8 @@ private fun ServerSheet(tail: String?, connected: Boolean, probing: Boolean, ms:
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             if (tail != null || connected) Pill("Check again", false, Modifier.weight(1f)) { again() }
-            Pill("Close", true, Modifier.weight(1f)) { close() }
+            if (connected) Pill("Server map", true, Modifier.weight(1f)) { close(); go("maps:server") }
+            else Pill("Close", true, Modifier.weight(1f)) { close() }
         }
     }
 }
@@ -825,6 +826,8 @@ private fun StepList(steps: List<Doing.StepView>, now: Long) {
 @Composable
 private fun MochiSheet(now: Long, connected: Boolean, go: (String) -> Unit, close: () -> Unit) {
     val c = LocalMochi.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val work = if (connected) liveWork(now) else null
     val last = Doing.tasks().lastOrNull()
     Glass(Modifier.fillMaxWidth()) {
@@ -843,8 +846,12 @@ private fun MochiSheet(now: Long, connected: Boolean, go: (String) -> Unit, clos
             StepList(last.steps.takeLast(4), now)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            Pill("Open work map", false, Modifier.weight(1f)) { close(); go("maps:work") }
-            Pill("Close", true, Modifier.weight(1f)) { close() }
+            val thread = work?.thread
+            if (thread != null) Pill("Stop", false, Modifier.weight(1f)) {
+                io(scope, { Mochi.cancel(ctx, thread) }) {}
+                close()
+            }
+            Pill("Work map", true, Modifier.weight(1f)) { close(); go("maps:work") }
         }
     }
 }
