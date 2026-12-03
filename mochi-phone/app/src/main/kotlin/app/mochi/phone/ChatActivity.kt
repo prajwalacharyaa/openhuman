@@ -1,5 +1,20 @@
 package app.mochi.phone
 
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.graphics.Color
+
+import app.mochi.phone.ui.Orb
+
+import androidx.compose.foundation.shape.CircleShape
+
+import androidx.compose.ui.geometry.Offset
+
+import androidx.compose.ui.draw.drawBehind
+
+import androidx.compose.foundation.border
+
+import androidx.compose.ui.graphics.Brush
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -381,14 +396,11 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
                     color = agentInfo?.color ?: c.muted, maxLines = 1)
             }
             // the agent's face (a tap: what it's doing), or Mochi's (a tap: what Mochi is doing)
-            Mascot(Modifier.size(44.dp), look = agentInfo?.look,
-                label = withAgent?.let { Agents.display(it, listOfNotNull(agentInfo)) } ?: "Mochi",
-                onTap = { if (withAgent != null) AgentsActivity.open(ctx, withAgent) else DoingActivity.open(ctx) },
-                mood = when {
-                    streaming.isNotEmpty() -> Mood.Speaking
-                    busy -> Mood.Thinking
-                    else -> Mood.Idle
-                })
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) {
+                if (withAgent != null) AgentsActivity.open(ctx, withAgent) else DoingActivity.open(ctx)
+            }.semantics { contentDescription = (withAgent?.let { Agents.display(it, listOfNotNull(agentInfo)) } ?: "Mochi") + ": what it is doing" }) {
+                Orb(Modifier.fillMaxSize(), busy = busy, speaking = streaming.isNotEmpty(), tint = agentInfo?.color ?: Color(0xFF7CA8FF))
+            }
         }
         if (status.isNotEmpty()) Text(status, style = Type.small, color = c.danger,
             modifier = Modifier.padding(horizontal = Space.l, vertical = Space.xs))
@@ -407,7 +419,7 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
                 Column(Modifier.fillMaxWidth().padding(top = Space.xxl), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(Space.m)) {
                     val withAgent = agent
-                    Mascot(Modifier.size(96.dp), look = agentInfo?.look, label = withAgent ?: "Mochi")
+                    Orb(Modifier.size(110.dp), tint = agentInfo?.color ?: Color(0xFF7CA8FF))
                     if (withAgent != null) {
                         val name = Agents.display(withAgent, listOfNotNull(agentInfo))
                         Text("Talk with $name", style = Type.title, color = c.ink)
@@ -500,7 +512,8 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
                     } else if (thread != null) {
                         RoundButton(Icons2.Phone, "Call Mochi in this chat", c.field, c.ink) {
                             thread?.let { Mochi.setThread(ctx, it) }
-                            MainActivity.callMochi(ctx)
+                            HomeTalk.pending = true
+                            ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                         }
                     }
                     RoundButton(Icons2.Send, "Send", c.ink, c.bg) { paused = false; send(input) }
@@ -543,12 +556,16 @@ private fun Bubble(m: JSONObject) {
             .combinedClickable(enabled = text.isNotEmpty(), onClickLabel = null, onLongClickLabel = "Copy, share or select",
                 onLongClick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); menu = true },
                 onClick = {})
-            .background(if (user) c.userBubble else c.card).padding(horizontal = Space.l, vertical = Space.m),
+            .then(if (user) Modifier.background(Brush.linearGradient(listOf(Color(0xFF3B4FD8), Color(0xFF6B4FE0))))
+                else Modifier.background(Brush.verticalGradient(listOf(Color(0x24B9C3FF), Color(0x12B9C3FF))))
+                    .border(1.dp, Brush.verticalGradient(listOf(Color(0x59C9D2FF), Color(0x12FFFFFF))),
+                        RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 6.dp, bottomEnd = 22.dp)))
+            .padding(horizontal = Space.l, vertical = Space.m),
             verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             if (voice) Text("On a call", style = Type.small, color = note)
             if (attached > 0) Text(if (attached == 1) "1 attachment" else "$attached attachments", style = Type.small, color = note)
             if (text.isNotEmpty()) {
-                if (user) Text(text, style = Type.body, color = c.onUserBubble) else MarkdownText(text, c.ink)
+                if (user) Text(text, style = Type.body, color = Color.White) else MarkdownText(text, c.ink)
             }
         }
         DropdownMenu(menu, { menu = false }) {
@@ -573,18 +590,36 @@ private fun Bubble(m: JSONObject) {
 private fun LiveReply(steps: List<Step>, text: String) {
     val c = LocalMochi.current
     Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        if (steps.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            items(steps.takeLast(4)) { s ->
-                Text(if (s.done) "✓ ${s.label}" else "${s.label}…", style = Type.small,
-                    color = if (s.done) c.greenInk else c.blueInk,
-                    modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (s.done) c.greenBg else c.blueBg)
-                        .padding(horizontal = Space.m, vertical = 6.dp))
-            }
-        }
+        if (steps.isNotEmpty()) StepFlow(steps.takeLast(5))
         Box(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp)).background(c.card)
             .padding(horizontal = Space.l, vertical = Space.m)) {
             if (text.isEmpty()) Text("Thinking…", style = Type.body, color = c.muted)
             else MarkdownText("$text▍", c.ink)
+        }
+    }
+}
+
+/** Mochi's steps on this reply as a small flow of nodes: done ones teal with a tick, the current one pulsing cyan. */
+@Composable
+private fun StepFlow(steps: List<Step>) {
+    val c = LocalMochi.current
+    val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "flow")
+    val beat by tr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(1200), androidx.compose.animation.core.RepeatMode.Reverse), label = "b")
+    Column(Modifier.padding(start = Space.xs)) {
+        steps.forEachIndexed { i, s ->
+            val col = if (s.done) c.ok else c.live
+            Row(Modifier.heightIn(min = 30.dp).drawBehind {
+                val x = 9.dp.toPx()
+                if (i > 0) drawLine(c.line, Offset(x, 0f), Offset(x, size.height / 2), 1.5.dp.toPx())
+                if (i < steps.size - 1) drawLine(c.line, Offset(x, size.height / 2), Offset(x, size.height), 1.5.dp.toPx())
+                val y = size.height / 2
+                if (!s.done) drawCircle(col.copy(alpha = 0.35f * beat), (8f + 5f * beat).dp.toPx(), Offset(x, y))
+                drawCircle(col, 4.5.dp.toPx(), Offset(x, y))
+            }, verticalAlignment = Alignment.CenterVertically) {
+                Text(if (s.done) "✓  ${s.label}" else "${s.label}…", style = Type.small, color = if (s.done) c.muted else c.ink,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 26.dp))
+            }
         }
     }
 }

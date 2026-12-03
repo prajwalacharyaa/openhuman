@@ -1,5 +1,6 @@
 package app.mochi.phone.ui
 
+import androidx.compose.animation.core.animateFloat
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -204,5 +205,27 @@ private fun NavItem(label: String, icon: androidx.compose.ui.graphics.vector.Ima
         verticalArrangement = Arrangement.Center) {
         LineIcon(icon, if (on) c.ink else c.muted, 22.dp)
         Text(label, style = Type.small.copy(fontWeight = if (on) Type.strong else null), color = if (on) c.ink else c.muted)
+    }
+}
+
+/**
+ * Mochi as a small glowing orb (the being on Home, in miniature): a soft blue-violet light with a bright centre.
+ * [busy] makes it breathe faster; [speaking] sends rings out. Used where a face used to be (chat header, empty chat).
+ */
+@Composable
+fun Orb(modifier: Modifier, busy: Boolean = false, speaking: Boolean = false, tint: Color = Color(0xFF7CA8FF)) {
+    val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "orb")
+    val t by tr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(if (busy || speaking) 1100 else 3200, easing = androidx.compose.animation.core.LinearEasing)), label = "t")
+    androidx.compose.foundation.Canvas(modifier) {
+        val r = size.minDimension / 2
+        val c = center
+        val beat = 0.5f + 0.5f * kotlin.math.sin(t * 6.2832f)
+        drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.45f + 0.2f * beat), Color(0xFF7B61FF).copy(alpha = 0.18f), Color.Transparent), c, r), r, c)
+        drawCircle(Brush.radialGradient(listOf(Color.White, tint.copy(alpha = 0.6f), Color.Transparent), c, r * (0.32f + 0.08f * beat)), r * (0.32f + 0.08f * beat), c)
+        if (speaking) for (k in 0..1) {
+            val f = (t + k * 0.5f) % 1f
+            drawCircle(tint.copy(alpha = (1f - f) * 0.5f), r * (0.35f + 0.6f * f), c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+        }
     }
 }
