@@ -165,7 +165,7 @@ fun StopButton(onClick: () -> Unit) {
     }
 }
 
-/** A pill-shaped button: [filled] = ink on the theme's ground, else outlined. */
+/** A pill-shaped button: [filled] = the deep-space accent (blue to violet, white words), else a thin glass outline. */
 @Composable
 fun Pill(text: String, filled: Boolean, modifier: Modifier = Modifier, height: Dp = 44.dp, tab: Boolean = false,
          onClick: () -> Unit) {
@@ -173,11 +173,12 @@ fun Pill(text: String, filled: Boolean, modifier: Modifier = Modifier, height: D
     val shape = RoundedCornerShape(height / 2)
     // heightIn, not height: very large text grows the pill instead of being clipped; a [tab] says whether it's selected
     Box(modifier.heightIn(min = height).clip(shape)
-        .then(if (filled) Modifier.background(c.ink) else Modifier.border(1.dp, c.line, shape))
+        .then(if (filled) Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF4F7BFF), c.coral)))
+            else Modifier.border(1.dp, c.line, shape))
         .then(if (tab) Modifier.selectable(selected = filled, role = Role.Tab, onClick = onClick)
             else Modifier.clickable(role = Role.Button, onClick = onClick)).padding(horizontal = Space.l),
         contentAlignment = Alignment.Center) {
-        Text(text, style = Type.body.copy(fontWeight = if (filled) Type.strong else null), color = if (filled) c.bg else c.ink)
+        Text(text, style = Type.body.copy(fontWeight = if (filled) Type.strong else null), color = if (filled) Color.White else c.ink)
     }
 }
 
