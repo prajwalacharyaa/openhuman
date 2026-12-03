@@ -281,24 +281,26 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
     // the light show follows the activity feed: each new event sends a pulse; a node stays lit a few seconds after
     val pulses = remember { ArrayList<Pulse>() }
     val lit = remember { HashMap<String, Long>() }
-    var seen by remember { mutableIntStateOf(-1) }
-    val evCount = Doing.events.size
-    LaunchedEffect(evCount, team) {
+    // keyed on the newest event's id, not the count: the feed keeps 600, so once full its size never changes
+    var seenId by remember { mutableStateOf<String?>(null) }
+    val newest = Doing.events.lastOrNull()?.id
+    LaunchedEffect(newest, team) {
         val nowMs = System.currentTimeMillis()
         val list = Doing.events.toList()
-        val start = if (seen < 0) list.size else seen.coerceAtMost(list.size)
+        val firstLook = seenId == null
+        val from = if (firstLook) list.size else list.indexOfLast { it.id == seenId }.let { if (it < 0) list.indexOfFirst { e -> nowMs - e.at < 5_000 }.let { j -> if (j < 0) list.size else j } else it + 1 }
         // on first look, what happened in the last seconds is shown as lit, without replaying old pulses
-        if (seen < 0) list.filter { nowMs - it.at < LIT_MS }.forEach { e -> route(e, team)?.let { (_, to) -> lit[to] = e.at } }
-        for (e in list.subList(start, list.size)) {
-            val (from, to) = route(e, team) ?: continue
+        if (firstLook) list.filter { nowMs - it.at < LIT_MS }.forEach { e -> route(e, team)?.let { (_, to) -> lit[to] = e.at } }
+        for (e in list.subList(from.coerceIn(0, list.size), list.size)) {
+            val (src, to) = route(e, team) ?: continue
             val col = (LANE_NODES.firstOrNull { it.id == to } ?: agentNodes.firstOrNull { it.id == to })?.color ?: Color.White
             val back = e.kind == "line"
-            pulses += if (back) Pulse(to, from, nowMs, col, true) else Pulse(from, to, nowMs, col, false)
+            pulses += if (back) Pulse(to, src, nowMs, col, true) else Pulse(src, to, nowMs, col, false)
             lit[to] = nowMs + FLY_MS
-            if (from != "core") lit[from] = nowMs else if (!back) FigureState.flashAt = nowMs
+            if (src != "core") lit[src] = nowMs else if (!back) FigureState.flashAt = nowMs
         }
         while (pulses.size > 24) pulses.removeAt(0)
-        seen = list.size
+        seenId = list.lastOrNull()?.id ?: ""
     }
     fun positions(t: Float, w: Float, h: Float): Map<String, Offset> {
         val m = HashMap<String, Offset>()
