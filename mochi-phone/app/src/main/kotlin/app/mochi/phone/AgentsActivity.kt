@@ -1,5 +1,15 @@
 package app.mochi.phone
 
+import androidx.compose.foundation.layout.height
+
+import androidx.compose.foundation.layout.width
+
+import androidx.compose.foundation.layout.offset
+
+import androidx.compose.foundation.border
+
+import androidx.compose.animation.core.animateFloat
+
 import app.mochi.phone.ui.LineIcon
 import app.mochi.phone.ui.MuteFabIdle
 import androidx.compose.ui.semantics.semantics
@@ -215,6 +225,7 @@ private fun TeamPage(agents: List<Agents.Agent>, tokens: Map<String, Doing.Token
         query.isBlank() || listOf(a.display, a.role, a.description, a.name).any { it.contains(query.trim(), ignoreCase = true) }
     }.sortedByDescending { Agents.working(it.name, now) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        if (agents.isNotEmpty()) item("map") { TeamConstellation(agents, now, onOpen) }
         item("search") { Field(query, { query = it }, "Search agents", singleLine = true) }
         if (shown.isEmpty()) item("none") {
             Text(if (agents.isEmpty()) "No agents yet." else "No agent matches \"$query\".", style = Type.body,
@@ -223,7 +234,10 @@ private fun TeamPage(agents: List<Agents.Agent>, tokens: Map<String, Doing.Token
         items(shown, key = { it.name }) { a ->
             val busy = Agents.working(a.name, now)
             val last = Agents.latest(a.name)
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.card)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x24B9C3FF), Color(0x10B9C3FF))))
+                .background(a.color.copy(alpha = if (busy) 0.14f else 0f))
+                .border(1.dp, a.color.copy(alpha = if (busy) 0.7f else 0.22f), RoundedCornerShape(24.dp))
                 .combinedClickable(role = Role.Button, onClickLabel = "See what ${a.display} is doing",
                     onLongClickLabel = "About ${a.display}", onClick = { onOpen(a) },
                     onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onProfile(a) })
@@ -249,6 +263,51 @@ private fun TeamPage(agents: List<Agents.Agent>, tokens: Map<String, Doing.Token
         item("hint") {
             Text("Tap an agent to see what it's doing; hold for who it is and what it remembers.",
                 style = Type.small, color = c.muted, modifier = Modifier.padding(horizontal = Space.s))
+        }
+    }
+}
+
+/** The team as nodes: Mochi in the middle, each agent an orb around it on a link that lights while it works. */
+@Composable
+private fun TeamConstellation(agents: List<Agents.Agent>, now: Long, onOpen: (Agents.Agent) -> Unit) {
+    val c = LocalMochi.current
+    val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "team")
+    val flow by tr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(1500, easing = androidx.compose.animation.core.LinearEasing)), label = "f")
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(230.dp)) {
+        val w = maxWidth
+        val h = maxHeight
+        val cx = w / 2
+        val cy = h / 2
+        val n = agents.size
+        fun at(i: Int): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp> {
+            val a = 2 * Math.PI * i / n - Math.PI / 2
+            return (cx + (w * 0.38f) * kotlin.math.cos(a).toFloat()) to (cy + (h * 0.38f) * kotlin.math.sin(a).toFloat())
+        }
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val o = androidx.compose.ui.geometry.Offset(cx.toPx(), cy.toPx())
+            agents.forEachIndexed { i, a ->
+                val (x, y) = at(i)
+                val p = androidx.compose.ui.geometry.Offset(x.toPx(), y.toPx())
+                val busy = Agents.working(a.name, now)
+                drawLine(a.color.copy(alpha = if (busy) 0.6f else 0.15f), o, p, (if (busy) 2f else 1f).dp.toPx())
+                if (busy) for (k in 0 until 3) {
+                    val f = (flow + k / 3f) % 1f
+                    val q = androidx.compose.ui.geometry.Offset(p.x + (o.x - p.x) * f, p.y + (o.y - p.y) * f)
+                    drawCircle(a.color.copy(alpha = 0.35f), 6.dp.toPx(), q)
+                    drawCircle(Color.White, 2.dp.toPx(), q)
+                }
+            }
+        }
+        Mascot(Modifier.offset(cx - 36.dp, cy - 36.dp).size(72.dp), mood = if (Doing.busy(now)) Mood.Thinking else Mood.Idle, label = "Mochi")
+        agents.forEachIndexed { i, a ->
+            val (x, y) = at(i)
+            val busy = Agents.working(a.name, now)
+            Column(Modifier.offset(x - 30.dp, y - 24.dp).width(60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Mascot(Modifier.size(40.dp), mood = if (busy) Mood.Thinking else Mood.Sleepy, look = a.look, label = a.display,
+                    onTap = { onOpen(a) })
+                Text(a.display, style = Type.small, color = if (busy) c.ink else c.muted, maxLines = 1)
+            }
         }
     }
 }
