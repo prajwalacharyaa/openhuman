@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -53,6 +55,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -174,66 +178,6 @@ private fun Saturn(state: Int, time: State<Float>, modifier: Modifier) {
     }
 }
 
-// ---------------------------------------------------------------- the figure
-
-private class Body(val x: FloatArray, val y: FloatArray, val ph: FloatArray, val edge: BooleanArray, val pa: IntArray, val pb: IntArray)
-
-/** (x1, y1, x2, y2, radius) in units of the figure's height, x from the middle, y from the top. */
-private val bones = listOf(
-    floatArrayOf(0f, 0.075f, 0f, 0.075f, 0.055f), floatArrayOf(0f, 0.12f, 0f, 0.15f, 0.022f),
-    floatArrayOf(-0.115f, 0.17f, 0.115f, 0.17f, 0.03f), floatArrayOf(0f, 0.2f, 0f, 0.42f, 0.095f),
-    floatArrayOf(0f, 0.46f, 0f, 0.5f, 0.085f),
-    floatArrayOf(-0.125f, 0.18f, -0.165f, 0.34f, 0.032f), floatArrayOf(-0.165f, 0.34f, -0.19f, 0.50f, 0.026f),
-    floatArrayOf(-0.195f, 0.52f, -0.2f, 0.55f, 0.03f),
-    floatArrayOf(0.125f, 0.18f, 0.165f, 0.34f, 0.032f), floatArrayOf(0.165f, 0.34f, 0.19f, 0.50f, 0.026f),
-    floatArrayOf(0.195f, 0.52f, 0.2f, 0.55f, 0.03f),
-    floatArrayOf(-0.05f, 0.5f, -0.065f, 0.72f, 0.048f), floatArrayOf(-0.065f, 0.72f, -0.06f, 0.95f, 0.036f),
-    floatArrayOf(0.05f, 0.5f, 0.065f, 0.72f, 0.048f), floatArrayOf(0.065f, 0.72f, 0.06f, 0.95f, 0.036f),
-)
-
-/** How far inside the figure (0 = the middle of a limb, 1 = its edge), or -1 if outside. */
-private fun inside(x: Float, y: Float): Float {
-    var best = -1f
-    for (b in bones) {
-        val dx = b[2] - b[0]
-        val dy = b[3] - b[1]
-        val l2 = dx * dx + dy * dy
-        val u = if (l2 == 0f) 0f else (((x - b[0]) * dx + (y - b[1]) * dy) / l2).coerceIn(0f, 1f)
-        val d = sqrt((x - (b[0] + u * dx)).pow(2) + (y - (b[1] + u * dy)).pow(2)) / b[4]
-        if (d <= 1f && (best < 0f || d < best)) best = d
-    }
-    return best
-}
-
-private val body: Body by lazy {
-    val rnd = Random(11)
-    val xs = ArrayList<Float>(); val ys = ArrayList<Float>(); val es = ArrayList<Boolean>()
-    var tries = 0
-    while (xs.size < 760 && tries < 60_000) {
-        tries++
-        val x = (rnd.nextFloat() - 0.5f) * 0.56f
-        val y = rnd.nextFloat()
-        val s = inside(x, y)
-        if (s < 0f) continue
-        val fade = 1f - ((y - 0.78f) / 0.2f).coerceIn(0f, 1f)
-        if (rnd.nextFloat() < (0.18f + 0.82f * s * s) * fade) { xs += x; ys += y; es += s > 0.78f }
-    }
-    val n = xs.size
-    val pa = ArrayList<Int>(); val pb = ArrayList<Int>()
-    repeat(260) {
-        val i = rnd.nextInt(n)
-        var pick = -1
-        var bestD = 0.07f
-        repeat(14) {
-            val j = rnd.nextInt(n)
-            val d = sqrt((xs[i] - xs[j]).pow(2) + (ys[i] - ys[j]).pow(2))
-            if (j != i && d in 0.012f..bestD) { bestD = d; pick = j }
-        }
-        if (pick >= 0) { pa += i; pb += pick }
-    }
-    Body(xs.toFloatArray(), ys.toFloatArray(), FloatArray(n) { rnd.nextFloat() * 6.28f }, es.toBooleanArray(), pa.toIntArray(), pb.toIntArray())
-}
-
 private class Mote(val rx: Float, val ry: Float, val sp: Float, val ph: Float, val r: Float)
 
 private val motes: List<Mote> by lazy {
@@ -267,16 +211,12 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
     }
     val glow by animateFloatAsState(glowTarget, tween(1200), label = "glow")
     val dim by animateFloatAsState(if (connected) 1f else 0.35f, tween(1200), label = "dim")
-    val b = body
-    val xy = remember { FloatArray(b.x.size * 2) }
-    val ex = remember { FloatArray(b.x.size * 2) }
-    val sp = remember { FloatArray(b.x.size * 2) }
-    val pDim = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND } }
-    val pEdge = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND } }
-    val pSpark = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND } }
     val label = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
     val busy = team.map { Agents.working(it.name, now) }
-    Canvas(modifier.pointerInput(team, connected) {
+    Canvas(modifier.pointerInput(Unit) {
+        detectHorizontalDragGestures(onDragStart = { FigureState.dragging = true }, onDragEnd = { FigureState.dragging = false },
+            onDragCancel = { FigureState.dragging = false }) { _, dx -> FigureState.dragYaw += dx * 0.008f }
+    }.pointerInput(team, connected) {
         detectTapGestures { p ->
             val t = time.value
             val d = density
@@ -302,10 +242,6 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
         val fig = h * 0.58f
         val cx = w / 2
         val top = h * 0.5f - fig / 2
-        val breathe = 1f + 0.012f * sin(t * 1.1f)
-        val energy = (if (mochiWorking) 1.0f else 0.45f) * (if (mode == 2) 1.6f else 1f)
-        val amp = fig * 0.0016f * (1f + energy)
-        val g = glow
 
         // motes: little lights drifting around
         val count = min(60, 14 + team.size * 4)
@@ -345,43 +281,6 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
             }
         }
 
-        // the figure
-        val auraR = fig * 0.62f
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF3A8DFF).copy(alpha = 0.30f * g), Color.Transparent), Offset(cx, top + fig * 0.35f), auraR),
-            auraR, Offset(cx, top + fig * 0.35f))
-        val n = b.x.size
-        val cyc = top + fig * 0.5f
-        for (i in 0 until n) {
-            val x = cx + (b.x[i] * fig) * breathe + sin(t * 0.9f + b.ph[i]) * amp
-            val y = cyc + ((b.y[i] - 0.5f) * fig) * breathe + cos(t * 0.7f + b.ph[i]) * amp
-            xy[i * 2] = x; xy[i * 2 + 1] = y
-        }
-        for (k in b.pa.indices) {
-            val pulse = (sin(t * 1.7f + k * 0.9f) * 0.5f + 0.5f).pow(3)
-            val a = (0.05f + 0.34f * pulse * energy.coerceAtMost(1.6f)) * g
-            if (a > 0.01f) drawLine(Color(0xFF8FD0FF).copy(alpha = a.coerceAtMost(0.7f)),
-                Offset(xy[b.pa[k] * 2], xy[b.pa[k] * 2 + 1]), Offset(xy[b.pb[k] * 2], xy[b.pb[k] * 2 + 1]), strokeWidth = 1f * d)
-        }
-        var ec = 0
-        var sc = 0
-        val spin = (t * 6).toInt()
-        for (i in 0 until n) {
-            if (b.edge[i]) { ex[ec * 2] = xy[i * 2]; ex[ec * 2 + 1] = xy[i * 2 + 1]; ec++ }
-            if ((i + spin) % 19 == 0) { sp[sc * 2] = xy[i * 2]; sp[sc * 2 + 1] = xy[i * 2 + 1]; sc++ }
-        }
-        pDim.strokeWidth = 2.2f * d; pDim.color = Color(0xFF6FB6FF).copy(alpha = 0.22f + 0.55f * g).toArgb()
-        pEdge.strokeWidth = 3.1f * d; pEdge.color = Color(0xFFBFE4FF).copy(alpha = 0.2f + 0.7f * g).toArgb()
-        pSpark.strokeWidth = 7f * d; pSpark.color = Color.White.copy(alpha = 0.85f * g).toArgb()
-        drawIntoCanvas {
-            it.nativeCanvas.drawPoints(xy, 0, n * 2, pDim)
-            it.nativeCanvas.drawPoints(ex, 0, ec * 2, pEdge)
-            if (g > 0.3f) it.nativeCanvas.drawPoints(sp, 0, sc * 2, pSpark)
-        }
-        // the heart of it: brighter while Mochi works or talks
-        val beat = 0.5f + 0.5f * sin(t * (if (mochiWorking || mode == 2) 3.2f else 1.4f))
-        val hr = fig * (0.05f + 0.025f * beat * energy)
-        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.65f * g), Color(0xFF7CC0FF).copy(alpha = 0.25f * g), Color.Transparent),
-            Offset(cx, top + fig * 0.3f), hr * 2.4f), hr * 2.4f, Offset(cx, top + fig * 0.3f))
         // listening / talking: a ring that spreads from the chest
         if (connected && mode in 1..2) for (k in 0 until (if (mode == 2) 2 else 1)) {
             val f = (t * (if (mode == 2) 0.55f else 0.3f) + k * 0.5f) % 1f
@@ -494,10 +393,20 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
         io(scope, { Doing.today(ctx) }) { tokens = it }
     }
 
+    // what the 3D figure shows follows what Mochi is doing
+    SideEffect {
+        FigureState.energy = when { !connected -> 0.3f; mode == 2 -> 1.6f; mochiWorking -> 1.2f; mode == 1 -> 0.8f; mode == 3 -> 0.4f; else -> 0.5f }
+        FigureState.glow = if (!connected) 0.15f else if (mode == 3) 0.5f else 1f
+        FigureState.lite = Look.less
+    }
+
     Box(Modifier.fillMaxSize()) {
-        Canvas(Modifier.fillMaxSize()) { sky(time.value) }
+        Canvas(Modifier.fillMaxSize()) { sky(0f) } // only seen if the phone can't do 3D
+        FigureGL(Modifier.fillMaxSize())
         Scene(team, now, connected, mode, mochiWorking, time, onAgent = ::openAgent, onMochi = { sheet = Sheet.Mochi },
-            modifier = Modifier.fillMaxSize().systemBarsPadding().padding(top = 64.dp, bottom = 120.dp))
+            modifier = Modifier.fillMaxSize().systemBarsPadding().padding(top = 64.dp, bottom = 120.dp).onGloballyPositioned {
+                val r = it.boundsInRoot(); FigureState.cx = r.center.x; FigureState.cy = r.center.y; FigureState.fig = r.height * 0.58f
+            })
 
         // top: Saturn, and on the right what needs you + settings
         Row(Modifier.fillMaxWidth().systemBarsPadding().padding(horizontal = Space.l, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
