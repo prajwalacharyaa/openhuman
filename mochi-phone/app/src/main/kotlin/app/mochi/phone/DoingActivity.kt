@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import androidx.compose.ui.draw.drawBehind
+
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -347,8 +349,7 @@ private fun DoingScreen(onBack: () -> Unit) {
 @Composable
 internal fun TaskCard(t: Doing.TaskView, detailed: Boolean, onOpen: (Doing.StepView) -> Unit) {
     val c = LocalMochi.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card).padding(Space.m),
-        verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    app.mochi.phone.ui.Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), padding = Space.m) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             Text(t.task?.text ?: "Mochi at work", style = Type.body.copy(fontWeight = Type.strong), color = c.ink, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -358,8 +359,11 @@ internal fun TaskCard(t: Doing.TaskView, detailed: Boolean, onOpen: (Doing.StepV
             t.models.forEach { m -> Chip(m.replaceFirstChar { it.uppercase() }, c.blueBg, c.blueInk) }
             if (t.tokens.total > 0) Chip("${Doing.fmt(t.tokens.total)} tokens", c.field, c.muted)
         }
-        // newest step at the top
-        t.steps.asReversed().forEach { s -> StepRow(s, detailed) { onOpen(s) } }
+        // newest step at the top, the steps joined into one line of nodes; the newest pulses while the task runs
+        val rev = t.steps.asReversed()
+        Column {
+            rev.forEachIndexed { i, s -> StepRow(s, detailed, i == 0, i == rev.size - 1, i == 0 && !t.finished) { onOpen(s) } }
+        }
     }
 }
 
@@ -370,12 +374,24 @@ private fun Chip(text: String, bg: Color, ink: Color) {
 }
 
 @Composable
-private fun StepRow(s: Doing.StepView, detailed: Boolean, onClick: () -> Unit) {
+private fun StepRow(s: Doing.StepView, detailed: Boolean, first: Boolean, last: Boolean, live: Boolean, onClick: () -> Unit) {
     val c = LocalMochi.current
     val e = s.step
+    val ink = laneInk(c, e.lane)
+    val beat = if (live) androidx.compose.animation.core.rememberInfiniteTransition(label = "step").animateFloat(0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1100),
+            androidx.compose.animation.core.RepeatMode.Reverse), label = "b").value else 0f
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick)
+        .drawBehind {
+            val x = 6.dp.toPx()
+            val y = 14.dp.toPx()
+            if (!first) drawLine(c.line, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, y), 1.5.dp.toPx())
+            if (!last) drawLine(c.line, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Offset(x, size.height), 1.5.dp.toPx())
+            if (live) drawCircle(ink.copy(alpha = 0.35f * beat), (7f + 6f * beat).dp.toPx(), androidx.compose.ui.geometry.Offset(x, y))
+            drawCircle(ink, 4.5.dp.toPx(), androidx.compose.ui.geometry.Offset(x, y))
+        }
         .padding(vertical = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-        Box(Modifier.padding(top = 7.dp).size(8.dp).clip(CircleShape).background(laneInk(c, e.lane)))
+        Box(Modifier.size(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(e.text, style = Type.body, color = c.ink, maxLines = if (detailed) 3 else 2, overflow = TextOverflow.Ellipsis)
             // normal: one line of what happened; details on: the specifics and the latest few lines
