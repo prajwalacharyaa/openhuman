@@ -13,7 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -130,7 +131,12 @@ private fun DrawScope.sky(t: Float) {
 
 // ---------------------------------------------------------------- Saturn
 
-/** [state]: 0 phone off Tailscale, 1 on Tailscale but the server isn't answering, 2 connected. */
+/**
+ * Saturn drawn in code: a lit sphere with soft cloud bands and a shadow on its far side, thin rings in bands with a gap
+ * between them (the ring in front crosses the planet and casts a shadow on it), a hair of atmosphere at the edge.
+ * [state]: 0 phone off Tailscale (slate, dark), 1 on Tailscale but the server isn't answering (muted), 2 connected
+ * (warm light, the rings shine and a bright arc travels round them).
+ */
 @Composable
 private fun Saturn(state: Int, time: State<Float>, modifier: Modifier) {
     Canvas(modifier) {
@@ -138,41 +144,63 @@ private fun Saturn(state: Int, time: State<Float>, modifier: Modifier) {
         val w = size.width
         val cx = w / 2
         val cy = size.height / 2
-        val pr = w * 0.25f
+        val ctr = Offset(cx, cy)
+        val pr = w * 0.235f
         val on = state == 2
         if (state > 0) {
-            val a = if (on) 0.40f else 0.12f
-            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFC27A).copy(alpha = a), Color.Transparent), Offset(cx, cy), w * 0.62f),
-                w * 0.62f, Offset(cx, cy))
+            val a = if (on) 0.30f else 0.10f
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFC98A).copy(alpha = a), Color.Transparent), ctr, w * 0.62f), w * 0.62f, ctr)
         }
-        val ringBase = when (state) { 2 -> Color(0xAAE9C98F); 1 -> Color(0x66B9A07A); else -> Color(0x558E94A8) }
-        val rw = w * 0.46f
-        val rh = w * 0.13f
-        val phase = (t * 150f) % 360f
+        val lightC = when (state) { 2 -> Color(0xFFF6E6C8); 1 -> Color(0xFFCBBFA8); else -> Color(0xFFB4BBD0) }
+        val midC = when (state) { 2 -> Color(0xFFD7AE78); 1 -> Color(0xFF8F8068); else -> Color(0xFF666D86) }
+        val darkC = when (state) { 2 -> Color(0xFF5A402E); 1 -> Color(0xFF3A3228); else -> Color(0xFF222636) }
+        val ringC = when (state) { 2 -> Color(0xFFEAD5AB); 1 -> Color(0xFFB09C7C); else -> Color(0xFF8A90A6) }
+        val ringK = when (state) { 2 -> 1f; 1 -> 0.6f; else -> 0.4f }
+        val rw = w * 0.47f
+        val rh = w * 0.115f
+        // ring bands: how far out (share of the outer ring), line width, brightness; the gap sits at 0.9
+        val bands = arrayOf(floatArrayOf(0.64f, 1.6f, 0.22f), floatArrayOf(0.70f, 2.4f, 0.50f), floatArrayOf(0.76f, 3.2f, 0.78f),
+            floatArrayOf(0.82f, 3.2f, 0.70f), floatArrayOf(0.87f, 2.0f, 0.55f), floatArrayOf(0.945f, 2.6f, 0.55f), floatArrayOf(0.985f, 1.2f, 0.35f))
+        val phase = (t * 120f) % 360f
         fun ring(front: Boolean) {
             val start = if (front) 0f else 180f
-            for (band in 0..1) {
-                val sc = if (band == 0) 1f else 0.82f
+            for (bd in bands) {
+                val sc = bd[0]
                 val tl = Offset(cx - rw * sc, cy - rh * sc)
                 val sz = Size(rw * 2 * sc, rh * 2 * sc)
-                drawArc(ringBase, start, 180f, false, tl, sz, style = Stroke(width = (if (band == 0) 1.6f else 2.6f) * density))
+                drawArc(ringC.copy(alpha = bd[2] * ringK), start, 180f, false, tl, sz, style = Stroke(width = bd[1] * density))
                 if (on) for (i in 0 until 18) {
                     val a0 = start + i * 10f
                     val d = ((a0 - phase) % 360f + 360f) % 360f
-                    val b = max(0f, 1f - d / 110f)
-                    if (b > 0.02f) drawArc(Color(0xFFFFF1CF).copy(alpha = b * 0.95f), a0, 11f, false, tl, sz,
-                        style = Stroke(width = (if (band == 0) 2.6f else 3.6f) * density))
+                    val br = max(0f, 1f - d / 100f)
+                    if (br > 0.03f) drawArc(Color(0xFFFFF4D8).copy(alpha = br * 0.9f * bd[2]), a0, 11f, false, tl, sz, style = Stroke(width = bd[1] * 1.3f * density))
                 }
             }
         }
-        rotate(-22f, Offset(cx, cy)) {
+        rotate(-24f, ctr) {
             ring(false)
-            val body = when (state) {
-                2 -> listOf(Color(0xFFFFE2B0), Color(0xFFE8A55E), Color(0xFF8A5A3A))
-                1 -> listOf(Color(0xFFC9B79A), Color(0xFF8C7A62), Color(0xFF4A4038))
-                else -> listOf(Color(0xFF8E94A8), Color(0xFF565C70), Color(0xFF2B2F40))
+            // the sphere
+            drawCircle(Brush.radialGradient(listOf(lightC, midC, darkC), Offset(cx - pr * 0.4f, cy - pr * 0.45f), pr * 1.9f), pr, ctr)
+            val disc = Path().apply { addOval(androidx.compose.ui.geometry.Rect(ctr, pr)) }
+            clipPath(disc) {
+                // cloud bands: soft horizontal stripes in the plane of the rings
+                val stripes = arrayOf(floatArrayOf(-0.72f, 0.16f, 0.16f), floatArrayOf(-0.48f, 0.12f, -0.10f), floatArrayOf(-0.30f, 0.20f, 0.14f),
+                    floatArrayOf(-0.02f, 0.10f, -0.14f), floatArrayOf(0.18f, 0.22f, 0.12f), floatArrayOf(0.48f, 0.14f, -0.12f), floatArrayOf(0.70f, 0.18f, 0.10f))
+                for (st in stripes) {
+                    val y = cy + st[0] * pr
+                    val hh = st[1] * pr
+                    val tone = if (st[2] > 0) Color(0xFFFFF0D4).copy(alpha = st[2] * 0.6f) else Color(0xFF6B4A2C).copy(alpha = -st[2] * 1.2f)
+                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, tone, Color.Transparent), y - hh, y + hh), Offset(cx - pr, y - hh), Size(pr * 2, hh * 2))
+                }
+                // night side: dark toward the lower right
+                drawRect(Brush.linearGradient(listOf(Color.Transparent, Color(0xCC05060D)), Offset(cx - pr * 0.2f, cy - pr * 0.6f), Offset(cx + pr * 1.1f, cy + pr * 0.9f)),
+                    Offset(cx - pr, cy - pr), Size(pr * 2, pr * 2))
+                // the shadow the front ring throws on the planet
+                drawOval(Color(0x66000000), Offset(cx - rw * 0.8f, cy + pr * 0.18f - rh * 0.8f * 0.55f), Size(rw * 1.6f, rh * 1.6f * 0.55f), style = Stroke(width = 2.2f * density))
             }
-            drawCircle(Brush.radialGradient(body, Offset(cx - pr * 0.35f, cy - pr * 0.35f), pr * 1.7f), pr, Offset(cx, cy))
+            // a hair of atmosphere at the edge
+            drawCircle(Brush.radialGradient(listOf(Color.Transparent, lightC.copy(alpha = if (on) 0.35f else 0.18f)), ctr, pr * 1.0f), pr, ctr)
+            drawCircle(lightC.copy(alpha = 0.35f * ringK), pr, ctr, style = Stroke(width = 0.8f * density))
             ring(true)
         }
     }
@@ -214,8 +242,11 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
     val label = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
     val busy = team.map { Agents.working(it.name, now) }
     Canvas(modifier.pointerInput(Unit) {
-        detectHorizontalDragGestures(onDragStart = { FigureState.dragging = true }, onDragEnd = { FigureState.dragging = false },
-            onDragCancel = { FigureState.dragging = false }) { _, dx -> FigureState.dragYaw += dx * 0.008f }
+        detectTransformGestures { _, pan, zoom, _ ->
+            FigureState.dragYaw += pan.x * 0.008f
+            FigureState.zoom = (FigureState.zoom * zoom).coerceIn(1f, 4.5f)
+            FigureState.touchedAt = System.currentTimeMillis()
+        }
     }.pointerInput(team, connected) {
         detectTapGestures { p ->
             val t = time.value
@@ -227,8 +258,7 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
                 val dd = (o - p).getDistance()
                 if (dd < bestD) { bestD = dd; hit = a }
             }
-            val fig = size.height * 0.58f
-            val onFigure = kotlin.math.abs(p.x - size.width / 2f) < fig * 0.28f && p.y > size.height * 0.5f - fig / 2f && p.y < size.height * 0.5f + fig / 2f
+            val onFigure = kotlin.math.abs(p.x - size.width / 2f) < size.width * 0.32f && kotlin.math.abs(p.y - size.height / 2f) < size.height * 0.34f
             when {
                 hit != null -> onAgent(hit!!)
                 onFigure -> onMochi()
@@ -254,7 +284,7 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
 
         // links: faint always, lit and flowing while an agent works
         val pos = team.indices.map { nodeAt(it, team.size, t, w, h) }
-        val core = Offset(cx, top + fig * 0.3f)
+        val core = Offset(cx, h * 0.5f + (0.27f - FigureState.focus()) * fig * FigureState.zoom)
         team.forEachIndexed { i, a ->
             val o = pos[i]
             val mid = Offset((o.x + core.x) / 2f + (o.y - core.y) * 0.12f, (o.y + core.y) / 2f - (o.x - core.x) * 0.12f)
@@ -284,7 +314,7 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
         // listening / talking: a ring that spreads from the chest
         if (connected && mode in 1..2) for (k in 0 until (if (mode == 2) 2 else 1)) {
             val f = (t * (if (mode == 2) 0.55f else 0.3f) + k * 0.5f) % 1f
-            drawCircle(Color(0xFF9CD2FF).copy(alpha = (1f - f) * 0.30f), fig * (0.1f + 0.55f * f), Offset(cx, top + fig * 0.3f),
+            drawCircle(Color(0xFF9CD2FF).copy(alpha = (1f - f) * 0.30f), fig * FigureState.zoom * (0.05f + 0.32f * f), core,
                 style = Stroke(width = 1.5f * d))
         }
 
@@ -344,7 +374,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
     // the sky's clock (30 frames a second at most), only while the screen is showing
     WhileVisible {
         var last = 0L
-        while (true) androidx.compose.runtime.withFrameMillis { ms -> if (ms - last >= 33) { last = ms; time.floatValue = ms / 1000f } }
+        while (true) androidx.compose.runtime.withFrameMillis { ms -> last = ms; time.floatValue = ms / 1000f }
     }
     // the phone's own state: local looks, no network
     WhileVisible {

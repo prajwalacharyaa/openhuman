@@ -45,6 +45,15 @@ internal object FigureState {
     @Volatile var dragging = false
     /** "Less glass": fewer points and no halo pass. */
     @Volatile var lite = false
+    /** How close the camera is: 1 = the whole body, 2.4 = head and shoulders (the start), up to 4.5. Pinch to change. */
+    @Volatile var zoom = 2.4f
+    /** When a finger last turned or zoomed it (ms): it eases back to front a moment after. */
+    @Volatile var touchedAt = 0L
+
+    /** Which height of the figure (0 top of head .. 1 feet) is at the middle of the screen: the face when close, the middle when far. */
+    fun focus(z: Float = zoom): Float = 0.5f + (0.16f - 0.5f) * ((z - 1f) / 1.4f).coerceIn(0f, 1f)
+    /** Where the chest core is on screen (px). */
+    fun coreY(): Float = cy + (0.27f - focus()) * fig * zoom
 }
 
 private const val POINTS = 30_000
@@ -85,17 +94,21 @@ private fun fb(a: FloatArray): FloatBuffer = ByteBuffer.allocateDirect(a.size * 
 
 private const val COMMON = """
 uniform vec2 uRes; uniform vec2 uCenter; uniform float uFig; uniform float uYaw; uniform float uTime;
-uniform float uEnergy; uniform float uGlow; uniform float uDensity;
+uniform float uEnergy; uniform float uGlow; uniform float uDensity; uniform float uZoom; uniform float uFocus;
 vec4 place(vec3 p, float seed, out float ps) {
     float c = cos(uYaw); float s = sin(uYaw);
     p.x += 0.004 * sin(uTime * 0.9 + seed * 40.0) * (0.5 + uEnergy);
     p.y += 0.004 * cos(uTime * 0.7 + seed * 30.0) * (0.5 + uEnergy);
     float x2 = p.x * c + p.z * s;
     float z2 = -p.x * s + p.z * c;
-    ps = 1.0 / (1.0 - z2 * 0.9);
-    float breathe = 1.0 + 0.012 * sin(uTime * 1.1);
-    float bob = 0.006 * sin(uTime * 0.8);
-    vec2 px = uCenter + vec2(x2, (p.y - 0.5 + bob) * breathe) * uFig * ps;
+    float breathe = 1.0 + 0.010 * sin(uTime * 1.1);
+    float py = (p.y - uFocus + 0.005 * sin(uTime * 0.8)) * breathe;
+    // the camera looks slightly down from above
+    float cp = 0.99; float sp = 0.12;
+    float y3 = py * cp + z2 * sp;
+    float z3 = -py * sp + z2 * cp;
+    ps = 1.0 / (1.0 - z3 * 0.9);
+    vec2 px = uCenter + vec2(x2, y3) * uFig * uZoom * ps;
     return vec4(px.x / uRes.x * 2.0 - 1.0, 1.0 - px.y / uRes.y * 2.0, 0.0, 1.0);
 }
 """
@@ -103,24 +116,55 @@ vec4 place(vec3 p, float seed, out float ps) {
 private const val SKY_V = """#version 300 es
 void main() { vec2 p = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); }
 """
+
+/** Deep space: slow dust clouds with a faint band across them, three layers of stars at different depths that drift and
+ *  shift as the figure turns (so the space has depth), and the figure's own aura and core light. */
 private const val SKY_F = """#version 300 es
 precision highp float;
-uniform vec2 uRes; uniform float uTime; uniform float uDensity; out vec4 o;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+uniform vec2 uRes; uniform float uTime; uniform float uDensity; uniform float uYaw;
+uniform vec2 uCore; uniform float uCoreR; uniform float uAuraR; uniform float uK;
+out vec4 o;
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p) {
+    vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) { float a = 0.5; float s = 0.0; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }
+vec3 stars(vec2 fc, float cell, float thr, float size, vec2 drift, float seed) {
+    vec2 p = fc + drift;
+    vec2 id = floor(p / cell);
+    vec2 cu = p / cell - id;
+    float h = hash(id + seed);
+    if (h < thr) return vec3(0.0);
+    vec2 sp = vec2(hash(id + seed + 3.1), hash(id + seed + 7.7)) * 0.6 + 0.2;
+    float d = length((cu - sp) * cell);
+    float mag = pow(fract(h * 57.3), 3.0);
+    float tw = 0.8 + 0.2 * sin(uTime * (0.4 + fract(h * 13.7) * 1.2) + h * 80.0);
+    float r = size * (0.7 + mag);
+    vec3 tint = mix(vec3(0.65, 0.8, 1.0), vec3(1.0, 0.86, 0.72), fract(h * 91.7));
+    return tint * exp(-pow(d / r, 2.0) * 1.4) * (0.25 + 0.75 * mag) * tw;
+}
 void main() {
-    vec2 uv = gl_FragCoord.xy / uRes;
-    vec3 col = mix(vec3(0.03, 0.025, 0.085), vec3(0.012, 0.015, 0.04), uv.y);
-    col += vec3(0.07, 0.04, 0.16) * exp(-pow(length((uv - vec2(0.85, 0.78)) * vec2(1.0, 0.6)) * 1.6, 2.0));
-    col += vec3(0.02, 0.05, 0.14) * exp(-pow(length((uv - vec2(0.08, 0.30)) * vec2(1.0, 0.6)) * 1.8, 2.0));
-    float cell = 16.0 * uDensity;
-    vec2 id = floor(gl_FragCoord.xy / cell);
-    float h = hash(id);
-    if (h > 0.94) {
-        vec2 sp = (id + vec2(hash(id + 3.1), hash(id + 7.7))) * cell;
-        float d = length(gl_FragCoord.xy - sp);
-        float tw = 0.65 + 0.35 * sin(uTime * (0.4 + h) + h * 90.0);
-        col += vec3(0.8, 0.88, 1.0) * smoothstep(1.6 * uDensity, 0.0, d) * (0.25 + 0.55 * fract(h * 37.0)) * tw;
-    }
+    vec2 fc = gl_FragCoord.xy;
+    vec2 uv = fc / uRes;
+    vec3 col = mix(vec3(0.010, 0.012, 0.035), vec3(0.020, 0.014, 0.050), uv.y);
+    vec2 q = uv * vec2(uRes.x / uRes.y, 1.0) * 2.2 + vec2(uTime * 0.004, -uTime * 0.002) + uYaw * 0.05;
+    float n1 = fbm(q);
+    float n2 = fbm(q * 2.1 + 7.3);
+    float band = exp(-pow((uv.x * 0.9 + uv.y * 0.55 - 0.75) * 2.6, 2.0));
+    col += vec3(0.10, 0.05, 0.22) * smoothstep(0.35, 0.85, n1) * (0.30 + 0.9 * band);
+    col += vec3(0.02, 0.07, 0.20) * smoothstep(0.40, 0.90, n2) * (0.20 + 0.7 * band);
+    col += vec3(0.05, 0.03, 0.10) * band * 0.7;
+    float dd = uDensity;
+    vec2 par = vec2(uYaw * 60.0, 0.0);
+    col += stars(fc, 14.0 * dd, 0.90, 0.9 * dd, vec2(uTime * 1.5, uTime * 0.6) + par * 0.3, 0.0) * 0.7;
+    col += stars(fc, 26.0 * dd, 0.92, 1.1 * dd, vec2(uTime * 3.0, uTime * 1.2) + par * 0.7, 11.0);
+    col += stars(fc, 52.0 * dd, 0.93, 1.6 * dd, vec2(uTime * 5.0, uTime * 2.0) + par * 1.2, 23.0);
+    col *= 0.78 + 0.22 * smoothstep(1.2, 0.3, length(uv - 0.5) * 1.4);
+    float da = length(fc - uCore);
+    col += vec3(0.03, 0.08, 0.26) * uK * exp(-pow(da / uAuraR, 2.0) * 2.5);
+    col += vec3(0.35, 0.55, 1.0) * uK * exp(-pow(da / uCoreR, 2.0) * 2.0) * 0.55;
+    col += vec3(0.8, 0.9, 1.0) * uK * exp(-pow(da / (uCoreR * 0.35), 2.0) * 2.0) * 0.45;
     o = vec4(col, 1.0);
 }
 """
@@ -137,21 +181,26 @@ void main() {
     float nz = -aNrm.x * s + aNrm.z * c;
     float fres = pow(1.0 - abs(nz), 1.5);
     float rim = clamp((aS - 0.55) / 0.45, 0.0, 1.0);
-    float bright = (0.2 + 0.8 * pow(rim, 1.5)) * (0.35 + 1.0 * fres);
+    float bright = (0.2 + 0.8 * pow(rim, 1.5)) * (0.3 + 1.0 * fres);
     float hue = clamp(0.5 + (aPos.y - 0.3) * 1.2 + (aH - 0.5) * 0.25, 0.0, 1.0);
     vec3 col = mix(vec3(0.08, 0.42, 1.0), vec3(0.5, 0.18, 1.0), hue);
-    float tw = 0.75 + 0.25 * sin(uTime * 2.0 + aH * 60.0);
-    float spark = step(0.965, fract(aH * 91.7)) * (0.5 + 0.5 * sin(uTime * 3.0 + aH * 200.0));
-    float k = mix(0.25, 1.0, uGlow) * (0.7 + 0.5 * uEnergy);
-    vCol = col * bright * tw * k * (1.0 + spark * 4.0);
-    gl_PointSize = (uHalo > 0.5 ? 13.0 : 2.7) * uDensity * ps * (1.0 + spark * 1.2);
-    if (uHalo > 0.5) vCol *= 0.06;
+    float tw = 0.8 + 0.2 * sin(uTime * 1.6 + aH * 60.0);
+    float spark = step(0.97, fract(aH * 91.7)) * (0.5 + 0.5 * sin(uTime * 2.4 + aH * 200.0));
+    float k = mix(0.18, 0.62, uGlow) * (0.6 + 0.3 * uEnergy);
+    vCol = col * bright * tw * k * (1.0 + spark * 2.5);
+    gl_PointSize = (uHalo > 0.5 ? 11.0 : 2.4) * uDensity * ps * sqrt(uZoom * 0.5) * (1.0 + spark * 0.8);
+    if (uHalo > 0.5) vCol *= 0.022;
 }
 """
 private const val POINT_F = """#version 300 es
 precision mediump float;
 in vec3 vCol; out vec4 o;
-void main() { vec2 d = gl_PointCoord - 0.5; float a = exp(-dot(d, d) * 12.0); o = vec4(vCol * a, 1.0); }
+void main() {
+    vec2 d = gl_PointCoord - 0.5;
+    float r = length(d) * 2.0;
+    float a = exp(-r * r * 3.0) * clamp(1.0 - r, 0.0, 1.0);
+    o = vec4(vCol * a, 1.0);
+}
 """
 
 private const val FIBER_V = """#version 300 es
@@ -162,10 +211,10 @@ out vec3 vCol;
 void main() {
     float ps;
     gl_Position = place(aPos, aId * 0.001, ps);
-    float pulse = 0.18 + 0.82 * pow(max(0.0, sin(aU * 9.0 - uTime * uPulse + aPh)), 8.0) * clamp(uEnergy, 0.0, 1.6);
+    float pulse = 0.16 + 0.84 * pow(max(0.0, sin(aU * 9.0 - uTime * uPulse + aPh)), 8.0) * clamp(uEnergy, 0.0, 1.6);
     float a = pulse * (1.0 - 0.5 * aU);
     vec3 col = vec3(0.2 + 0.4 * aU, 0.55 - 0.2 * aU, 1.0);
-    vCol = col * a * 0.9 * mix(0.25, 1.0, uGlow);
+    vCol = col * a * 0.5 * mix(0.25, 1.0, uGlow);
 }
 """
 private const val FIBER_F = """#version 300 es
@@ -174,30 +223,16 @@ in vec3 vCol; out vec4 o;
 void main() { o = vec4(vCol, 1.0); }
 """
 
-private const val SPRITE_V = """#version 300 es
-uniform vec2 uRes; uniform vec2 uPos; uniform float uSize;
-void main() {
-    gl_Position = vec4(uPos.x / uRes.x * 2.0 - 1.0, 1.0 - uPos.y / uRes.y * 2.0, 0.0, 1.0);
-    gl_PointSize = uSize;
-}
-"""
-private const val SPRITE_F = """#version 300 es
-precision mediump float;
-uniform vec3 uColor; uniform float uSharp; out vec4 o;
-void main() { vec2 d = gl_PointCoord - 0.5; float r2 = dot(d, d) * 4.0; o = vec4(uColor * (exp(-r2 * uSharp) + 0.25 * exp(-r2 * uSharp * 0.25)), 1.0); }
-"""
-
 private class FigureRenderer(private val ctx: Context) : GLSurfaceView.Renderer {
     private var pointData = FloatArray(0)
     private var fiberData = FloatArray(0)
     private var w = 1; private var h = 1
-    private var sky = 0; private var pointP = 0; private var fiberP = 0; private var spriteP = 0
+    private var sky = 0; private var pointP = 0; private var fiberP = 0
     private val vbo = IntArray(2)
     private val vao = IntArray(2)
     private var nFiber = 0
     private val t0 = System.nanoTime()
-    private var last = 0L
-    private var energy = 0.45f; private var glow = 1f; private var yaw = 0f
+    private var energy = 0.45f; private var glow = 1f; private var yaw = 0f; private var dragYaw = 0f
     private var dens = 3f
 
     private fun shader(type: Int, src: String): Int {
@@ -214,7 +249,7 @@ private class FigureRenderer(private val ctx: Context) : GLSurfaceView.Renderer 
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         if (pointData.isEmpty()) { pointData = floats(ctx, "figure_points.bin"); fiberData = fiberVertices(floats(ctx, "figure_fibers.bin")) }
-        sky = program(SKY_V, SKY_F); pointP = program(POINT_V, POINT_F); fiberP = program(FIBER_V, FIBER_F); spriteP = program(SPRITE_V, SPRITE_F)
+        sky = program(SKY_V, SKY_F); pointP = program(POINT_V, POINT_F); fiberP = program(FIBER_V, FIBER_F)
         GLES30.glGenBuffers(2, vbo, 0); GLES30.glGenVertexArrays(2, vao, 0)
         val pts = fb(pointData)
         GLES30.glBindVertexArray(vao[0]); GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo[0])
@@ -238,51 +273,46 @@ private class FigureRenderer(private val ctx: Context) : GLSurfaceView.Renderer 
 
     private fun u(p: Int, n: String) = GLES30.glGetUniformLocation(p, n)
 
-    private fun common(p: Int, t: Float) {
-        GLES30.glUseProgram(p)
-        GLES30.glUniform2f(u(p, "uRes"), w.toFloat(), h.toFloat())
-        GLES30.glUniform1f(u(p, "uTime"), t)
-        GLES30.glUniform1f(u(p, "uDensity"), dens)
-    }
-
     override fun onDrawFrame(gl: GL10?) {
-        // 30 frames a second at most: the figure is calm, the battery is not
-        val now = System.nanoTime()
-        val dt = (now - last) / 1_000_000L
-        if (dt < 30) try { Thread.sleep(33 - dt) } catch (_: InterruptedException) {}
-        last = System.nanoTime()
-        val t = (last - t0) / 1e9f
+        // drawn at the screen's own rhythm (no sleeping in between: that was the stutter)
+        val t = (System.nanoTime() - t0) / 1e9f
         val lite = FigureState.lite
-        energy += (FigureState.energy - energy) * 0.06f
-        glow += (FigureState.glow - glow) * 0.04f
-        if (!FigureState.dragging) FigureState.dragYaw *= 0.985f
-        yaw = 0.32f * sin(t * 0.22f) + FigureState.dragYaw
+        energy += (FigureState.energy - energy) * 0.05f
+        glow += (FigureState.glow - glow) * 0.03f
+        // a finger's turn eases back to front a moment after it lets go
+        if (System.currentTimeMillis() - FigureState.touchedAt > 700) FigureState.dragYaw *= 0.99f
+        dragYaw += (FigureState.dragYaw - dragYaw) * 0.25f
+        yaw = -0.30f * sin(t * 0.20f) + dragYaw
         dens = max(1f, w / 380f)
-        val fig = if (FigureState.fig > 0f) FigureState.fig else h * 0.58f
-        val cx = if (FigureState.fig > 0f) FigureState.cx else w / 2f
-        val cy = if (FigureState.fig > 0f) FigureState.cy else h / 2f
+        val have = FigureState.fig > 0f
+        val fig = if (have) FigureState.fig else h * 0.58f
+        val cx = if (have) FigureState.cx else w / 2f
+        val cy = if (have) FigureState.cy else h / 2f
+        val zoom = FigureState.zoom
+        val focus = FigureState.focus(zoom)
+        val coreY = cy + (0.27f - focus) * fig * zoom
 
         GLES30.glDisable(GLES30.GL_BLEND)
-        GLES30.glClearColor(0f, 0f, 0f, 1f); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-        common(sky, t)
+        GLES30.glUseProgram(sky)
+        GLES30.glUniform2f(u(sky, "uRes"), w.toFloat(), h.toFloat())
+        GLES30.glUniform1f(u(sky, "uTime"), t)
+        GLES30.glUniform1f(u(sky, "uDensity"), dens)
+        GLES30.glUniform1f(u(sky, "uYaw"), yaw)
+        GLES30.glUniform2f(u(sky, "uCore"), cx, h - coreY)
+        val beat = 0.5f + 0.5f * sin(t * (1.4f + 1.8f * energy))
+        GLES30.glUniform1f(u(sky, "uCoreR"), fig * zoom * (0.075f + 0.03f * beat * energy))
+        GLES30.glUniform1f(u(sky, "uAuraR"), fig * zoom * 0.5f)
+        GLES30.glUniform1f(u(sky, "uK"), (0.12f + 0.55f * glow) * (0.6f + 0.35f * energy))
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
 
         GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
-        // the soft outer glow behind it
-        GLES30.glUseProgram(spriteP)
-        GLES30.glUniform2f(u(spriteP, "uRes"), w.toFloat(), h.toFloat())
-        fun sprite(x: Float, y: Float, size: Float, r: Float, g: Float, b: Float, sharp: Float) {
-            GLES30.glUniform2f(u(spriteP, "uPos"), x, y); GLES30.glUniform1f(u(spriteP, "uSize"), min(size, 2000f))
-            GLES30.glUniform3f(u(spriteP, "uColor"), r, g, b); GLES30.glUniform1f(u(spriteP, "uSharp"), sharp)
-            GLES30.glDrawArrays(GLES30.GL_POINTS, 0, 1)
-        }
-        val k = 0.25f + 0.75f * glow
-        sprite(cx, cy - fig * 0.1f, fig * 1.5f, 0.05f * k, 0.12f * k, 0.38f * k, 5f)
-
         fun scene(p: Int) {
-            common(p, t)
+            GLES30.glUseProgram(p)
+            GLES30.glUniform2f(u(p, "uRes"), w.toFloat(), h.toFloat())
+            GLES30.glUniform1f(u(p, "uTime"), t); GLES30.glUniform1f(u(p, "uDensity"), dens)
             GLES30.glUniform2f(u(p, "uCenter"), cx, cy); GLES30.glUniform1f(u(p, "uFig"), fig)
             GLES30.glUniform1f(u(p, "uYaw"), yaw); GLES30.glUniform1f(u(p, "uEnergy"), energy); GLES30.glUniform1f(u(p, "uGlow"), glow)
+            GLES30.glUniform1f(u(p, "uZoom"), zoom); GLES30.glUniform1f(u(p, "uFocus"), focus)
         }
         val nPts = if (lite) 12_000 else pointData.size / 8
         GLES30.glBindVertexArray(vao[0])
@@ -293,14 +323,6 @@ private class FigureRenderer(private val ctx: Context) : GLSurfaceView.Renderer 
         GLES30.glLineWidth(1.5f)
         GLES30.glDrawArrays(GLES30.GL_LINES, 0, if (lite) (nFiber * 2 / 5) and 1.inv() else nFiber)
         GLES30.glBindVertexArray(0)
-
-        // the core in the chest: brighter and faster while Mochi works or talks
-        GLES30.glUseProgram(spriteP)
-        GLES30.glUniform2f(u(spriteP, "uRes"), w.toFloat(), h.toFloat())
-        val beat = 0.5f + 0.5f * sin(t * (1.4f + 1.8f * energy))
-        val core = fig * (0.16f + 0.07f * beat * energy)
-        sprite(cx, cy - fig * 0.2f, core * 1.9f, 0.10f * k, 0.22f * k, 0.55f * k, 3f)
-        sprite(cx, cy - fig * 0.2f, core, 0.9f * k, 0.95f * k, 1f * k, 6f)
     }
 }
 
