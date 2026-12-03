@@ -519,6 +519,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
         io(this, { Doing.backfill(ctx) }) {}
         io(this, { Agents.load(ctx) }) { team = it }
         io(this, { Updater.available(ctx) }) { update = it != null }
+        delay(2_000) // the ring connection comes up just after the screen
         while (true) {
             if (RingService.connected) io(this, { Mochi.approvals(ctx).size }) { needs = it }
             delay(60_000)
@@ -541,7 +542,8 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
             ctx.startForegroundService(Intent(ctx, CallService::class.java))
         else perm.launch(Manifest.permission.RECORD_AUDIO)
     }
-    LaunchedEffect(Unit) { if (HomeTalk.pending) { HomeTalk.pending = false; talk() } }
+    // another page's Talk (or a chat's call button) asked for a call: start it each time Home comes on screen
+    WhileVisible { if (HomeTalk.pending) { HomeTalk.pending = false; talk() } }
     fun openServer() {
         sheet = Sheet.Server; probeFailed = false; probeMs = -1
         if (tail == null && !connected) return // the phone isn't on Tailscale: nothing to ask
