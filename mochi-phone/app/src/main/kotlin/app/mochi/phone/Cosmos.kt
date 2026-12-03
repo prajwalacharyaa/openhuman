@@ -1,5 +1,9 @@
 package app.mochi.phone
 
+import androidx.compose.animation.core.animateFloat
+
+import androidx.compose.foundation.layout.height
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -620,6 +624,25 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                             Box(Modifier.size(7.dp).clip(CircleShape).background(if (mochiWorking) c.live else c.muted))
                             Text("  LIVE ACTIVITY", style = Type.small.copy(fontWeight = Type.strong), color = c.muted, modifier = Modifier.weight(1f))
                             Text("View all ›", style = Type.small, color = c.muted)
+                        }
+                        // the request Mochi is on now, with a light that runs along a bar while it works
+                        val work = if (connected) liveWork(now) else null
+                        if (work != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                                Text(work.ask, style = Type.small.copy(fontWeight = Type.strong), color = c.ink, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(if (work.stuck) "quiet for ${secs(work.quietMs)}" else secs(now - work.startedAt), style = Type.small,
+                                    color = if (work.stuck) c.stuck else c.muted)
+                            }
+                            val run = androidx.compose.animation.core.rememberInfiniteTransition(label = "bar")
+                            val x by run.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+                                tween(1600, easing = androidx.compose.animation.core.LinearEasing)), label = "x")
+                            val barCol = if (work.stuck) c.stuck else c.live
+                            Canvas(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))) {
+                                drawRect(barCol.copy(alpha = 0.15f))
+                                if (!work.stuck) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, barCol, Color.Transparent),
+                                    size.width * (x - 0.3f), size.width * (x + 0.3f)))
+                            }
                         }
                         recent.forEach { e ->
                             val col = LANE_NODES.firstOrNull { it.lane == e.lane }?.color ?: c.live
