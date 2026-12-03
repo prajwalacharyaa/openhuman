@@ -454,7 +454,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.bubble(measurer: Te
         fontWeight = if (centre) Type.strong else null), maxLines = 2, overflow = TextOverflow.Ellipsis,
         constraints = Constraints(maxWidth = maxW.toInt().coerceAtLeast(40)))
     val top = if (centre) at.y - text.size.height / 2 else at.y + r + 4f
-    if (!centre) drawRect(c.card.copy(alpha = 0.85f), Offset(at.x - text.size.width / 2 - 4, top - 1),
+    if (!centre) drawRect(c.solid.copy(alpha = 0.85f), Offset(at.x - text.size.width / 2 - 4, top - 1),
         androidx.compose.ui.geometry.Size(text.size.width + 8f, text.size.height + 2f))
     drawText(text, topLeft = Offset(at.x - text.size.width / 2, top))
 }
