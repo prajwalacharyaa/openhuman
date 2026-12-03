@@ -22,7 +22,7 @@ object AppNav {
         "doing" to "what Mochi is doing", "agents" to "the agents (arg: an agent's name)",
         "trading" to "Portfolio & market (arg: a tab, or a stock symbol)", "abilities" to "Phone abilities", "books" to "Books (December's library)",
         "room" to "the room (arg: a meeting's id: that meeting)",
-        "call" to "the call screen")
+        "call" to "the call screen", "browser" to "Mochi's server browser, live (while it's browsing)")
     private val TABS = listOf("trades", "holdings", "ipo", "watchlist", "market", "journal", "calendar")
 
     fun open(c: Context, screen: String, arg: String): JSONObject {
@@ -53,6 +53,7 @@ object AppNav {
             // with a meeting's id (mochi-phone screen room "<words>" finds it): that meeting, verdict first
             "room" -> Intent(c, RoomActivity::class.java).apply { if (a.isNotEmpty()) putExtra(RoomActivity.EXTRA_SESSION, a) }
             "call" -> if (Call.active) Intent(c, CallActivity::class.java) else return fail("no call is on")
+            "browser" -> Intent(c, BrowserLiveActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             else -> return fail("no screen called $screen; screens: ${SCREENS.keys.joinToString()}")
         }
         val what = SCREENS[s]!!.substringBefore(" (") + if (a.isNotEmpty()) " ($a)" else ""
