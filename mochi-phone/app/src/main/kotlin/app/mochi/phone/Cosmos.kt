@@ -445,6 +445,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
     var needs by remember { mutableIntStateOf(0) }
     var update by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(Sheet.None) }
+    var lastSheet by remember { mutableStateOf(Sheet.None) }
     var picked by remember { mutableStateOf<Agents.Agent?>(null) }
     var lane by remember { mutableStateOf<HNode?>(null) }
     var ask by remember { mutableStateOf("") }
@@ -615,11 +616,17 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
             }
         }
 
-        // sheets
-        if (sheet != Sheet.None) {
+        // sheets: they fade and rise in, and fade out (the last one stays drawn while it leaves)
+        if (sheet != Sheet.None) lastSheet = sheet
+        androidx.compose.animation.AnimatedVisibility(sheet != Sheet.None, Modifier.fillMaxSize(),
+            enter = androidx.compose.animation.fadeIn(tween(180)) + androidx.compose.animation.slideInVertically(tween(260)) { it / 12 },
+            exit = androidx.compose.animation.fadeOut(tween(150))) {
+          Box(Modifier.fillMaxSize()) {
+            val shown = lastSheet
+
             Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable(interactionSource = remember { MutableInteractionSource() },
                 indication = null) { sheet = Sheet.None })
-            when (sheet) {
+            when (shown) {
                 Sheet.Server -> Box(Modifier.align(Alignment.TopStart).systemBarsPadding().padding(top = 68.dp, start = Space.l, end = Space.l)) {
                     ServerSheet(tail, connected, probing, probeMs, probeFailed, ::openServer) { sheet = Sheet.None }
                 }
@@ -638,6 +645,8 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                 }
                 else -> {}
             }
+        
+          }
         }
     }
 }
