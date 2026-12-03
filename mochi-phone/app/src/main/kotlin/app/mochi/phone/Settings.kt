@@ -138,7 +138,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 Section("Look") {
-                    NavRow("Appearance", (when (Appearance.get(ctx)) { Appearance.LIGHT -> "Light"; Appearance.DARK -> "Dark"; else -> "Follows the phone" }) +
+                    NavRow("Appearance", "Deep space" +
                         if (app.mochi.phone.ui.Look.less) " · less glass" else "") {
                         page = "appearance"
                     }
@@ -437,19 +437,6 @@ private fun ChatPage() {
 private fun AppearancePage() {
     val ctx = LocalContext.current
     val c = LocalMochi.current
-    Section("Theme") {
-        var mode by remember { mutableStateOf(Appearance.get(ctx)) }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.field).padding(4.dp)) {
-            listOf(Appearance.SYSTEM to "System", Appearance.LIGHT to "Light", Appearance.DARK to "Dark").forEach { (key, label) ->
-                val on = mode == key
-                Text(label, style = Type.body.copy(fontWeight = if (on) Type.strong else null), color = if (on) c.bg else c.ink,
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(if (on) c.ink else c.field)
-                        .selectable(selected = on, role = Role.RadioButton) { mode = key; Appearance.set(ctx, key) }
-                        .padding(vertical = Space.m), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
-        }
-        Text("System follows the phone's dark mode.", style = Type.small, color = c.muted)
-    }
     Section("Glass") {
         // 2026-12-03: the panels are translucent glass over a soft wallpaper; this makes them solid and calms the wallpaper
         SwitchRow("Less glass", "Solid panels and a calmer wallpaper: easier to read in sunlight, lighter on an old phone.",

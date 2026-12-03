@@ -101,7 +101,11 @@ object Space {
 @Composable
 fun MochiTheme(content: @Composable () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.runtime.remember { Look.load(ctx) }
+    androidx.compose.runtime.remember {
+        Look.load(ctx)
+        // the app is always dark now: tell Android, so the status bar's icons and any system dialog are light-on-dark
+        runCatching { ctx.getSystemService(android.app.UiModeManager::class.java)?.setApplicationNightMode(android.app.UiModeManager.MODE_NIGHT_YES) }
+    }
     // one look everywhere: deep space, whatever the phone's light/dark setting
     val dark = true
     val c = DarkColors

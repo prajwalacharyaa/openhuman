@@ -170,14 +170,14 @@ internal fun CommandScreen(go: (String) -> Unit, onBack: () -> Unit) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
                         .clickable(role = Role.Button) { ask() }.padding(horizontal = Space.m, vertical = Space.s),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(18.dp)).background(c.coral), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(18.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF5B8CFF), c.coral))), contentAlignment = Alignment.Center) {
                             LineIcon(Icons2.Send, Color.White, 18.dp)
                         }
                         Text(if (q.isBlank()) "Ask Mochi anything" else "Ask Mochi: “${q.trim()}”", style = Type.body.copy(fontWeight = Type.strong),
                             color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     }
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
-                        .clickable(role = Role.Button) { MainActivity.callMochi(ctx) }.padding(horizontal = Space.m, vertical = Space.s),
+                        .clickable(role = Role.Button) { HomeTalk.pending = true; go("home") }.padding(horizontal = Space.m, vertical = Space.s),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                         Box(Modifier.size(36.dp).clip(RoundedCornerShape(18.dp)).background(c.field), contentAlignment = Alignment.Center) {
                             LineIcon(Icons2.Mic, c.ink, 18.dp)
