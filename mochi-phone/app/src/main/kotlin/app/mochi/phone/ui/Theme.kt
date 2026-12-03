@@ -60,18 +60,20 @@ val LightColors = MochiColors(
     dark = false,
 )
 
+/** Deep space (2026-12-03): navy-black ground, violet and blue nebula glows, cool ink, a violet accent; every page
+ *  matches Home's galaxy. Work in progress is cyan, needs-you gold, done teal, stuck coral-red. */
 val DarkColors = MochiColors(
-    bg = Color(0xFF160C1C), ink = Color(0xFFF6F1F8), muted = Color(0xFFBBB0C4), line = Color(0x33FFFFFF),
-    field = Color(0x26FFFFFF), card = Color(0x1FFFFFFF),
-    amberBg = Color(0x40FF8A3D), amberInk = Color(0xFFFFC08A),
-    blueBg = Color(0x383E8EDB), blueInk = Color(0xFF9CCBFF),
-    greenBg = Color(0x3847C98A), greenInk = Color(0xFF8FE3B5),
+    bg = Color(0xFF060816), ink = Color(0xFFEEF1FF), muted = Color(0xFFA6ADCF), line = Color(0x2EB9C3FF),
+    field = Color(0x1FB9C3FF), card = Color(0x17B9C3FF),
+    amberBg = Color(0x33FFC266), amberInk = Color(0xFFFFD58A),
+    blueBg = Color(0x334C7DFF), blueInk = Color(0xFFA9C4FF),
+    greenBg = Color(0x3047C9B0), greenInk = Color(0xFF8FE8D6),
     violetBg = Color(0x388B5CFF), violetInk = Color(0xFFCDBBFF),
-    coral = Color(0xFFF0662B), danger = Color(0xFFFF9A8A),
-    userBubble = Color(0xFFF6F1F8), onUserBubble = Color(0xFF160C1C),
-    codeBg = Color(0x40000000), solid = Color(0xFF2A1E30),
-    glow1 = Color(0x8CFF8A3D), glow2 = Color(0x808B5CFF), glow3 = Color(0x59FF4F8B),
-    live = Color(0xFFFF8A3D), needs = Color(0xFFFFD166), ok = Color(0xFF7FE3D9), stuck = Color(0xFFFF9A8A),
+    coral = Color(0xFF7B61FF), danger = Color(0xFFFF8F8F),
+    userBubble = Color(0xFF2A2F6B), onUserBubble = Color(0xFFEEF1FF),
+    codeBg = Color(0x40000000), solid = Color(0xFF111633),
+    glow1 = Color(0x4D5B3CC4), glow2 = Color(0x40204C9E), glow3 = Color(0x2E7A3CC4),
+    live = Color(0xFF5FD4FF), needs = Color(0xFFFFD166), ok = Color(0xFF7FE3D9), stuck = Color(0xFFFF8F8F),
     dark = true,
 )
 
@@ -100,8 +102,9 @@ object Space {
 fun MochiTheme(content: @Composable () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.remember { Look.load(ctx) }
-    val dark = isSystemInDarkTheme()
-    val c = if (dark) DarkColors else LightColors
+    // one look everywhere: deep space, whatever the phone's light/dark setting
+    val dark = true
+    val c = DarkColors
     val scheme = if (dark) {
         darkColorScheme(primary = c.ink, onPrimary = c.bg, background = c.bg, surface = c.bg, onBackground = c.ink,
             onSurface = c.ink, surfaceVariant = c.field, onSurfaceVariant = c.muted, outline = c.line, error = c.danger)

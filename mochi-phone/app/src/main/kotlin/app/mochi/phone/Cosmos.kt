@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -441,6 +444,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
     var sheet by remember { mutableStateOf(Sheet.None) }
     var picked by remember { mutableStateOf<Agents.Agent?>(null) }
     var lane by remember { mutableStateOf<HNode?>(null) }
+    var ask by remember { mutableStateOf("") }
     var tokens by remember { mutableStateOf<Map<String, Doing.Tokens>>(emptyMap()) }
     // the server's answer: only asked for while the Saturn sheet is open
     var probing by remember { mutableStateOf(false) }
@@ -511,7 +515,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
         Canvas(Modifier.fillMaxSize()) { sky(0f) } // only seen if the phone can't do 3D
         FigureGL(Modifier.fillMaxSize())
         Scene(team, now, connected, mode, mochiWorking, time, onAgent = ::openAgent, onLane = { lane = it; sheet = Sheet.Lane }, onMochi = { sheet = Sheet.Mochi },
-            modifier = Modifier.fillMaxSize().systemBarsPadding().padding(top = 64.dp, bottom = 120.dp).onGloballyPositioned {
+            modifier = Modifier.fillMaxSize().systemBarsPadding().padding(top = 64.dp, bottom = 170.dp).onGloballyPositioned {
                 val r = it.boundsInRoot(); FigureState.cx = r.center.x; FigureState.cy = r.center.y; FigureState.fig = r.height * 0.58f
             })
 
@@ -530,18 +534,64 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                         .clickable(role = Role.Button) { go("today") }.padding(horizontal = Space.m, vertical = 10.dp))
                 Box(Modifier.size(Space.s))
             }
+            TopIcon(Icons2.Home, "Today: what needs you, chats, updates") { go("today") }
+            Box(Modifier.size(Space.s))
+            TopIcon(Icons2.Map, "Maps") { go("maps") }
+            Box(Modifier.size(Space.s))
             Box(Modifier.size(44.dp).clip(CircleShape).background(c.field).border(1.dp, c.line, CircleShape)
                 .clickable(role = Role.Button) { go("settings") }.semantics { contentDescription = "You and settings" },
                 contentAlignment = Alignment.Center) { Text("D", style = Type.title, color = c.ink) }
         }
 
-        // words: the greeting, or what is being said on the call
-        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 124.dp, start = Space.xl, end = Space.xl).fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-            if (!onCall) {
-                Text(if (!configured) "Set up Mochi in Settings" else greeting(), style = Type.title, color = c.ink.copy(alpha = 0.85f), textAlign = TextAlign.Center)
-                if (configured) Text(if (connected) "Tap the mic to talk" else "Not connected", style = Type.small, color = c.muted)
-            } else {
+        if (!onCall) {
+            // bottom: what Mochi did last (tap for the work map), then the ask bar: type and send, or the mic to talk
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().systemBarsPadding().imePadding().padding(horizontal = Space.l, vertical = Space.s),
+                verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                val recent = Doing.events.filter { it.kind == "step" && now - it.at < 30 * 60_000L }.takeLast(2).reversed()
+                if (recent.isNotEmpty() && configured) {
+                    Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), padding = Space.m, spacing = 6.dp, onClick = { go("maps:work") }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(if (mochiWorking) c.live else c.muted))
+                            Text("  LIVE ACTIVITY", style = Type.small.copy(fontWeight = Type.strong), color = c.muted, modifier = Modifier.weight(1f))
+                            Text("View all ›", style = Type.small, color = c.muted)
+                        }
+                        recent.forEach { e ->
+                            val col = LANE_NODES.firstOrNull { it.lane == e.lane }?.color ?: c.live
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                                Box(Modifier.size(22.dp).clip(CircleShape).background(col.copy(alpha = 0.18f)).border(1.dp, col.copy(alpha = 0.7f), CircleShape))
+                                Text((if (e.who.startsWith("Helper: ")) Agents.display(e.who.removePrefix("Helper: "), team) + ": " else "") + e.text,
+                                    style = Type.small, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(DateUtils.getRelativeTimeSpanString(e.at, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString(),
+                                    style = Type.small, color = c.muted)
+                            }
+                        }
+                    }
+                } else {
+                    Text(if (!configured) "Set up Mochi in Settings" else greeting(), style = Type.title, color = c.ink.copy(alpha = 0.85f),
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+                Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(32.dp), padding = 6.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                        Box(Modifier.padding(start = Space.m).size(10.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color.White, c.coral))))
+                        Box(Modifier.weight(1f).padding(vertical = Space.m)) {
+                            if (ask.isEmpty()) Text(if (connected) "Ask Mochi anything…" else "Not connected: tap Saturn", style = Type.body, color = c.muted)
+                            BasicTextField(ask, { ask = it }, textStyle = Type.body.copy(color = c.ink), cursorBrush = SolidColor(c.ink), maxLines = 4,
+                                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Ask Mochi" })
+                        }
+                        val sendIt = ask.isNotBlank()
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF5B8CFF), c.coral)))
+                            .clickable(role = Role.Button) {
+                                if (sendIt) { MainActivity.openChat(ctx, new = true, text = ask.trim(), send = true); ask = "" } else talk()
+                            }.semantics { contentDescription = if (sendIt) "Send" else "Talk to Mochi" }, contentAlignment = Alignment.Center) {
+                            LineIcon(if (sendIt) Icons2.Send else Icons2.Mic, Color.White, 22.dp)
+                        }
+                    }
+                }
+            }
+        } else {
+            // on a call: what is being said, then Mute and End
+            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 124.dp, start = Space.xl, end = Space.xl).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 val lines = Call.said.filter { it.role != "system" && it.text.isNotBlank() }.takeLast(2)
                 lines.forEach { l ->
                     Text(l.text, style = Type.body, color = if (l.role == "user") c.muted else c.ink, textAlign = TextAlign.Center,
@@ -549,20 +599,9 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                 }
                 Text(status, style = Type.small, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        }
-
-        // bottom: the mic; on a call, Mute and End
-        Glass(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(horizontal = Space.l, vertical = Space.s).fillMaxWidth(),
-            shape = RoundedCornerShape(36.dp), padding = 8.dp) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                if (!onCall) {
-                    BarItem("Today", Icons2.Home, c.field, c.ink) { go("today") }
-                    Box(Modifier.size(64.dp).clip(CircleShape).background(c.coral).clickable(role = Role.Button) { talk() }
-                        .semantics { contentDescription = "Talk to Mochi" }, contentAlignment = Alignment.Center) {
-                        LineIcon(Icons2.Mic, Color.White, 28.dp)
-                    }
-                    BarItem("Maps", Icons2.Map, c.field, c.ink) { go("maps") }
-                } else {
+            Glass(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(horizontal = Space.l, vertical = Space.s).fillMaxWidth(),
+                shape = RoundedCornerShape(36.dp), padding = 8.dp) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     BarItem(if (muted) "Unmute" else "Mute", if (muted) Icons2.MicOff else Icons2.Mic,
                         if (muted) c.danger else c.field, if (muted) Color.White else c.ink) {
                         if (Call.frozen) Call.unfreeze() else Call.muted = !Call.muted
@@ -596,6 +635,15 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                 else -> {}
             }
         }
+    }
+}
+
+@Composable
+private fun TopIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val c = LocalMochi.current
+    Box(Modifier.size(44.dp).clip(CircleShape).background(c.field).border(1.dp, c.line, CircleShape)
+        .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        LineIcon(icon, c.ink, 20.dp)
     }
 }
 

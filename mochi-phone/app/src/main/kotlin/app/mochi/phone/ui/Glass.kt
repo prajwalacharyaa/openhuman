@@ -62,16 +62,23 @@ object Look {
  * smooth gradients, so panels over them look frosted without any live blur (which costs battery on every scroll).
  */
 fun Modifier.wallpaper(c: MochiColors): Modifier = this.background(c.bg).drawBehind {
-    val k = if (Look.less) 0.35f else 1f
+    val k = if (Look.less) 0.4f else 1f
     val w = size.width
     val h = size.height
     fun glow(color: Color, cx: Float, cy: Float, r: Float) {
         drawRect(Brush.radialGradient(listOf(color.copy(alpha = color.alpha * k), Color.Transparent),
             center = Offset(cx, cy), radius = r))
     }
-    glow(c.glow1, w * 0.05f, h * 0.02f, w * 1.0f)
-    glow(c.glow2, w * 1.0f, h * 0.40f, w * 1.0f)
-    glow(c.glow3, w * 0.10f, h * 0.92f, w * 0.9f)
+    glow(c.glow1, w * 0.95f, h * 0.10f, w * 1.0f)
+    glow(c.glow2, w * 0.05f, h * 0.55f, w * 0.9f)
+    glow(c.glow3, w * 0.70f, h * 1.0f, w * 1.0f)
+    // a few still stars: the same sky as Home, without the cost of moving it
+    for (s in WALL_STARS) drawCircle(Color.White.copy(alpha = s[3]), s[2] * density, Offset(s[0] * w, s[1] * h))
+}
+
+private val WALL_STARS: List<FloatArray> by lazy {
+    val r = java.util.Random(19)
+    List(46) { floatArrayOf(r.nextFloat(), r.nextFloat(), 0.4f + r.nextFloat() * 0.8f, 0.10f + r.nextFloat() * 0.35f) }
 }
 
 /**
@@ -89,9 +96,9 @@ fun Glass(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalMochi.current
-    val top = if (c.dark) Color(0x2BFFFFFF) else Color(0xC7FFFFFF)
-    val bottom = if (c.dark) Color(0x14FFFFFF) else Color(0x8CFFFFFF)
-    val edge = if (c.dark) listOf(Color(0x66FFFFFF), Color(0x14FFFFFF)) else listOf(Color(0xE6FFFFFF), Color(0x261E1226))
+    val top = if (c.dark) Color(0x24B9C3FF) else Color(0xC7FFFFFF)
+    val bottom = if (c.dark) Color(0x10B9C3FF) else Color(0x8CFFFFFF)
+    val edge = if (c.dark) listOf(Color(0x59C9D2FF), Color(0x12FFFFFF)) else listOf(Color(0xE6FFFFFF), Color(0x261E1226))
     val fill = if (Look.less) Modifier.background(c.solid, shape) else Modifier.background(Brush.verticalGradient(listOf(top, bottom)), shape)
     Column(
         modifier.clip(shape).then(fill).background(tint, shape).border(1.dp, Brush.verticalGradient(edge), shape)
