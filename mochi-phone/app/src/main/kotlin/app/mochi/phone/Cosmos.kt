@@ -289,7 +289,10 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
     val initial = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true } }
     val agentNodes = remember(team) { team.map { HNode("a:" + it.name, it.display, it.color, agent = it) } }
     // agents on a long job keep a steady glow between their events (checked once a second, not every frame)
-    val busyAgents = team.filter { Agents.working(it.name, now) }.map { "a:" + it.name }.toSet()
+    val busyAgents = team.filter { Agents.working(it.name, now) }.map { "a:" + it.name }.toSet() +
+        // and abilities used in the last 45 s (a long Claude step sends few events)
+        Doing.events.filter { now - it.at < Doing.BUSY_MS && it.text != "Finished replying" }
+            .mapNotNull { e -> LANE_NODES.firstOrNull { it.lane == e.lane }?.id }.toSet()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     // the light show follows the activity feed: each new event sends a pulse; a node stays lit a few seconds after
     val pulses = remember { ArrayList<Pulse>() }
