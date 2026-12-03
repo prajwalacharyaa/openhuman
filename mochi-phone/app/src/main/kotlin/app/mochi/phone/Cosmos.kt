@@ -361,7 +361,22 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
             drawCircle(Color(0xFFBFD8FF).copy(alpha = (0.12f + 0.18f * (0.5f + 0.5f * sin(t * 0.8f + m.ph))) * dim), m.r * d, p)
         }
 
-        // the constellation: every node linked to Mochi, the abilities to each other; links of working nodes glow
+        // the orbits the nodes travel on (as in December's reference): two faint rings with a few lights gliding round
+        for (outer in listOf(false, true)) {
+            val rx = w * (if (outer) 0.43f else 0.31f)
+            val ry = h * (if (outer) 0.42f else 0.27f)
+            val tl = Offset(cx - rx, h * 0.5f - ry)
+            drawOval(Brush.verticalGradient(listOf(Color(0x339CB8FF), Color(0x146B4FE0), Color(0x339CB8FF)), tl.y, tl.y + ry * 2),
+                tl, Size(rx * 2, ry * 2), style = Stroke(width = 1f * d))
+            for (k in 0 until 3) {
+                val a = t * (if (outer) -0.09f else 0.13f) + k * 2.094f + (if (outer) 1f else 0f)
+                val q = Offset(cx + cos(a) * rx, h * 0.5f + sin(a) * ry)
+                drawCircle(Color(0xFF9CD2FF).copy(alpha = 0.18f * dim), 5f * d, q)
+                drawCircle(Color.White.copy(alpha = 0.7f * dim), 1.4f * d, q)
+            }
+        }
+
+        // the constellation: every node linked to Mochi; the links of working nodes glow
         val all = LANE_NODES + agentNodes
         for (n in all) {
             val o = pos[n.id] ?: continue
@@ -373,11 +388,6 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
                 drawPath(path, n.color.copy(alpha = 0.18f * k), style = Stroke(width = 5f * d))
                 drawPath(path, n.color.copy(alpha = 0.65f * k), style = Stroke(width = 1.4f * d))
             }
-        }
-        for (i in LANE_NODES.indices) {
-            val a = pos[LANE_NODES[i].id] ?: continue
-            val b = pos[LANE_NODES[(i + 1) % LANE_NODES.size].id] ?: continue
-            drawLine(Color.White.copy(alpha = 0.035f * dim), a, b, strokeWidth = 0.7f * d)
         }
 
         // the pulses: a bright head with a fading tail, along the curve
