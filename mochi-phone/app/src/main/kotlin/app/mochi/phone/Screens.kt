@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.rail
+
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
@@ -455,7 +457,8 @@ internal fun InboxScreen(onBack: () -> Unit) {
                 var open by remember { mutableStateOf(false) }
                 val title = n.optString("title").ifBlank { "Mochi" }
                 val agent = team.firstOrNull { title.startsWith(it.display + " ") || title.startsWith(it.display + ":") }
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card)
+                // the inbox as a timeline: each notice a node on one rail, in its agent's colour (Mochi's teal otherwise)
+                Column(Modifier.fillMaxWidth().rail(agent?.color ?: c.ok, last = n === notices.lastOrNull()).clip(RoundedCornerShape(20.dp)).background(c.card)
                     .clickable(onClickLabel = if (open) "Show less" else "Show all") { open = !open }.padding(Space.l),
                     verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
