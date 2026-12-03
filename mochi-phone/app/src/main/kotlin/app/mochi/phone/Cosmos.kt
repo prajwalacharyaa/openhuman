@@ -583,6 +583,17 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
         io(scope, { Doing.today(ctx) }) { tokens = it }
     }
 
+    // the zoom December chose is kept for next time
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val prefs = ctx.getSharedPreferences("mochi", android.content.Context.MODE_PRIVATE)
+        FigureState.zoom = prefs.getFloat("figure_zoom", 2.4f).coerceIn(1f, 4.5f)
+        onDispose { prefs.edit().putFloat("figure_zoom", FigureState.zoom).apply() }
+    }
+    WhileVisible {
+        try { kotlinx.coroutines.awaitCancellation() }
+        finally { ctx.getSharedPreferences("mochi", android.content.Context.MODE_PRIVATE).edit().putFloat("figure_zoom", FigureState.zoom).apply() }
+    }
+
     // what the 3D figure shows follows what Mochi is doing
     SideEffect {
         FigureState.energy = when { !connected -> 0.3f; mode == 2 -> 1.6f; mochiWorking -> 1.2f; mode == 1 -> 0.8f; mode == 3 -> 0.4f; else -> 0.5f }
