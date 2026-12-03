@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="icon_bg">#FFF4E5</color>
-    <color name="window_bg">#FFFFFF</color>
-    <color name="widget_bg">#FFFFFF</color>
-    <color name="widget_ink">#111111</color>
-    <color name="widget_muted">#5F6368</color>
+    <color name="window_bg">#060816</color>
+    <color name="widget_bg">#F2111633</color>
+    <color name="widget_ink">#EEF1FF</color>
+    <color name="widget_muted">#A6ADCF</color>
 </resources>
