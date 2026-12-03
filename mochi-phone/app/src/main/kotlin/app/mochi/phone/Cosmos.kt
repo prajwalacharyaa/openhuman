@@ -319,7 +319,14 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
         agentNodes.forEachIndexed { i, n -> m[n.id] = ringPos(i, agentNodes.size, true, t, w, h) }
         return m
     }
-    Canvas(modifier.pointerInput(Unit) {
+    // what a screen reader says for the whole map (it is drawn, so it has no parts of its own)
+    val nowMsA = System.currentTimeMillis()
+    val working = (LANE_NODES + agentNodes).filter { (lit[it.id] ?: 0L) > nowMsA - LIT_MS }.map { it.label }
+    val summary = "Mochi with " + LANE_NODES.joinToString { it.label } +
+        (if (agentNodes.isNotEmpty()) ", and agents " + agentNodes.joinToString { it.label } else "") +
+        (if (working.isNotEmpty()) ". Working now: " + working.joinToString() else ". Nothing working now") +
+        (if (needs > 0) ". $needs things need you" else "") + ". Tap a light for details; pinch to zoom; drag to turn."
+    Canvas(modifier.semantics { contentDescription = summary }.pointerInput(Unit) {
         detectTransformGestures { _, pan, zoom, _ ->
             FigureState.dragYaw += pan.x * 0.008f
             FigureState.zoom = (FigureState.zoom * zoom).coerceIn(1f, 4.5f)
