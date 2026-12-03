@@ -441,8 +441,16 @@ private fun AppearancePage() {
     val c = LocalMochi.current
     Section("Glass") {
         // 2026-12-03: the panels are translucent glass over a soft wallpaper; this makes them solid and calms the wallpaper
-        SwitchRow("Less glass", "Solid panels and a calmer wallpaper: easier to read in sunlight, lighter on an old phone.",
+        SwitchRow("Less glass", "Solid panels, a calmer sky and a lighter 3D Mochi (fewer points, no halo): easier to read in sunlight, lighter on the battery and an old phone.",
             app.mochi.phone.ui.Look.less) { want -> app.mochi.phone.ui.Look.setLess(ctx, want) }
+    }
+    Section("Home") {
+        Text("Home keeps the zoom you pinch to. This brings back the head-and-shoulders view.", style = Type.small, color = c.muted)
+        Pill("Reset Home's view", false, Modifier.fillMaxWidth()) {
+            FigureState.zoom = 2.4f; FigureState.dragYaw = 0f
+            ctx.getSharedPreferences("mochi", android.content.Context.MODE_PRIVATE).edit().putFloat("figure_zoom", 2.4f).apply()
+            android.widget.Toast.makeText(ctx, "Home's view is back to the start", android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 }
 
