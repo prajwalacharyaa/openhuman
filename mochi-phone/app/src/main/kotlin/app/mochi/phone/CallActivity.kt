@@ -1,5 +1,7 @@
 package app.mochi.phone
 
+import androidx.compose.runtime.SideEffect
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -223,7 +225,14 @@ class CallActivity : ComponentActivity(), Call.Listener {
             mood == Mood.Sleepy && !Call.frozen && !incoming -> "Listening (quiet for a while)"
             else -> status
         }
-        Column(Modifier.fillMaxSize().wallpaper(c).systemBarsPadding()) {
+        // the same being as Home behind the call, lit by the call: brighter and faster while someone talks
+        SideEffect {
+            FigureState.energy = if (Call.talking()) 1.6f else if (Call.active) 0.8f else 0.5f
+            FigureState.glow = if (Call.active && !(Call.muted || Call.frozen)) 1f else 0.5f
+        }
+        Box(Modifier.fillMaxSize()) {
+        FigureGL(Modifier.fillMaxSize())
+        Column(Modifier.fillMaxSize().systemBarsPadding()) {
             // top bar: back to Home (the call goes on; Home shows "Back to call"), and on Mochi's call the agent
             // working for it now (tap: pass the phone; hold: see what they're doing)
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s),
@@ -368,6 +377,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
                     }
                 }
             }
+        }
         }
     }
 
