@@ -94,6 +94,7 @@ import app.mochi.phone.ui.WhileVisible
 import app.mochi.phone.ui.io
 import kotlinx.coroutines.delay
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -145,10 +146,10 @@ private fun DrawScope.sky(t: Float) {
 // ---------------------------------------------------------------- Saturn
 
 /**
- * Saturn drawn in code: a lit sphere with soft cloud bands and a shadow on its far side, thin rings in bands with a gap
- * between them (the ring in front crosses the planet and casts a shadow on it), a hair of atmosphere at the edge.
- * [state]: 0 phone off Tailscale (slate, dark), 1 on Tailscale but the server isn't answering (muted), 2 connected
- * (warm light, the rings shine and a bright arc travels round them).
+ * Saturn, drawn in code in the same light as Mochi's figure: a see-through planet (a glowing rim, a turning wireframe
+ * and a cloud of points on its surface, nearer points brighter) inside thin rings of light, the back half of each ring
+ * fainter behind the planet. [state]: 0 phone off Tailscale (grey, still), 1 on Tailscale but the server isn't
+ * answering (amber, slow), 2 connected (blue and violet; the planet turns and lights run round the rings).
  */
 @Composable
 private fun Saturn(state: Int, time: State<Float>, modifier: Modifier) {
@@ -158,64 +159,74 @@ private fun Saturn(state: Int, time: State<Float>, modifier: Modifier) {
         val cx = w / 2
         val cy = size.height / 2
         val ctr = Offset(cx, cy)
-        val pr = w * 0.235f
+        val pr = w * 0.24f
         val on = state == 2
-        if (state > 0) {
-            val a = if (on) 0.30f else 0.10f
-            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFC98A).copy(alpha = a), Color.Transparent), ctr, w * 0.62f), w * 0.62f, ctr)
-        }
-        val lightC = when (state) { 2 -> Color(0xFFF6E6C8); 1 -> Color(0xFFCBBFA8); else -> Color(0xFFB4BBD0) }
-        val midC = when (state) { 2 -> Color(0xFFD7AE78); 1 -> Color(0xFF8F8068); else -> Color(0xFF666D86) }
-        val darkC = when (state) { 2 -> Color(0xFF5A402E); 1 -> Color(0xFF3A3228); else -> Color(0xFF222636) }
-        val ringC = when (state) { 2 -> Color(0xFFEAD5AB); 1 -> Color(0xFFB09C7C); else -> Color(0xFF8A90A6) }
-        val ringK = when (state) { 2 -> 1f; 1 -> 0.6f; else -> 0.4f }
+        val a = when (state) { 2 -> Color(0xFF8FC2FF); 1 -> Color(0xFFE6B877); else -> Color(0xFF7D84A0) }   // main light
+        val b = when (state) { 2 -> Color(0xFFA98BFF); 1 -> Color(0xFFB98A5A); else -> Color(0xFF5A6078) }   // second tone
+        val k = when (state) { 2 -> 1f; 1 -> 0.65f; else -> 0.4f }
+        val spin = when (state) { 2 -> t * 0.5f; 1 -> t * 0.12f; else -> 0f }
+        val d = density
+        // a soft halo, only when there is a connection
+        if (state > 0) drawCircle(Brush.radialGradient(listOf(a.copy(alpha = 0.22f * k), Color.Transparent), ctr, w * 0.5f), w * 0.5f, ctr)
         val rw = w * 0.47f
-        val rh = w * 0.115f
-        // ring bands: how far out (share of the outer ring), line width, brightness; the gap sits at 0.9
-        val bands = arrayOf(floatArrayOf(0.64f, 1.6f, 0.22f), floatArrayOf(0.70f, 2.4f, 0.50f), floatArrayOf(0.76f, 3.2f, 0.78f),
-            floatArrayOf(0.82f, 3.2f, 0.70f), floatArrayOf(0.87f, 2.0f, 0.55f), floatArrayOf(0.945f, 2.6f, 0.55f), floatArrayOf(0.985f, 1.2f, 0.35f))
-        val phase = (t * 120f) % 360f
+        val rh = w * 0.12f
+        val rings = floatArrayOf(0.66f, 0.74f, 0.82f, 0.95f)
         fun ring(front: Boolean) {
             val start = if (front) 0f else 180f
-            for (bd in bands) {
-                val sc = bd[0]
+            val dim = if (front) 1f else 0.4f
+            rings.forEachIndexed { i, sc ->
                 val tl = Offset(cx - rw * sc, cy - rh * sc)
                 val sz = Size(rw * 2 * sc, rh * 2 * sc)
-                drawArc(ringC.copy(alpha = bd[2] * ringK), start, 180f, false, tl, sz, style = Stroke(width = bd[1] * density))
-                if (on) for (i in 0 until 18) {
-                    val a0 = start + i * 10f
-                    val d = ((a0 - phase) % 360f + 360f) % 360f
-                    val br = max(0f, 1f - d / 100f)
-                    if (br > 0.03f) drawArc(Color(0xFFFFF4D8).copy(alpha = br * 0.9f * bd[2]), a0, 11f, false, tl, sz, style = Stroke(width = bd[1] * 1.3f * density))
+                drawArc((if (i % 2 == 0) a else b).copy(alpha = (0.30f + 0.12f * i) * k * dim), start, 180f, false, tl, sz,
+                    style = Stroke(width = (if (i == 2) 1.6f else 0.9f) * d))
+                // lights running round the ring (each ring at its own speed)
+                if (on) for (j in 0 until 2) {
+                    val ang = ((t * (38f - i * 6f) + j * 180f + i * 47f) % 360f + 360f) % 360f
+                    val inFront = ang < 180f
+                    if (inFront != front) continue
+                    val r = (ang / 180f * PI).toFloat()
+                    val p = Offset(cx + rw * sc * cos(r), cy + rh * sc * sin(r))
+                    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f * dim), Color.Transparent), p, 4f * d), 4f * d, p)
+                    drawCircle(Color.White.copy(alpha = 0.9f * dim), 0.9f * d, p)
                 }
             }
         }
-        rotate(-24f, ctr) {
+        rotate(-22f, ctr) {
             ring(false)
-            // the sphere
-            drawCircle(Brush.radialGradient(listOf(lightC, midC, darkC), Offset(cx - pr * 0.4f, cy - pr * 0.45f), pr * 1.9f), pr, ctr)
-            val disc = Path().apply { addOval(androidx.compose.ui.geometry.Rect(ctr, pr)) }
-            clipPath(disc) {
-                // cloud bands: soft horizontal stripes in the plane of the rings
-                val stripes = arrayOf(floatArrayOf(-0.72f, 0.16f, 0.16f), floatArrayOf(-0.48f, 0.12f, -0.10f), floatArrayOf(-0.30f, 0.20f, 0.14f),
-                    floatArrayOf(-0.02f, 0.10f, -0.14f), floatArrayOf(0.18f, 0.22f, 0.12f), floatArrayOf(0.48f, 0.14f, -0.12f), floatArrayOf(0.70f, 0.18f, 0.10f))
-                for (st in stripes) {
-                    val y = cy + st[0] * pr
-                    val hh = st[1] * pr
-                    val tone = if (st[2] > 0) Color(0xFFFFF0D4).copy(alpha = st[2] * 0.6f) else Color(0xFF6B4A2C).copy(alpha = -st[2] * 1.2f)
-                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, tone, Color.Transparent), y - hh, y + hh), Offset(cx - pr, y - hh), Size(pr * 2, hh * 2))
-                }
-                // night side: dark toward the lower right
-                drawRect(Brush.linearGradient(listOf(Color.Transparent, Color(0xCC05060D)), Offset(cx - pr * 0.2f, cy - pr * 0.6f), Offset(cx + pr * 1.1f, cy + pr * 0.9f)),
-                    Offset(cx - pr, cy - pr), Size(pr * 2, pr * 2))
-                // the shadow the front ring throws on the planet
-                drawOval(Color(0x66000000), Offset(cx - rw * 0.8f, cy + pr * 0.18f - rh * 0.8f * 0.55f), Size(rw * 1.6f, rh * 1.6f * 0.55f), style = Stroke(width = 2.2f * density))
+            // the planet: a faint body, wireframe lines that turn, points on the surface, a bright rim
+            drawCircle(Brush.radialGradient(listOf(a.copy(alpha = 0.10f * k), b.copy(alpha = 0.16f * k), Color(0xE0060816)),
+                Offset(cx - pr * 0.3f, cy - pr * 0.35f), pr * 1.5f), pr, ctr)
+            for (i in 1..3) {   // latitude lines
+                val y = pr * (i - 2) * 0.48f
+                val rx = sqrt(max(0f, pr * pr - y * y))
+                drawOval(a.copy(alpha = 0.22f * k), Offset(cx - rx, cy + y - rx * 0.16f), Size(rx * 2, rx * 0.32f), style = Stroke(width = 0.7f * d))
             }
-            // a hair of atmosphere at the edge
-            drawCircle(Brush.radialGradient(listOf(Color.Transparent, lightC.copy(alpha = if (on) 0.35f else 0.18f)), ctr, pr * 1.0f), pr, ctr)
-            drawCircle(lightC.copy(alpha = 0.35f * ringK), pr, ctr, style = Stroke(width = 0.8f * density))
+            for (i in 0 until 3) {   // longitude lines: their width follows the turn
+                val ph = spin + i * (PI.toFloat() / 3f)
+                val rx = abs(cos(ph)) * pr
+                if (rx > 0.5f) drawOval(b.copy(alpha = 0.26f * k), Offset(cx - rx, cy - pr), Size(rx * 2, pr * 2), style = Stroke(width = 0.7f * d))
+            }
+            for (p in saturnPts) {   // points: turned with the planet, nearer ones brighter and bigger
+                val x = p[0] * cos(spin) + p[2] * sin(spin)
+                val z = -p[0] * sin(spin) + p[2] * cos(spin)
+                val f = (z + 1f) / 2f
+                drawCircle((if (p[1] > 0) a else b).copy(alpha = (0.12f + 0.7f * f) * k), (0.45f + 0.6f * f) * d, Offset(cx + x * pr, cy + p[1] * pr))
+            }
+            drawCircle(Brush.sweepGradient(listOf(a.copy(alpha = 0.9f * k), b.copy(alpha = 0.35f * k), a.copy(alpha = 0.15f * k),
+                b.copy(alpha = 0.5f * k), a.copy(alpha = 0.9f * k)), ctr), pr, ctr, style = Stroke(width = 1.2f * d))
             ring(true)
         }
+    }
+}
+
+/** Points spread evenly over a sphere (Fibonacci), for Saturn's surface. */
+private val saturnPts: List<FloatArray> by lazy {
+    val n = 70
+    List(n) { i ->
+        val y = 1f - 2f * (i + 0.5f) / n
+        val r = sqrt(1f - y * y)
+        val th = i * 2.39996f
+        floatArrayOf(r * cos(th), y, r * sin(th))
     }
 }
 
@@ -498,6 +509,9 @@ internal fun CosmosScreen(go: (String) -> Unit) {
     CompositionLocalProvider(LocalMochi provides DarkColors) { CosmosBody(go, ctx) }
 }
 
+/** Home's popups and buttons: near-solid deep navy, so text reads clearly over the moving scene. */
+private val SHEET_BG = Color(0xF20C1030)
+
 private enum class Sheet { None, Server, Mochi, Agent, Lane }
 
 @Composable
@@ -649,10 +663,6 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                         .clickable(role = Role.Button) { go("today") }.padding(horizontal = Space.m, vertical = 10.dp))
                 Box(Modifier.size(Space.s))
             }
-            TopIcon(Icons2.Home, "Today: what needs you, chats, updates") { go("today") }
-            Box(Modifier.size(Space.s))
-            TopIcon(Icons2.Map, "Maps") { go("maps") }
-            Box(Modifier.size(Space.s))
             Box(Modifier.size(44.dp).clip(CircleShape).background(c.field).border(1.dp, c.line, CircleShape)
                 .clickable(role = Role.Button) { go("settings") }.semantics { contentDescription = "You and settings" },
                 contentAlignment = Alignment.Center) { Text("D", style = Type.title, color = c.ink) }
@@ -715,7 +725,11 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                                 }.padding(horizontal = Space.m, vertical = Space.s))
                     }
                 }
-                Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(32.dp), padding = 6.dp) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                Box(Modifier.size(56.dp).clip(CircleShape).background(SHEET_BG).border(1.dp, c.line, CircleShape)
+                    .clickable(role = Role.Button) { go("today") }.semantics { contentDescription = "Today: what needs you, chats, updates" },
+                    contentAlignment = Alignment.Center) { LineIcon(Icons2.Home, c.ink, 22.dp) }
+                Glass(Modifier.weight(1f), shape = RoundedCornerShape(32.dp), padding = 6.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                         Box(Modifier.padding(start = Space.m).size(10.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color.White, c.coral))))
                         Box(Modifier.weight(1f).padding(vertical = Space.m)) {
@@ -737,6 +751,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                             LineIcon(if (sendIt) Icons2.Send else Icons2.Mic, Color.White, 22.dp)
                         }
                     }
+                }
                 }
             }
         } else {
@@ -772,7 +787,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
           Box(Modifier.fillMaxSize()) {
             val shown = lastSheet
 
-            Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable(interactionSource = remember { MutableInteractionSource() },
+            Box(Modifier.fillMaxSize().background(Color(0xA6000000)).clickable(interactionSource = remember { MutableInteractionSource() },
                 indication = null) { sheet = Sheet.None })
             when (shown) {
                 Sheet.Server -> Box(Modifier.align(Alignment.TopStart).systemBarsPadding().padding(top = 68.dp, start = Space.l, end = Space.l)) {
@@ -796,15 +811,6 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
         
           }
         }
-    }
-}
-
-@Composable
-private fun TopIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    val c = LocalMochi.current
-    Box(Modifier.size(44.dp).clip(CircleShape).background(c.field).border(1.dp, c.line, CircleShape)
-        .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        LineIcon(icon, c.ink, 20.dp)
     }
 }
 
@@ -834,7 +840,7 @@ private fun Line(label: String, value: String, phase: Phase? = null) {
 private fun ServerSheet(tail: String?, connected: Boolean, probing: Boolean, ms: Long, failed: Boolean, again: () -> Unit, go: (String) -> Unit, close: () -> Unit) {
     val c = LocalMochi.current
     val ctx = LocalContext.current
-    Glass(Modifier.fillMaxWidth(), spacing = Space.s) {
+    Glass(Modifier.fillMaxWidth(), tint = SHEET_BG, spacing = Space.s) {
         val phase = when { connected -> Phase.Done; tail != null -> Phase.Stuck; else -> Phase.Off }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             StateDot(phase)
@@ -888,7 +894,7 @@ private fun MochiSheet(now: Long, connected: Boolean, go: (String) -> Unit, clos
     val scope = rememberCoroutineScope()
     val work = if (connected) liveWork(now) else null
     val last = Doing.tasks().lastOrNull()
-    Glass(Modifier.fillMaxWidth()) {
+    Glass(Modifier.fillMaxWidth(), tint = SHEET_BG) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             StateDot(when { !connected -> Phase.Off; work?.stuck == true -> Phase.Stuck; work != null -> Phase.Live; else -> Phase.Wait })
             Text("Mochi", style = Type.title, color = c.ink, modifier = Modifier.weight(1f))
@@ -921,7 +927,7 @@ private fun AgentSheet(a: Agents.Agent, now: Long, tokens: Doing.Tokens?, connec
     val on = connected && Agents.working(a.name, now)
     val latest = Agents.latest(a.name)
     val job = Agents.tasks(a.name).lastOrNull()
-    Glass(Modifier.fillMaxWidth()) {
+    Glass(Modifier.fillMaxWidth(), tint = SHEET_BG) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             Box(Modifier.size(14.dp).clip(CircleShape).background(a.color))
             Text(a.display, style = Type.title, color = c.ink)
@@ -956,7 +962,7 @@ private fun LaneSheet(n: HNode, now: Long, connected: Boolean, go: (String) -> U
     val c = LocalMochi.current
     val steps = Doing.events.filter { it.lane == n.lane && it.kind == "step" }.takeLast(5)
     val working = connected && steps.lastOrNull()?.let { now - it.at < Doing.BUSY_MS } == true
-    Glass(Modifier.fillMaxWidth()) {
+    Glass(Modifier.fillMaxWidth(), tint = SHEET_BG) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             Box(Modifier.size(14.dp).clip(CircleShape).background(n.color))
             Text(n.label, style = Type.title, color = c.ink, modifier = Modifier.weight(1f))

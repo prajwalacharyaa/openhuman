@@ -294,7 +294,7 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
                 status = ""
                 if (sendNow && !initialText.isNullOrBlank()) send(initialText)
             }
-        }
+        } else if (sendNow && !initialText.isNullOrBlank()) send(initialText) // Home's ask bar and one-tap asks: into the open chat
         if (shared != null) io(scope, { Attachments.load(ctx, shared) }) { a -> if (a != null) files.add(a) }
     }
 
