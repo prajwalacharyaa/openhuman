@@ -525,6 +525,10 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
     var ringUp by remember { mutableStateOf(RingService.connected) }
     var onCall by remember { mutableStateOf(Call.active) }
     var muted by remember { mutableStateOf(false) }
+    var micOff by remember { mutableStateOf(false) }
+    var frozen by remember { mutableStateOf(false) }
+    var sound by remember { mutableStateOf("speaker") }
+    var freezeTapAt by remember { mutableLongStateOf(0L) }
     var talking by remember { mutableStateOf(false) }
     var resting by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
@@ -561,7 +565,8 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
             now = System.currentTimeMillis()
             if (now - tailAt > 5_000 || sheet == Sheet.Server) { tail = tailnetIp(); tailAt = now }
             ringUp = RingService.connected
-            onCall = Call.active; muted = Call.muted || Call.frozen; talking = Call.talking(); resting = Call.resting; status = Call.status
+            onCall = Call.active; muted = Call.muted || Call.frozen; micOff = Call.muted; frozen = Call.frozen
+            sound = when { Call.silent -> "silent"; Call.speaker -> "speaker"; else -> "earpiece" }; talking = Call.talking(); resting = Call.resting; status = Call.status
             delay(if (Call.active) 300 else 1_500)
         }
     }
@@ -770,9 +775,31 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
             Glass(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(horizontal = Space.l, vertical = Space.s).fillMaxWidth(),
                 shape = RoundedCornerShape(36.dp), padding = 8.dp) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    BarItem(if (muted) "Unmute" else "Mute", if (muted) Icons2.MicOff else Icons2.Mic,
-                        if (muted) c.danger else c.field, if (muted) Color.White else c.ink) {
-                        if (Call.frozen) Call.unfreeze() else Call.muted = !Call.muted
+                    // the same four as the old call screen: Mute, Freeze, Speaker → Earpiece → Text only, End
+                    BarItem(if (micOff) "Unmute" else "Mute", if (micOff) Icons2.MicOff else Icons2.Mic,
+                        if (micOff) c.ink else c.field, if (micOff) c.bg else c.ink) {
+                        Call.muted = !Call.muted; micOff = Call.muted
+                    }
+                    // resting (a silence nobody asked for) wakes; a freeze December asked for unfreezes. A second tap
+                    // within a second is the same press (2026-11-22: Mochi said "I'm here" twice)
+                    val freezeLabel = when { resting -> "Wake"; frozen -> "Unfreeze"; else -> "Freeze" }
+                    BarItem(freezeLabel, Icons2.Snow, if (frozen) c.blueInk else c.field, if (frozen) c.bg else c.ink) {
+                        val t = System.currentTimeMillis()
+                        if (t - freezeTapAt >= 1_000) {
+                            freezeTapAt = t
+                            if (Call.frozen) Call.unfreeze() else Call.freezeNow()
+                            frozen = Call.frozen
+                        }
+                    }
+                    BarItem(when (sound) { "silent" -> "Text only"; "speaker" -> "Speaker"; else -> "Earpiece" },
+                        when (sound) { "silent" -> Icons2.Muted; "speaker" -> Icons2.Speaker; else -> Icons2.Earpiece },
+                        if (sound == "silent") c.ink else c.field, if (sound == "silent") c.bg else c.ink) {
+                        when (sound) {
+                            "speaker" -> Call.setSpeaker(false)
+                            "earpiece" -> Call.silent = true
+                            else -> { Call.silent = false; Call.setSpeaker(true) }
+                        }
+                        sound = when { Call.silent -> "silent"; Call.speaker -> "speaker"; else -> "earpiece" }
                     }
                     BarItem("End", Icons2.HangUp, c.danger, Color.White) { Call.end() }
                 }
@@ -817,7 +844,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
 @Composable
 private fun BarItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, bg: Color, tint: Color, onClick: () -> Unit) {
     val c = LocalMochi.current
-    Column(Modifier.clip(RoundedCornerShape(28.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.l, vertical = 4.dp),
+    Column(Modifier.clip(RoundedCornerShape(28.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.xs, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Box(Modifier.size(52.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) { LineIcon(icon, tint, 24.dp) }
         Text(label, style = Type.small, color = c.muted)
