@@ -910,3 +910,13 @@ fn an_answer_offers_more_only_when_there_is_more() {
     let long = claude_reply_note(&answer(&long), "t1").unwrap();
     assert!(long.contains("names what the rest is about") && !long.contains("don't offer more"));
 }
+
+#[test]
+fn a_typed_turns_answer_is_told_in_its_own_language() {
+    // 2026-12-04: typed in English on a silent call, the answer was read out in Nepali
+    let mut ev = WebChannelEvent::default();
+    ev.event = "chat_done".into();
+    ev.full_response = Some("Roughly 5 km from Lazimpat.".into());
+    let note = typed_turn_note(&ev).expect("a note");
+    assert!(note.contains("same language as this answer"));
+}

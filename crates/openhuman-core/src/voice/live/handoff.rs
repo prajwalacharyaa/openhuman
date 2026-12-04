@@ -291,7 +291,8 @@ pub(crate) fn earlier_reply_note(event: &WebChannelEvent, earlier: &[String]) ->
     }
 }
 
-/// A turn December typed into this call's chat (any client but `mochi-ask`).
+/// A turn December typed into this call's chat (any client but `mochi-ask`). The gist is told in the answer's own
+/// language: 2026-12-04 16:38 December typed in English, said nothing aloud, and both answers were read out in Nepali.
 fn typed_turn_note(event: &WebChannelEvent) -> Option<String> {
     match event.event.as_str() {
         "inference_start" => Some(TYPED_NOTE.to_string()),
@@ -303,8 +304,8 @@ fn typed_turn_note(event: &WebChannelEvent) -> Option<String> {
             let answer: String = without_labels(answer).chars().take(MAX_ANSWER_CHARS).collect();
             Some(format!(
                 "(Server note, not December speaking: Claude answered what December typed into the chat. \
-                 Tell December the gist now, briefly, in spoken style and as yourself (never name Claude). The full \
-                 answer is in the chat.)\n\n{answer}"
+                 Tell December the gist now, briefly, in spoken style and as yourself (never name Claude), in the \
+                 same language as this answer. The full answer is in the chat.)\n\n{answer}"
             ))
         }
         "chat_error" => Some(

@@ -231,3 +231,11 @@ searched for: open source ManyChat alternative HOME)\"");
     assert!(words[3].starts_with("Find the project") && words[3].ends_with("HOME)"));
     assert!(voice_may_run(&ask));
 }
+
+#[test]
+fn other_news_again_tells_the_stories_not_said_yet() {
+    // 2026-12-04: "tell me other news" searched "Nepal news" again and the same flood story was told twice
+    assert_eq!(repeat_note("Nepal news", "generic", 2026), REPEAT_NEWS_NOTE);
+    assert_eq!(repeat_note("latest international news", "generic", 2026), REPEAT_NEWS_NOTE);
+    assert_eq!(repeat_note("weather in Pokhara", "generic", 2026), "generic");
+}

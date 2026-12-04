@@ -268,6 +268,16 @@ pub(crate) fn search_gate(query: &str, now: std::time::Instant) -> Result<bool, 
     Ok(recent.len() >= SEARCH_BURST)
 }
 
+/// The same news search again within a minute and a half: tell the other stories from the first results.
+pub(crate) const REPEAT_NEWS_NOTE: &str = "You just ran this news search: its results above have more stories than you \
+told. December wants other news: tell two or three you haven't said yet, each with its date. If none are left, say so \
+and offer to look wider with mochi-ask.";
+
+/// What the voice is told when it repeats a search: for news, to tell the stories it hasn't said yet.
+pub(crate) fn repeat_note(query: &str, generic: &'static str, this_year: i32) -> &'static str {
+    if wants_news(query, this_year) { REPEAT_NEWS_NOTE } else { generic }
+}
+
 /// A book in December's library that `query` names, from the library's catalogue (mochi-books publish): its title.
 /// A well-known book in the library was looked up on the web instead (2026-11-15, "the summary of Animal Farm").
 /// A search for a project, repo, app or tool (often by a half-remembered, misheard name) is Claude's job: the call's
@@ -532,6 +542,9 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
             match search_gate(query, std::time::Instant::now()) {
                 Err(note) => {
                     tracing::info!("[voice-live] repeated search answered from the first one");
+                    // news asked for again ("other news", "more news"): the first results hold more stories than
+                    // were told (2026-12-04: "other news in Nepali" got the same flood story again)
+                    let note = repeat_note(query, note, chrono::Datelike::year(&chrono::Local::now()));
                     return Ok(MiddlewareToolOutcome::Result(TaToolResult::error(note.to_string())));
                 }
                 Ok(many) => many_searches = many,
