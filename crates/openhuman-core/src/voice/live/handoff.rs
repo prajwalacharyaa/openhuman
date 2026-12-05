@@ -815,9 +815,21 @@ const DONE_SAID: &[&str] = &[
 const DONE_NOT: &[&str] =
     &["claude", "passed", "passing", "handed", "asked", "will ", "'ll ", "once ", "when it", "still", "?"];
 
-/// Whether the voice's line (lowercased) says the work is finished.
+/// How the voice says it already reached other people (the Room, a team), which a hand-off never does by itself
+/// (2026-12-05 16:00: "I've passed that over to the team to get their thoughts", while only a draft existed and
+/// the Room needed December's yes; "passed" let it through DONE_NOT).
+const REACHED_SAID: &[&str] = &[
+    "to the team", "over to the team", "with the team", "the team is", "to the room",
+    "the room is", "in the room now", "टिमलाई", "रुममा",
+];
+/// ...unless it's about later or a draft ("I'll put it in the room once you say yes", "drafting it for the room").
+const REACHED_NOT: &[&str] =
+    &["will ", "'ll ", "once ", "when it", "after you", "your yes", "draft", "preparing", "?"];
+
+/// Whether the voice's line (lowercased) says the work is finished, or already with other people.
 pub(crate) fn claims_done(text: &str) -> bool {
-    DONE_SAID.iter().any(|w| text.contains(w)) && !DONE_NOT.iter().any(|w| text.contains(w))
+    (DONE_SAID.iter().any(|w| text.contains(w)) && !DONE_NOT.iter().any(|w| text.contains(w)))
+        || (REACHED_SAID.iter().any(|w| text.contains(w)) && !REACHED_NOT.iter().any(|w| text.contains(w)))
 }
 
 /// How far back December's "all of it" still counts for a request handed on.
@@ -1157,6 +1169,71 @@ pub(crate) fn unspoken_take(thread_id: &str, now: Instant) -> Option<String> {
     let at = held.iter().position(|(thread, _, _)| thread == thread_id)?;
     let (_, note, since) = held.remove(at);
     (now.duration_since(since) < UNSPOKEN_KEEPS).then_some(note)
+}
+
+/// Call chats with a session open now (one entry per session). An answer that arrives while none is open lands
+/// in the gap between a dropped session and its reconnect: no session hears the event (2026-12-05 16:00: the
+/// phone dropped at 16:00:51, the Room draft's answer came at 16:00:57, two reconnects never said it).
+static LIVE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Marks a call chat as having a session open, until dropped.
+pub(crate) struct LiveSession(String);
+
+impl LiveSession {
+    pub(crate) fn open(thread_id: &str) -> Self {
+        LIVE.lock().unwrap_or_else(|e| e.into_inner()).push(thread_id.to_string());
+        Self(thread_id.to_string())
+    }
+}
+
+impl Drop for LiveSession {
+    fn drop(&mut self) {
+        let mut live = LIVE.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(at) = live.iter().position(|thread| *thread == self.0) {
+            live.remove(at);
+        }
+    }
+}
+
+/// An answer to a call's request that arrived with no session open on its chat: kept for the next one.
+/// Returns whether it was kept.
+pub(crate) fn keep_if_between_sessions(event: &WebChannelEvent, now: Instant) -> bool {
+    if event.client_id != ASK_CLIENT || event.event != "chat_done" {
+        return false;
+    }
+    if LIVE.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|thread| *thread == event.thread_id) {
+        return false; // the open session passes it on itself
+    }
+    match claude_reply_note(event, &event.thread_id) {
+        Some(note) if is_answer_note(&note) => {
+            unspoken_set(&event.thread_id, &note, now);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Listens for answers that arrive between sessions, once per process (started by the first call).
+pub(crate) fn watch_between_sessions() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        let mut events = crate::web_chat::subscribe_web_channel_events();
+        tokio::spawn(async move {
+            loop {
+                match events.recv().await {
+                    Ok(event) => {
+                        if keep_if_between_sessions(&event, Instant::now()) {
+                            tracing::info!(
+                                "[voice-live] Claude's answer arrived while the call was reconnecting: kept for the next session"
+                            );
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(_) => break,
+                }
+            }
+        });
+    });
 }
 
 /// The voice each chat's call started with. The voice setting is read when a session starts, so a call that

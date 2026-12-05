@@ -753,6 +753,12 @@ fn done_said_while_only_handed_on_is_corrected() {
     assert!(claims_done("i've sent the linkedin strategy brief to the team in the room for their decision."));
     assert!(!claims_done("i've sent it to claude, it's working on it."));
     assert!(!claims_done("it'll be done in a minute."));
+    // 2026-12-05 16:00: "passed" hid a claim that the Room already had it
+    assert!(claims_done("i've passed that over to the team to get their thoughts on the best approach for restaurants."));
+    assert!(claims_done("it's with the team now."));
+    assert!(!claims_done("i'm drafting it for the room; i'll read it back before it goes."));
+    assert!(!claims_done("i'll put it to the room once you say yes."));
+    assert!(!claims_done("i've passed it on to claude."));
     let t0 = std::time::Instant::now();
     let later = |s: u64| t0 + std::time::Duration::from_secs(s);
     let mut checks = CallChecks::default();
@@ -919,4 +925,29 @@ fn a_typed_turns_answer_is_told_in_its_own_language() {
     ev.full_response = Some("Roughly 5 km from Lazimpat.".into());
     let note = typed_turn_note(&ev).expect("a note");
     assert!(note.contains("same language as this answer"));
+}
+
+#[test]
+fn an_answer_that_arrives_while_the_call_reconnects_is_kept() {
+    // 2026-12-05 16:00: the phone dropped 6 s before the answer came; no session heard it
+    let t0 = Instant::now();
+    let done = |thread: &str| WebChannelEvent {
+        event: "chat_done".into(),
+        client_id: ASK_CLIENT.into(),
+        thread_id: thread.into(),
+        full_response: Some("In short: I've drafted it for the room but haven't sent it yet.".into()),
+        ..Default::default()
+    };
+    assert!(keep_if_between_sessions(&done("thread-gap-a"), t0), "no session open: kept");
+    let kept = unspoken_take("thread-gap-a", t0 + Duration::from_secs(10)).expect("the next session gets it");
+    assert!(kept.contains("drafted it for the room"));
+
+    let open = LiveSession::open("thread-gap-b");
+    assert!(!keep_if_between_sessions(&done("thread-gap-b"), t0), "the open session passes it on itself");
+    drop(open);
+    assert!(keep_if_between_sessions(&done("thread-gap-b"), t0), "closed again: kept");
+    unspoken_clear("thread-gap-b");
+
+    let typed = WebChannelEvent { client_id: "desktop".into(), ..done("thread-gap-c") };
+    assert!(!keep_if_between_sessions(&typed, t0), "only answers to the call's own requests");
 }

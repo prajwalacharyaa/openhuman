@@ -269,7 +269,13 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     let mut notes = NoteGate::default();
     let mut retell = Retelling::default();
     let mut nudges = NudgeDelay::default();
-    // an answer the last session on this chat never got to say (the call dropped in between)
+    // this chat has a session open until the function returns; answers that arrive while it has none are kept
+    let _live = (!dry_run).then(|| {
+        super::handoff::watch_between_sessions();
+        super::handoff::LiveSession::open(&thread_id)
+    });
+    // an answer the last session on this chat never got to say (the call dropped in between, or it arrived
+    // while the call was reconnecting)
     if !dry_run {
         if let Some(note) = unspoken_take(&thread_id, std::time::Instant::now()) {
             tracing::info!(session_id, "{LOG_PREFIX} an answer the dropped call never said: passing it to this one");
