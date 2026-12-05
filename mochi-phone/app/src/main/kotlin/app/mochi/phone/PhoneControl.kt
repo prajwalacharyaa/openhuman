@@ -51,6 +51,9 @@ class PhoneControl : AccessibilityService() {
 
     companion object {
         @Volatile private var running: PhoneControl? = null
+
+        /** Android lets the app open its own pages over another app while phone control or a call is on. */
+        val canOpenOver: Boolean get() = running != null || Call.active
         private const val PREF = "phone_control"
         /** Words on buttons that act for December where others see it, or can't be undone. */
         private val RISKY = Regex("""\b(send|post|share|pay|buy|order|delete|remove|confirm|publish|transfer|submit|call)\b""", RegexOption.IGNORE_CASE)
@@ -443,6 +446,8 @@ class PhoneControl : AccessibilityService() {
                 ?: apps.firstOrNull { it.second.lowercase().startsWith(key) }
                 ?: apps.firstOrNull { it.second.lowercase().contains(key) }
                 ?: return fail("no app called \"$name\" on the phone")
+            // "open the Mochi app": its Home, not whatever page it was left on (2026-12-05 08:08)
+            if (hit.first == c.packageName) return AppNav.open(c, "home", "")
             val launch = pm.getLaunchIntentForPackage(hit.first)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 ?: return fail("${hit.second} can't be opened from outside")
             return if (startOrNotice(c, launch, "Open ${hit.second}")) ok("${hit.second} is open") else

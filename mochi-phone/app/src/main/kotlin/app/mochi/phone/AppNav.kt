@@ -64,7 +64,9 @@ object AppNav {
     /** Opens [intent] now if the app is on view, else posts a notification December taps. */
     fun show(c: Context, intent: Intent, id: Int, title: String, what: String): JSONObject {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (AppLock.visible && runCatching { c.startActivity(intent) }.isSuccess) return ok("opened $what on the phone")
+        // over another app too, when Android allows it (2026-12-05: in YouTube, Mochi's Home became a notification)
+        if ((AppLock.visible || PhoneControl.canOpenOver) && runCatching { c.startActivity(intent) }.isSuccess)
+            return ok("opened $what on the phone")
         val tap = PendingIntent.getActivity(c, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = Notification.Builder(c, Mochi.CHANNEL_NOTICES)
             .setSmallIcon(R.drawable.ic_stat_mochi)
