@@ -150,6 +150,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        /** Home (the space one): what Mochi is doing is there now (2026-12-06). */
+        fun home(c: Context) = c.startActivity(Intent(c, MainActivity::class.java).putExtra(EXTRA_TAB, "home")
+            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+
         fun openChat(c: Context, thread: String? = null, new: Boolean = false, text: String? = null, send: Boolean = false) {
             c.startActivity(Intent(c, ChatActivity::class.java).apply {
                 if (thread != null) putExtra(ChatActivity.EXTRA_THREAD, thread)

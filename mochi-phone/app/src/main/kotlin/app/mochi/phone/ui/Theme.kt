@@ -81,6 +81,9 @@ val DarkColors = MochiColors(
 /** The accent fill (the Talk button, a filled pill's alternative): orange into pink. */
 val AccentBrush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFF9A52), Color(0xFFFF5E7E)))
 
+/** Hang up: the canvas's red, filled, with a white icon. */
+val EndRed = Color(0xFFE5484D)
+
 /** Ink on a white filled button (the canvas's #2A1420). */
 val OnWhite = Color(0xFF2A1420)
 

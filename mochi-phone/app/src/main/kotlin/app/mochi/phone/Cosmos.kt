@@ -725,7 +725,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                 verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 val recent = Doing.events.filter { it.kind == "step" && now - it.at < 30 * 60_000L }.takeLast(2).reversed()
                 if (recent.isNotEmpty() && configured) {
-                    Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), padding = Space.m, spacing = 6.dp, onClick = { go("maps:work") }) {
+                    Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), padding = Space.m, spacing = 6.dp, onClick = { sheet = Sheet.Mochi }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(7.dp).clip(CircleShape).background(if (mochiWorking) c.live else c.muted))
                             Text("  LIVE ACTIVITY", style = Type.small.copy(fontWeight = Type.strong), color = c.muted, modifier = Modifier.weight(1f))
@@ -846,7 +846,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                         }
                         sound = when { Call.silent -> "silent"; Call.speaker -> "speaker"; else -> "earpiece" }
                     }
-                    BarItem("End", Icons2.HangUp, c.danger, Color.White) { Call.end() }
+                    BarItem("End", Icons2.HangUp, app.mochi.phone.ui.EndRed, Color.White) { Call.end() }
                 }
             }
         }

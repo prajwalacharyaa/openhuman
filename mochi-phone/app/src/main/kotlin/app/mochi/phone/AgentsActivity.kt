@@ -172,7 +172,7 @@ private fun AgentsScreen(requested: Pair<String, Long>?, onBack: () -> Unit) {
             }
             // Mochi: what Mochi is doing (like the chat screen's Mochi)
             Mascot(Modifier.size(44.dp), mood = if (Doing.busy(now)) Mood.Thinking else Mood.Idle, label = "What Mochi is doing",
-                onTap = { DoingActivity.open(ctx) })
+                onTap = { MainActivity.home(ctx) })
             RoundButton(Icons2.Home, "Mochi home", c.field, c.ink, 44.dp) {
                 ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
                 onBack()

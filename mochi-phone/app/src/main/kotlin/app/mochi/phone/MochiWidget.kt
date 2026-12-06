@@ -72,7 +72,7 @@ class MochiWidget : AppWidgetProvider() {
             val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             // an open screen comes back to the front instead of a second copy stacking up
             val front = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-            val open = if (busy || onCall) Intent(c, DoingActivity::class.java).addFlags(front)
+            val open = if (busy || onCall) Intent(c, MainActivity::class.java).addFlags(front)
                 else Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             v.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(c, 30, open, flags))
             v.setOnClickPendingIntent(R.id.widget_call, PendingIntent.getActivity(c, 31,

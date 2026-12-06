@@ -254,7 +254,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
                             onClickLabel = "Pass the phone to $label", onLongClickLabel = "See what $label is doing",
                             onClick = { Call.switchTo(otherName) },
                             onLongClick = {
-                                if (otherName == null) DoingActivity.open(this@CallActivity)
+                                if (otherName == null) MainActivity.home(this@CallActivity)
                                 else AgentsActivity.open(this@CallActivity, otherName)
                             }), contentAlignment = Alignment.Center) {
                         Mascot(Modifier.size(36.dp), mood = if (otherAgent != null) Mood.Thinking else Mood.Idle,
@@ -267,7 +267,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
                 Mascot(Modifier.size(104.dp), mood = if (Call.switching) Mood.Surprised else mood,
                     look = speaker?.look, label = speakerName, onTap = {
                         val a = Call.agent
-                        if (a == null) DoingActivity.open(this@CallActivity) else AgentsActivity.open(this@CallActivity, a)
+                        if (a == null) MainActivity.home(this@CallActivity) else AgentsActivity.open(this@CallActivity, a)
                     })
                 Text(speakerName, style = Type.display, color = c.ink, modifier = Modifier.padding(top = Space.s))
                 Text(statusLine, style = Type.small, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -336,7 +336,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.Top) {
                         if (incoming) {
-                            CallButton(Icons2.HangUp, "Decline", "Decline", c.danger, Color.White) { decline() }
+                            CallButton(Icons2.HangUp, "Decline", "Decline", app.mochi.phone.ui.EndRed, Color.White) { decline() }
                             CallButton(Icons2.Phone, "Answer", "Answer", Color(0xFF2E9D5B), Color.White) { answer() }
                         } else {
                             CallButton(if (Call.muted) Icons2.MicOff else Icons2.Mic, if (Call.muted) "Unmute" else "Mute",
@@ -374,7 +374,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
                                 }
                                 showControls()
                             }
-                            CallButton(Icons2.HangUp, "End", "Hang up", c.danger, Color.White) { if (Call.active) Call.end() else finish() }
+                            CallButton(Icons2.HangUp, "End", "Hang up", app.mochi.phone.ui.EndRed, Color.White) { if (Call.active) Call.end() else finish() }
                         }
                     }
                 }

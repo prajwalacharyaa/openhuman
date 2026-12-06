@@ -194,7 +194,11 @@ fun FloatingNav(selected: String, go: (String) -> Unit, talk: () -> Unit, modifi
                     LineIcon(if (onCall && muted) Icons2.MicOff else Icons2.Mic, if (onCall && muted) OnWhite else Color.White, 26.dp)
                 }
             }
-            if (onCall) NavItem("End", Icons2.HangUp, true, Modifier.weight(1f), tint = c.danger, onClick = end)
+            if (onCall) Column(Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).clickable(role = Role.Button, onClick = end)
+                .semantics { contentDescription = "End the call" }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(EndRed), contentAlignment = Alignment.Center) { LineIcon(Icons2.HangUp, Color.White, 22.dp) }
+                Text("End", style = Type.small.copy(fontWeight = Type.strong), color = c.ink)
+            }
             else NavItem("Chats", Icons2.Chat, selected == "chats", Modifier.weight(1f)) { go("chats") }
         }
     }

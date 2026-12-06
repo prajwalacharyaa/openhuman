@@ -111,7 +111,6 @@ internal fun CommandScreen(go: (String) -> Unit, onBack: () -> Unit) {
     place("Shares", "portfolio and market", "Open", "shares portfolio market stocks samir trading holdings") { AppNav.open(ctx, "trading", "") }
     place("Books", "your library", "Open", "books library reading") { open(BooksActivity::class.java) }
     place("Room", "business decisions argued out", "Open", "room meeting debate decisions") { open(RoomActivity::class.java) }
-    place("What Mochi is doing", "the old detailed view", "Open", "doing activity log tokens") { DoingActivity.open(ctx) }
     place("Phone abilities", "what Mochi may do on the phone", "Open", "abilities phone permissions control") { AppNav.open(ctx, "abilities", "") }
     place("Settings", "calls, chat, security, display", "Open", "settings preferences glass display") { go("settings") }
     Agents.cached(ctx).forEach { a ->

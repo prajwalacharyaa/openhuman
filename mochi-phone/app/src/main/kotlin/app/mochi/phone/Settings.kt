@@ -108,6 +108,8 @@ private fun NavRow(title: String, state: String, onClick: () -> Unit) {
 fun SettingsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     var page by remember { mutableStateOf(SettingsNav.take()) }
+    // the list keeps its place while a page is open: Back returns to the row that was tapped (2026-12-06)
+    val listScroll = rememberScrollState()
     // Mochi opened a page while Settings was already on screen (mochi-phone screen settings laptop)
     androidx.compose.runtime.LaunchedEffect(SettingsNav.asked.intValue) { SettingsNav.take()?.let { page = it } }
     androidx.activity.compose.BackHandler(enabled = page != null) { page = null }
@@ -129,7 +131,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 VoiceId.downloaded(ctx) -> "Voice recognition off"
                 else -> "Voice recognition not set up"
             }
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.xl)
+            Column(Modifier.fillMaxWidth().verticalScroll(listScroll).padding(horizontal = Space.xl)
                 .padding(bottom = Space.xxl), verticalArrangement = Arrangement.spacedBy(Space.xl)) {
                 Section("Everyday") {
                     NavRow("Calls & voice", (if (Mochi.longAnswers(ctx)) "Long answers in full" else "Short answers first") +

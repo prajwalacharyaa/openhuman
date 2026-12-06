@@ -399,7 +399,7 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
             }
             // the agent's face (a tap: what it's doing), or Mochi's (a tap: what Mochi is doing)
             Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) {
-                if (withAgent != null) AgentsActivity.open(ctx, withAgent) else DoingActivity.open(ctx)
+                if (withAgent != null) AgentsActivity.open(ctx, withAgent) else MainActivity.home(ctx)
             }.semantics { contentDescription = (withAgent?.let { Agents.display(it, listOfNotNull(agentInfo)) } ?: "Mochi") + ": what it is doing" }) {
                 Orb(Modifier.fillMaxSize(), busy = busy, speaking = streaming.isNotEmpty(), tint = agentInfo?.color ?: Color(0xFFFF9A52))
             }

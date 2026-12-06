@@ -1,5 +1,6 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.glassCard
 import androidx.compose.ui.unit.sp
 import android.content.Intent
 import android.text.format.DateUtils
@@ -165,7 +166,6 @@ internal fun TodayScreen(go: (String) -> Unit) {
         }
     }
 
-    val work = liveWork(now)
     val hr = team.firstOrNull { it.hr }
     Box(Modifier.fillMaxSize().wallpaper(c)) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -239,14 +239,20 @@ internal fun TodayScreen(go: (String) -> Unit) {
                         }
                     }
 
-                    // ---- 1. what needs me ----
+                    // ---- 1. updates and approvals: whatever arrives lands here (2026-12-06) ----
+                    val fresh = notes.take(unread.coerceAtMost(3))
                     val needCount = approvals.size + (if (hiringWaiting > 0) 1 else 0)
-                    SectionLabel(if (needCount > 0) "Needs you · $needCount" else "Needs you")
-                    if (needCount == 0) {
-                        Glass(Modifier.rail(c.ok), padding = Space.m) {
+                    SectionLabel(when {
+                        needCount > 0 && fresh.isNotEmpty() -> "Approvals · $needCount  ·  New · ${fresh.size}"
+                        needCount > 0 -> "Approvals · $needCount"
+                        fresh.isNotEmpty() -> "Updates · ${fresh.size} new"
+                        else -> "Updates and approvals"
+                    }, action = if (unread > 0) "Inbox ›" else null, onAction = { go("inbox") })
+                    if (needCount == 0 && fresh.isEmpty()) {
+                        Glass(padding = Space.m) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                                 StateDot(Phase.Done)
-                                Text(if (reachFailed && configured) "Can't check right now" else "Nothing needs you",
+                                Text(if (reachFailed && configured) "Can't check right now" else "All clear: nothing new, nothing to approve",
                                     style = Type.body, color = c.muted)
                             }
                         }
@@ -259,7 +265,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
                         val isPost = a.optString("kind") == "linkedin"
                         val outward = isPost || a.optString("kind") == "mail"
                         val off = id in busy
-                        Glass(Modifier.rail(c.needs), tint = c.needs.copy(alpha = 0.14f), onClick = if (isPost || replyThread.isNotEmpty()) ({
+                        Glass(tint = c.needs.copy(alpha = 0.14f), onClick = if (isPost || replyThread.isNotEmpty()) ({
                             if (isPost) ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(approve)))
                             else MainActivity.openChat(ctx, replyThread)
                         }) else null) {
@@ -302,7 +308,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
                                 .heightIn(min = 44.dp).padding(horizontal = Space.s, vertical = 12.dp))
                     }
                     if (hiringWaiting > 0) {
-                        Glass(Modifier.rail(c.needs), tint = c.needs.copy(alpha = 0.14f), onClick = { AgentsActivity.open(ctx, hr?.name) }) {
+                        Glass(tint = c.needs.copy(alpha = 0.14f), onClick = { AgentsActivity.open(ctx, hr?.name) }) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                                 StateDot(Phase.Needs)
                                 Text("${hr?.display ?: "SY"}: $hiringWaiting to approve", style = Type.title, color = c.ink, modifier = Modifier.weight(1f))
@@ -311,78 +317,56 @@ internal fun TodayScreen(go: (String) -> Unit) {
                         }
                     }
 
-                    // ---- 2. what is happening ----
-                    SectionLabel("Now", action = if (work != null) "Flow ›" else null, onAction = { go("maps:work") })
-                    if (work == null) {
-                        val agent = team.firstOrNull { Agents.working(it.name, now) }
-                        Glass(Modifier.rail(if (agent != null) c.live else c.muted), padding = Space.m, onClick = if (agent != null) ({ go("maps:work") }) else null) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                                StateDot(if (agent != null) Phase.Live else Phase.Off)
-                                Text(if (agent != null) "${agent.display} is working" else "Nothing running right now",
-                                    style = Type.body, color = c.muted)
-                            }
-                        }
-                    } else {
-                        val thread = work.thread
-                        Glass(Modifier.rail(if (work.stuck) c.stuck else c.live), tint = if (work.stuck) c.stuck.copy(alpha = 0.16f) else Color.Transparent, onClick = { go("maps:work") }) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                                StateDot(if (work.stuck) Phase.Stuck else Phase.Live)
-                                Text(work.ask, style = Type.title, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f))
-                                Text(secs(now - work.startedAt), style = Type.small, color = c.muted)
-                            }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                                if (work.done > 0) Chip("${work.done} done ✓", c.greenBg, c.greenInk)
-                                work.current?.let { Chip(it.take(34), if (work.stuck) c.stuck.copy(alpha = 0.2f) else c.amberBg,
-                                    if (work.stuck) c.stuck else c.amberInk) }
-                                Chip("answer", c.field, c.muted)
-                            }
-                            if (work.stuck) Text("Nothing new for ${secs(work.quietMs)}: Claude may be out of time, or a helper is stuck.",
-                                style = Type.small, color = c.stuck)
-                            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                                if (thread != null) Pill("Stop", false, Modifier.weight(1f)) { io(scope, { Mochi.cancel(ctx, thread) }) {} }
-                                Pill("Watch", true, Modifier.weight(1f)) { go("maps:work") }
-                            }
-                        }
-                    }
-
-                    // ---- 3. what happened ----
-                    if (notes.isNotEmpty()) {
-                        SectionLabel(if (unread > 0) "Since you looked · $unread new" else "Recently", action = "Inbox ›", onAction = { go("inbox") })
-                        Glass(Modifier.rail(c.ok), padding = Space.s, spacing = 0.dp) {
-                            notes.take(3).forEach { n ->
-                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = Space.s),
-                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                                    StateDot(Phase.Done, 16.dp)
-                                    Text(n.optString("title").ifBlank { n.optString("body") }, style = Type.body, color = c.ink, maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    Text(DateUtils.getRelativeTimeSpanString(n.optLong("at")).toString(), style = Type.small, color = c.muted)
-                                }
-                            }
-                            if (notes.size > 3) Text("${notes.size - 3} more in the Inbox ›", style = Type.small, color = c.muted,
-                                modifier = Modifier.padding(horizontal = Space.s, vertical = Space.s))
-                        }
-                    }
-
-                    // ---- the latest chats, as the last nodes on the page's rail ----
-                    SectionLabel("Chats", action = "All chats ›", onAction = { go("chats") })
-                    if (chats.isEmpty()) Glass(Modifier.rail(c.violetInk, last = true), onClick = { MainActivity.openChat(ctx, new = true) }) {
-                        Text("Start a chat", style = Type.body.copy(fontWeight = Type.strong), color = c.ink)
-                    }
-                    chats.forEachIndexed { i, t ->
-                        val owner = Mochi.agentOf(t)
-                        val agent = owner?.let { o -> team.firstOrNull { it.name == o } }
-                        Glass(Modifier.rail(agent?.color ?: c.violetInk, last = i == chats.size - 1), padding = Space.m,
-                            onClick = { MainActivity.openChat(ctx, t.optString("id")) }) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                                app.mochi.phone.ui.Mascot(Modifier.size(34.dp), look = agent?.look, label = agent?.display ?: "Mochi")
+                    // the newest notices (updates) under the approvals
+                    if (fresh.isNotEmpty()) Glass(padding = Space.s, spacing = 0.dp, onClick = { go("inbox") }) {
+                        fresh.forEach { n ->
+                            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = Space.s),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(c.coral))
                                 Column(Modifier.weight(1f)) {
-                                    Text(t.optString("title").ifBlank { "Conversation" }, style = Type.body.copy(fontWeight = Type.strong),
-                                        color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text((agent?.display?.let { "$it · " } ?: "") + ago(t.optString("lastMessageAt")), style = Type.small, color = c.muted)
+                                    Text(n.optString("title").ifBlank { "Notice" }, style = Type.body.copy(fontWeight = Type.strong), color = c.ink,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    n.optString("body").takeIf { it.isNotBlank() && it != n.optString("title") }?.let {
+                                        Text(it, style = Type.small, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
                                 }
+                                Text(DateUtils.getRelativeTimeSpanString(n.optLong("at")).toString(), style = Type.small, color = c.muted)
                             }
                         }
+                    }
+
+                    // ---- 2. the places, as cards ----
+                    SectionLabel("Yours")
+                    val latestChat = chats.firstOrNull()
+                    val working = team.count { Agents.working(it.name, now) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                        PlaceCard("Inbox", Icons2.Bell, c.coral, Modifier.weight(1f),
+                            if (unread > 0) "$unread new" else if (notes.isNotEmpty()) "${notes.size} notices" else "Nothing yet",
+                            notes.firstOrNull()?.optString("title")) { go("inbox") }
+                        PlaceCard("Memory", Icons2.Memory, Color(0xFFB59CFF), Modifier.weight(1f),
+                            "What Mochi knows", "Search, the log, uploads") { go("memory") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                        PlaceCard("Chats", Icons2.Chat, Color(0xFF7FE3D9), Modifier.weight(1f),
+                            latestChat?.let { ago(it.optString("lastMessageAt")).ifBlank { "Latest chat" } } ?: "Start a chat",
+                            latestChat?.optString("title")?.ifBlank { null }) { go("chats") }
+                        PlaceCard("Agents", Icons2.Person, Color(0xFFFF4F8B), Modifier.weight(1f),
+                            if (working > 0) "$working working" else "${team.size} on the team",
+                            team.take(4).joinToString(", ") { it.display }.ifBlank { null }) { AgentsActivity.open(ctx, null) }
+                    }
+
+                    // ---- 3. everything else, one tap each ----
+                    SectionLabel("More")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                        PlaceTag("Decision room", Color(0xFFFFB27A)) { AppNav.open(ctx, "room", "") }
+                        PlaceTag("Portfolio", Color(0xFF7FE3D9)) { AppNav.open(ctx, "trading", "") }
+                        PlaceTag("Books", Color(0xFFB59CFF)) { AppNav.open(ctx, "books", "") }
+                        PlaceTag("GitHub", Color(0xFFDADCF0)) {
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/prajwalacharyaa")))
+                        }
+                        PlaceTag("Reminders", Color(0xFFFFD166)) { go("reminders") }
+                        PlaceTag("Phone abilities", Color(0xFF9CE37F)) { AppNav.open(ctx, "abilities", "") }
+                        PlaceTag("Settings", Color(0xFFFFFFFF)) { go("settings") }
                     }
                     Spacer(Modifier.height(150.dp))
                 }
@@ -404,5 +388,33 @@ internal fun TodayScreen(go: (String) -> Unit) {
             text = { Text(a.optString("text").take(400).ifBlank { a.optString("title") }) },
             confirmButton = { TextButton({ confirm = null; decide(a, true) }) { Text(if (post) "Post it" else "Send it") } },
             dismissButton = { TextButton({ confirm = null }) { Text("Cancel") } })
+    }
+}
+
+/** A place on the other home: its icon in a soft circle of its colour, its name, and one or two lines of what's there. */
+@Composable
+private fun PlaceCard(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tone: Color, modifier: Modifier,
+                     line1: String, line2: String?, onClick: () -> Unit) {
+    val c = LocalMochi.current
+    Glass(modifier.heightIn(min = 132.dp), padding = Space.l, spacing = 6.dp, onClick = onClick) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(tone.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+            LineIcon(icon, tone, 20.dp)
+        }
+        Text(title, style = Type.title, color = c.ink, modifier = Modifier.padding(top = 4.dp))
+        Text(line1, style = Type.small.copy(fontWeight = Type.strong), color = c.ink.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        line2?.let { Text(it, style = Type.small, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+/** A small glass tag with a coloured dot: one tap opens that place. */
+@Composable
+private fun PlaceTag(label: String, dot: Color, onClick: () -> Unit) {
+    val c = LocalMochi.current
+    val shape = RoundedCornerShape(20.dp)
+    Row(Modifier.heightIn(min = 44.dp).clip(shape).glassCard(c, shape).clickable(role = Role.Button, onClick = onClick)
+        .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+        Text(label, style = Type.body.copy(fontWeight = Type.strong), color = c.ink)
+        Text("›", style = Type.body, color = c.muted)
     }
 }

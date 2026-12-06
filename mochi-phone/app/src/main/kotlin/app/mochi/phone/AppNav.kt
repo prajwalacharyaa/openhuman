@@ -19,7 +19,7 @@ object AppNav {
         "home" to "Home", "chats" to "all chats", "chat" to "the latest chat (arg new: a new chat)",
         "memory" to "Memory", "inbox" to "Inbox", "reminders" to "Reminders", "maps" to "Maps (arg: work, memory, agents, server or projects)",
         "settings" to "Settings (arg: a page: laptop, calls, chat, security, claude, trading, server, about)",
-        "doing" to "what Mochi is doing", "agents" to "the agents (arg: an agent's name)",
+        "doing" to "Home (what Mochi is doing: tap Mochi for the log)", "agents" to "the agents (arg: an agent's name)",
         "trading" to "Portfolio & market (arg: a tab, or a stock symbol)", "abilities" to "Phone abilities", "books" to "Books (December's library)",
         "room" to "the room (arg: a meeting's id: that meeting)",
         "call" to "the call screen", "browser" to "Mochi's server browser, live (while it's browsing)")
@@ -38,7 +38,8 @@ object AppNav {
                 Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab)
             }
             "chat" -> Intent(c, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_NEW, a.lowercase() == "new")
-            "doing" -> Intent(c, DoingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            // the old "what Mochi is doing" page is gone (2026-12-06): Home shows it (tap Mochi for the whole log)
+            "doing" -> Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, "home")
             "agents" -> Intent(c, AgentsActivity::class.java).apply {
                 // by id or by the name December says ("nadia" is the agent "linkedin"): an unknown id showed an empty page
                 if (a.isNotEmpty()) putExtra(AgentsActivity.EXTRA_AGENT, Agents.cached(c).firstOrNull {
