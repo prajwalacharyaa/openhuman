@@ -22,7 +22,7 @@ fun Mascot(modifier: Modifier = Modifier, mood: Mood = Mood.Idle, look: AgentLoo
            onTap: (() -> Unit)? = null) {
     // 2026-12-04: Mochi and its agents are lights now (the being on Home), not cartoon faces: an orb in the agent's
     // colour that breathes faster while thinking, sends rings out while speaking or listening, and dims when asleep
-    val tint = look?.color ?: Color(0xFF7CA8FF)
+    val tint = look?.color ?: Color(0xFFFF9A52)
     val m = Modifier.semantics { contentDescription = label }
     val tapped = if (onTap != null) m.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onTap) else m
     androidx.compose.foundation.layout.Box(modifier.then(tapped)) {

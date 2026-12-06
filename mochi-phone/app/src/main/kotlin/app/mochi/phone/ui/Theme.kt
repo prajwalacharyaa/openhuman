@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Mochi's look (mochi-phone/DESIGN.md): Liquid Glass (2026-12-03). A soft wallpaper of three glows (orange, violet,
+ * Mochi's look (mochi-phone/DESIGN.md): Liquid Glass (2026-12-03; again from 2026-12-06 after the deep-space blue). A soft wallpaper of three glows (orange, violet,
  * pink) under translucent glass panels, ink text, colour-coded tiles that are tinted glass, one orange accent for
  * work in progress and the Talk button. Follows the phone's light/dark setting; "Less glass" (Settings) makes the
  * panels solid and calms the wallpaper. Four text sizes, two weights, an 8 dp grid.
@@ -60,31 +60,45 @@ val LightColors = MochiColors(
     dark = false,
 )
 
-/** Deep space (2026-12-03): navy-black ground, violet and blue nebula glows, cool ink, a violet accent; every page
- *  matches Home's galaxy. Work in progress is cyan, needs-you gold, done teal, stuck coral-red. */
+/** Liquid Glass at night (2026-12-06, back to the canvas "Liquid Glass" look): a deep plum ground with soft orange,
+ *  violet and pink glows, white frosted glass, white ink, one orange accent. Work in progress is orange, needs-you
+ *  gold, done teal, stuck coral-red. Home keeps its space scene in the same colours. */
 val DarkColors = MochiColors(
-    bg = Color(0xFF060816), ink = Color(0xFFEEF1FF), muted = Color(0xFFA6ADCF), line = Color(0x2EB9C3FF),
-    field = Color(0x1FB9C3FF), card = Color(0x17B9C3FF),
-    amberBg = Color(0x33FFC266), amberInk = Color(0xFFFFD58A),
-    blueBg = Color(0x334C7DFF), blueInk = Color(0xFFA9C4FF),
-    greenBg = Color(0x3047C9B0), greenInk = Color(0xFF8FE8D6),
-    violetBg = Color(0x388B5CFF), violetInk = Color(0xFFCDBBFF),
-    coral = Color(0xFF7B61FF), danger = Color(0xFFFF8F8F),
-    userBubble = Color(0xFF2A2F6B), onUserBubble = Color(0xFFEEF1FF),
-    codeBg = Color(0x40000000), solid = Color(0xFF111633),
-    glow1 = Color(0x4D5B3CC4), glow2 = Color(0x40204C9E), glow3 = Color(0x2E7A3CC4),
-    live = Color(0xFF5FD4FF), needs = Color(0xFFFFD166), ok = Color(0xFF7FE3D9), stuck = Color(0xFFFF8F8F),
+    bg = Color(0xFF1A0F1F), ink = Color(0xFFFFFFFF), muted = Color(0xBFFFFFFF), line = Color(0x4DFFFFFF),
+    field = Color(0x24FFFFFF), card = Color(0x1FFFFFFF),
+    amberBg = Color(0x38FF8A3D), amberInk = Color(0xFFFFD9BD),
+    blueBg = Color(0x338B5CFF), blueInk = Color(0xFFD9CCFF),
+    greenBg = Color(0x387FE3D9), greenInk = Color(0xFFB8F2EC),
+    violetBg = Color(0x388B5CFF), violetInk = Color(0xFFD9CCFF),
+    coral = Color(0xFFFF8A3D), danger = Color(0xFFFFB4A8),
+    userBubble = Color(0x40FF8A3D), onUserBubble = Color(0xFFFFFFFF),
+    codeBg = Color(0x40000000), solid = Color(0xFF2A1A30),
+    glow1 = Color(0xCCFF8A3D), glow2 = Color(0xCC8B5CFF), glow3 = Color(0xB3FF4F8B),
+    live = Color(0xFFFF8A3D), needs = Color(0xFFFFD166), ok = Color(0xFF7FE3D9), stuck = Color(0xFFFF8F8F),
     dark = true,
 )
+
+/** The accent fill (the Talk button, a filled pill's alternative): orange into pink. */
+val AccentBrush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFF9A52), Color(0xFFFF5E7E)))
+
+/** Ink on a white filled button (the canvas's #2A1420). */
+val OnWhite = Color(0xFF2A1420)
+
+/** Inter, as on the canvas: one variable file (weights 400-800, Latin, 86 KB); other scripts fall back to the phone's font. */
+val Inter = androidx.compose.ui.text.font.FontFamily(
+    listOf(400, 500, 600, 700, 800).map { w ->
+        androidx.compose.ui.text.font.Font(app.mochi.phone.R.font.inter, androidx.compose.ui.text.font.FontWeight(w),
+            variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
+    })
 
 val LocalMochi = staticCompositionLocalOf { DarkColors }
 
 /** The four text sizes (13 / 15 / 17 / 24) in two weights. */
 object Type {
-    val small = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
-    val body = TextStyle(fontSize = 15.sp, lineHeight = 22.sp)
-    val title = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-    val display = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold)
+    val small = TextStyle(fontFamily = Inter, fontSize = 13.sp, lineHeight = 18.sp)
+    val body = TextStyle(fontFamily = Inter, fontSize = 15.sp, lineHeight = 22.sp)
+    val title = TextStyle(fontFamily = Inter, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
+    val display = TextStyle(fontFamily = Inter, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
     val strong = FontWeight.SemiBold
 }
 
@@ -117,6 +131,17 @@ fun MochiTheme(content: @Composable () -> Unit) {
             onSurface = c.ink, surfaceVariant = c.field, onSurfaceVariant = c.muted, outline = c.line, error = c.danger)
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalMochi provides c) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        // every Text without its own style gets Inter too
+        val base = androidx.compose.material3.Typography()
+        val typo = androidx.compose.material3.Typography(
+            displayLarge = base.displayLarge.copy(fontFamily = Inter), displayMedium = base.displayMedium.copy(fontFamily = Inter),
+            displaySmall = base.displaySmall.copy(fontFamily = Inter), headlineLarge = base.headlineLarge.copy(fontFamily = Inter),
+            headlineMedium = base.headlineMedium.copy(fontFamily = Inter), headlineSmall = base.headlineSmall.copy(fontFamily = Inter),
+            titleLarge = base.titleLarge.copy(fontFamily = Inter), titleMedium = base.titleMedium.copy(fontFamily = Inter),
+            titleSmall = base.titleSmall.copy(fontFamily = Inter), bodyLarge = base.bodyLarge.copy(fontFamily = Inter),
+            bodyMedium = base.bodyMedium.copy(fontFamily = Inter), bodySmall = base.bodySmall.copy(fontFamily = Inter),
+            labelLarge = base.labelLarge.copy(fontFamily = Inter), labelMedium = base.labelMedium.copy(fontFamily = Inter),
+            labelSmall = base.labelSmall.copy(fontFamily = Inter))
+        MaterialTheme(colorScheme = scheme, typography = typo, content = content)
     }
 }

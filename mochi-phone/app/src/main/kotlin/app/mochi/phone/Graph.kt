@@ -165,7 +165,7 @@ private fun GraphNodeView(n: GNode, selected: Boolean, onClick: () -> Unit) {
     val waiting = n.phase == Phase.Wait || n.phase == Phase.Off
     Row(
         Modifier.then(if (live) Modifier.shadow(16.dp, shape, ambientColor = c.live, spotColor = c.live) else Modifier)
-            .clip(shape).background(Color(0xE60B0E22), shape).background(tone.copy(alpha = if (waiting) 0.05f else 0.16f), shape)
+            .clip(shape).background(Color(0xE6241528), shape).background(tone.copy(alpha = if (waiting) 0.05f else 0.16f), shape)
             .border(if (selected) 2.dp else 1.dp, if (selected) c.ink else tone.copy(alpha = if (waiting) 0.45f else 0.85f), shape)
             .clickable(role = Role.Button, onClick = onClick).heightIn(min = if (n.big) 52.dp else 44.dp)
             .padding(horizontal = 12.dp, vertical = 6.dp),

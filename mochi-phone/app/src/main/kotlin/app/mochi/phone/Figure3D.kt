@@ -168,20 +168,20 @@ vec3 stars(vec2 fc, float cell, float thr, float size, vec2 drift, float seed) {
     float mag = pow(fract(h * 57.3), 3.0);
     float tw = 0.8 + 0.2 * sin(uTime * (0.4 + fract(h * 13.7) * 1.2) + h * 80.0);
     float r = size * (0.7 + mag);
-    vec3 tint = mix(vec3(0.65, 0.8, 1.0), vec3(1.0, 0.86, 0.72), fract(h * 91.7));
+    vec3 tint = mix(vec3(1.0, 0.86, 0.92), vec3(1.0, 0.86, 0.72), fract(h * 91.7));
     return tint * exp(-pow(d / r, 2.0) * 1.4) * (0.25 + 0.75 * mag) * tw;
 }
 void main() {
     vec2 fc = gl_FragCoord.xy;
     vec2 uv = fc / uRes;
-    vec3 col = mix(vec3(0.010, 0.012, 0.035), vec3(0.020, 0.014, 0.050), uv.y);
+    vec3 col = mix(vec3(0.050, 0.026, 0.060), vec3(0.085, 0.044, 0.098), uv.y);
     vec2 q = uv * vec2(uRes.x / uRes.y, 1.0) * 2.2 + vec2(uTime * 0.004, -uTime * 0.002) + uYaw * 0.05;
     float n1 = fbm(q);
     float n2 = fbm(q * 2.1 + 7.3);
     float band = exp(-pow((uv.x * 0.9 + uv.y * 0.55 - 0.75) * 2.6, 2.0));
-    col += vec3(0.10, 0.05, 0.22) * smoothstep(0.35, 0.85, n1) * (0.30 + 0.9 * band);
-    col += vec3(0.02, 0.07, 0.20) * smoothstep(0.40, 0.90, n2) * (0.20 + 0.7 * band);
-    col += vec3(0.05, 0.03, 0.10) * band * 0.7;
+    col += vec3(0.13, 0.07, 0.26) * smoothstep(0.35, 0.85, n1) * (0.30 + 0.9 * band);
+    col += vec3(0.24, 0.09, 0.03) * smoothstep(0.40, 0.90, n2) * (0.20 + 0.7 * band);
+    col += vec3(0.14, 0.03, 0.08) * band * 0.7;
     float dd = uDensity;
     vec2 par = vec2(uYaw * 60.0, 0.0);
     col += stars(fc, 14.0 * dd, 0.90, 0.9 * dd, vec2(uTime * 1.5, uTime * 0.6) + par * 0.3, 0.0) * 0.7;
@@ -189,9 +189,9 @@ void main() {
     col += stars(fc, 52.0 * dd, 0.93, 1.6 * dd, vec2(uTime * 5.0, uTime * 2.0) + par * 1.2, 23.0);
     col *= 0.78 + 0.22 * smoothstep(1.2, 0.3, length(uv - 0.5) * 1.4);
     float da = length(fc - uCore);
-    col += vec3(0.03, 0.08, 0.26) * uK * exp(-pow(da / uAuraR, 2.0) * 2.5);
-    col += vec3(0.35, 0.55, 1.0) * uK * exp(-pow(da / uCoreR, 2.0) * 2.0) * 0.55;
-    col += vec3(0.8, 0.9, 1.0) * uK * exp(-pow(da / (uCoreR * 0.35), 2.0) * 2.0) * 0.45;
+    col += vec3(0.24, 0.09, 0.05) * uK * exp(-pow(da / uAuraR, 2.0) * 2.5);
+    col += vec3(1.0, 0.55, 0.28) * uK * exp(-pow(da / uCoreR, 2.0) * 2.0) * 0.55;
+    col += vec3(1.0, 0.9, 0.8) * uK * exp(-pow(da / (uCoreR * 0.35), 2.0) * 2.0) * 0.45;
     o = vec4(col, 1.0);
 }
 """
@@ -210,7 +210,7 @@ void main() {
     float rim = clamp((aS - 0.55) / 0.45, 0.0, 1.0);
     float bright = (0.2 + 0.8 * pow(rim, 1.5)) * (0.3 + 1.0 * fres);
     float hue = clamp(0.5 + (aPos.y - 0.3) * 1.2 + (aH - 0.5) * 0.25, 0.0, 1.0);
-    vec3 col = mix(vec3(0.08, 0.42, 1.0), vec3(0.5, 0.18, 1.0), hue);
+    vec3 col = mix(vec3(1.0, 0.45, 0.14), vec3(0.78, 0.26, 0.95), hue);
     float tw = 0.8 + 0.2 * sin(uTime * 1.6 + aH * 60.0);
     float spark = step(0.97, fract(aH * 91.7)) * (0.5 + 0.5 * sin(uTime * 2.4 + aH * 200.0));
     float k = mix(0.18, 0.62, uGlow) * (0.6 + 0.3 * uEnergy);
@@ -240,7 +240,7 @@ void main() {
     gl_Position = place(aPos, aId * 0.001, ps);
     float pulse = 0.16 + 0.84 * pow(max(0.0, sin(aU * 9.0 - uTime * uPulse + aPh)), 8.0) * clamp(uEnergy, 0.0, 1.6);
     float a = pulse * (1.0 - 0.5 * aU);
-    vec3 col = mix(vec3(0.2 + 0.4 * aU, 0.55 - 0.2 * aU, 1.0), uTint.rgb, uTint.a * 0.65);
+    vec3 col = mix(vec3(1.0, 0.58 - 0.3 * aU, 0.22 + 0.55 * aU), uTint.rgb, uTint.a * 0.65);
     vCol = col * a * 0.5 * mix(0.25, 1.0, uGlow);
 }
 """

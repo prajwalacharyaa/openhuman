@@ -401,7 +401,7 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
             Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) {
                 if (withAgent != null) AgentsActivity.open(ctx, withAgent) else DoingActivity.open(ctx)
             }.semantics { contentDescription = (withAgent?.let { Agents.display(it, listOfNotNull(agentInfo)) } ?: "Mochi") + ": what it is doing" }) {
-                Orb(Modifier.fillMaxSize(), busy = busy, speaking = streaming.isNotEmpty(), tint = agentInfo?.color ?: Color(0xFF7CA8FF))
+                Orb(Modifier.fillMaxSize(), busy = busy, speaking = streaming.isNotEmpty(), tint = agentInfo?.color ?: Color(0xFFFF9A52))
             }
         }
         if (status.isNotEmpty()) Text(status, style = Type.small, color = c.danger,
@@ -421,7 +421,7 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
                 Column(Modifier.fillMaxWidth().padding(top = Space.xxl), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(Space.m)) {
                     val withAgent = agent
-                    Orb(Modifier.size(110.dp), tint = agentInfo?.color ?: Color(0xFF7CA8FF))
+                    Orb(Modifier.size(110.dp), tint = agentInfo?.color ?: Color(0xFFFF9A52))
                     if (withAgent != null) {
                         val name = Agents.display(withAgent, listOfNotNull(agentInfo))
                         Text("Talk with $name", style = Type.title, color = c.ink)
@@ -559,7 +559,7 @@ private fun Bubble(m: JSONObject) {
                 onLongClick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); menu = true },
                 onClick = {})
             .then(if (user) Modifier.background(Brush.linearGradient(listOf(Color(0xFF3B4FD8), Color(0xFF6B4FE0))))
-                else Modifier.background(Brush.verticalGradient(listOf(Color(0x24B9C3FF), Color(0x12B9C3FF))))
+                else Modifier.background(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x14FFFFFF))))
                     .border(1.dp, Brush.verticalGradient(listOf(Color(0x59C9D2FF), Color(0x12FFFFFF))),
                         RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 6.dp, bottomEnd = 22.dp)))
             .padding(horizontal = Space.l, vertical = Space.m),

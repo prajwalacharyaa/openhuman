@@ -1,5 +1,11 @@
 package app.mochi.phone
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.alpha
 import app.mochi.phone.ui.glassCard
 
 import androidx.compose.foundation.rememberScrollState
@@ -128,15 +134,15 @@ private val stars: List<Star> by lazy {
 }
 
 private fun DrawScope.sky(t: Float) {
-    drawRect(Brush.verticalGradient(listOf(Color(0xFF04050D), Color(0xFF0A0A1F), Color(0xFF07060F))))
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF0D0710), Color(0xFF170C1B), Color(0xFF110813))))
     val w = size.width
     val h = size.height
     val k = if (Look.less) 0.5f else 1f
     fun neb(c: Color, x: Float, y: Float, r: Float) =
         drawRect(Brush.radialGradient(listOf(c.copy(alpha = c.alpha * k), Color.Transparent), Offset(x, y), r))
-    neb(Color(0x2A5B3CC4), w * 0.85f, h * 0.22f, w * 1.1f)
-    neb(Color(0x22204C9E), w * 0.10f, h * 0.70f, w * 1.0f)
-    neb(Color(0x143A1F6B), w * 0.5f, h * 1.0f, w * 1.2f)
+    neb(Color(0x408B5CFF), w * 0.85f, h * 0.22f, w * 1.1f)
+    neb(Color(0x38FF8A3D), w * 0.10f, h * 0.70f, w * 1.0f)
+    neb(Color(0x2EFF4F8B), w * 0.5f, h * 1.0f, w * 1.2f)
     for (s in stars) {
         val tw = if (Look.less) 1f else 0.7f + 0.3f * sin(t * 0.6f + s.ph)
         drawCircle(Color.White.copy(alpha = s.a * tw), s.r * density, Offset(s.x * w, s.y * h))
@@ -161,8 +167,8 @@ private fun Saturn(state: Int, time: State<Float>, modifier: Modifier) {
         val ctr = Offset(cx, cy)
         val pr = w * 0.24f
         val on = state == 2
-        val a = when (state) { 2 -> Color(0xFF8FC2FF); 1 -> Color(0xFFE6B877); else -> Color(0xFF7D84A0) }   // main light
-        val b = when (state) { 2 -> Color(0xFFA98BFF); 1 -> Color(0xFFB98A5A); else -> Color(0xFF5A6078) }   // second tone
+        val a = when (state) { 2 -> Color(0xFFFFB27A); 1 -> Color(0xFFE6B877); else -> Color(0xFF7D84A0) }   // main light
+        val b = when (state) { 2 -> Color(0xFFB59CFF); 1 -> Color(0xFFB98A5A); else -> Color(0xFF5A6078) }   // second tone
         val k = when (state) { 2 -> 1f; 1 -> 0.65f; else -> 0.4f }
         val spin = when (state) { 2 -> t * 0.5f; 1 -> t * 0.12f; else -> 0f }
         val d = density
@@ -194,7 +200,7 @@ private fun Saturn(state: Int, time: State<Float>, modifier: Modifier) {
         rotate(-22f, ctr) {
             ring(false)
             // the planet: a faint body, wireframe lines that turn, points on the surface, a bright rim
-            drawCircle(Brush.radialGradient(listOf(a.copy(alpha = 0.10f * k), b.copy(alpha = 0.16f * k), Color(0xE0060816)),
+            drawCircle(Brush.radialGradient(listOf(a.copy(alpha = 0.10f * k), b.copy(alpha = 0.16f * k), Color(0xE01A0F1F)),
                 Offset(cx - pr * 0.3f, cy - pr * 0.35f), pr * 1.5f), pr, ctr)
             for (i in 1..3) {   // latitude lines
                 val y = pr * (i - 2) * 0.48f
@@ -301,8 +307,10 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
     val callerK by animateFloatAsState(if (caller != null) 1f else 0f, tween(900), label = "caller")
     val callerId = lastCaller?.let { "a:$it" }
     val dim by animateFloatAsState(if (connected) 1f else 0.35f, tween(1200), label = "dim")
-    val label = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
-    val initial = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true } }
+    val sceneCtx = LocalContext.current
+    val inter = remember { runCatching { sceneCtx.resources.getFont(app.mochi.phone.R.font.inter) }.getOrNull() }
+    val label = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; inter?.let { typeface = android.graphics.Typeface.create(it, 500, false) } } }
+    val initial = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; inter?.let { typeface = android.graphics.Typeface.create(it, 700, false) } ?: run { isFakeBoldText = true } } }
     val agentNodes = remember(team) { team.map { HNode("a:" + it.name, it.display, it.color, agent = it) } }
     // agents on a long job keep a steady glow between their events (checked once a second, not every frame)
     val busyAgents = team.filter { Agents.working(it.name, now) }.map { "a:" + it.name }.toSet() +
@@ -401,7 +409,7 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
         for (m in motes.take(moteCount)) {
             val a = t * m.sp + m.ph
             val p = Offset(cx + cos(a) * m.rx * w * 0.5f, h * 0.5f + sin(a * 1.3f) * m.ry * h * 0.5f)
-            drawCircle(Color(0xFFBFD8FF).copy(alpha = (0.12f + 0.18f * (0.5f + 0.5f * sin(t * 0.8f + m.ph))) * dim), m.r * d, p)
+            drawCircle(Color(0xFFFFD9BD).copy(alpha = (0.12f + 0.18f * (0.5f + 0.5f * sin(t * 0.8f + m.ph))) * dim), m.r * d, p)
         }
 
         val all = LANE_NODES + agentNodes
@@ -473,9 +481,9 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
             val f = (t * (if (mode == 2) 0.55f else 0.3f) + k * 0.5f) % 1f
             if (onAgent) {
                 val o = posOf(callerId!!)
-                val col = agentNodes.firstOrNull { it.id == callerId }?.color ?: Color(0xFF9CD2FF)
+                val col = agentNodes.firstOrNull { it.id == callerId }?.color ?: Color(0xFFFFB27A)
                 drawCircle(col.copy(alpha = (1f - f) * 0.5f), (22f + 50f * f) * d, o, style = Stroke(width = 1.5f * d))
-            } else drawCircle(Color(0xFF9CD2FF).copy(alpha = (1f - f) * 0.30f), fig * FigureState.zoom * (0.05f + 0.32f * f), core,
+            } else drawCircle(Color(0xFFFFB27A).copy(alpha = (1f - f) * 0.30f), fig * FigureState.zoom * (0.05f + 0.32f * f), core,
                 style = Stroke(width = 1.5f * d))
         }
 
@@ -494,7 +502,7 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
             }
             val beat = 0.5f + 0.5f * sin(t * 3f)
             drawCircle(Brush.radialGradient(listOf(gold.copy(alpha = 0.5f), Color.Transparent), you, 34f * d), 34f * d, you)
-            drawCircle(Color(0xFF0B0E22), 15f * d, you)
+            drawCircle(Color(0xFF241528), 15f * d, you)
             drawCircle(gold, 15f * d, you, style = Stroke(width = 2f * d))
             drawCircle(gold.copy(alpha = (1f - beat) * 0.6f), (19f + 10f * beat) * d, you, style = Stroke(width = 1f * d))
             initial.color = android.graphics.Color.WHITE
@@ -516,7 +524,7 @@ private fun Scene(team: List<Agents.Agent>, now: Long, connected: Boolean, mode:
             val beat = 0.5f + 0.5f * sin(t * 4f)
             val halo = r * (2.6f + 1.6f * k)
             drawCircle(Brush.radialGradient(listOf(n.color.copy(alpha = (0.10f + 0.65f * k) * dim), n.color.copy(alpha = 0.15f * k * dim), Color.Transparent), o, halo), halo, o)
-            drawCircle(Color(0xFF0B0E22).copy(alpha = 0.78f), r, o)
+            drawCircle(Color(0xFF241528).copy(alpha = 0.78f), r, o)
             drawCircle(n.color.copy(alpha = (0.10f + 0.30f * k) * dim), r, o)
             drawCircle(n.color.copy(alpha = (0.45f + 0.55f * k) * dim), r, o, style = Stroke(width = (1.2f + 1.2f * k) * d))
             if (k > 0.05f) drawCircle(n.color.copy(alpha = k * (1f - beat) * 0.6f), r + (4f + 10f * beat) * d, o, style = Stroke(width = 1f * d))
@@ -545,7 +553,7 @@ internal fun CosmosScreen(go: (String) -> Unit) {
 }
 
 /** Home's popups and buttons: near-solid deep navy, so text reads clearly over the moving scene. */
-private val SHEET_BG = Color(0xF20C1030)
+private val SHEET_BG = Color(0xF5221426)
 
 private enum class Sheet { None, Server, Mochi, Agent, Lane }
 
@@ -641,13 +649,12 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
         sheet = Sheet.Server; probeFailed = false; probeMs = -1
         if (tail == null && !connected) return // the phone isn't on Tailscale: nothing to ask
         probing = true
+        io(scope, { Doing.today(ctx) }) { tokens = it }
+        io(scope, { Mochi.ramLabel(ctx) }) {}
         io(scope, { val t0 = System.nanoTime(); ServerStatus.load(ctx); (System.nanoTime() - t0) / 1_000_000 },
             { probing = false; probeFailed = true }) { probing = false; probeMs = it }
     }
-    fun openAgent(a: Agents.Agent) {
-        picked = a; sheet = Sheet.Agent
-        io(scope, { Doing.today(ctx) }) { tokens = it }
-    }
+    fun openAgent(a: Agents.Agent) { picked = a; sheet = Sheet.Agent }
 
     // the zoom December chose is kept for next time
     androidx.compose.runtime.DisposableEffect(Unit) {
@@ -672,8 +679,10 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
         // the plain galaxy: only seen if the phone can't draw the 3D figure (then it twinkles itself)
         Canvas(Modifier.fillMaxSize()) { sky(if (FigureState.failed) time.value else 0f) }
         FigureGL(Modifier.fillMaxSize())
+        val sceneTop by androidx.compose.animation.core.animateDpAsState(if (onCall) 44.dp else 56.dp, tween(600), label = "top")
+        val sceneBottom by androidx.compose.animation.core.animateDpAsState(if (onCall) 300.dp else 236.dp, tween(600), label = "bottom")
         Scene(team, now, connected, mode, mochiWorking, time, onAgent = ::openAgent, onLane = { lane = it; sheet = Sheet.Lane }, onMochi = { if (connected) sheet = Sheet.Mochi else openServer() }, needs = needs, onYou = { go("today") }, caller = callAgent,
-            modifier = Modifier.fillMaxSize().systemBarsPadding().padding(top = 64.dp, bottom = 200.dp).onGloballyPositioned {
+            modifier = Modifier.fillMaxSize().systemBarsPadding().padding(top = sceneTop, bottom = sceneBottom).onGloballyPositioned {
                 val r = it.boundsInRoot(); FigureState.cx = r.center.x; FigureState.cy = r.center.y; FigureState.fig = r.height * 0.58f
             })
 
@@ -687,7 +696,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
         androidx.compose.animation.AnimatedVisibility(hint, Modifier.align(Alignment.Center),
             enter = androidx.compose.animation.fadeIn(tween(500)), exit = androidx.compose.animation.fadeOut(tween(800))) {
             Text("Pinch to zoom · drag to turn · tap a light", style = Type.small, color = c.ink,
-                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0x99060816)).padding(horizontal = Space.m, vertical = Space.s))
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0x991A0F1F)).padding(horizontal = Space.m, vertical = Space.s))
         }
 
         // top: Saturn, and on the right what needs you + settings
@@ -705,9 +714,9 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                         .clickable(role = Role.Button) { go("today") }.padding(horizontal = Space.m, vertical = 10.dp))
                 Box(Modifier.size(Space.s))
             }
-            Box(Modifier.size(44.dp).clip(CircleShape).background(c.field).border(1.dp, c.line, CircleShape)
+            Box(Modifier.size(44.dp).clip(CircleShape).glassCard(c, CircleShape)
                 .clickable(role = Role.Button) { go("settings") }.semantics { contentDescription = "You and settings" },
-                contentAlignment = Alignment.Center) { Text("D", style = Type.title, color = c.ink) }
+                contentAlignment = Alignment.Center) { LineIcon(Icons2.Person, c.ink, 22.dp) }
         }
 
         if (!onCall) {
@@ -786,7 +795,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Ask Mochi" })
                         }
                         val sendIt = ask.isNotBlank()
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF5B8CFF), c.coral)))
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(AccentBrush)
                             .clickable(role = Role.Button) {
                                 if (sendIt) { MainActivity.openChat(ctx, text = ask.trim(), send = true); ask = "" } else talk()
                             }.semantics { contentDescription = if (sendIt) "Send" else "Talk to Mochi" }, contentAlignment = Alignment.Center) {
@@ -797,17 +806,16 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                 }
             }
         } else {
-            // on a call: what is being said, then Mute and End
-            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 124.dp, start = Space.xl, end = Space.xl).fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                val lines = Call.said.filter { it.role != "system" && it.text.isNotBlank() }.takeLast(2)
-                lines.forEach { l ->
-                    Text(l.text, style = Type.body, color = if (l.role == "user") c.muted else c.ink, textAlign = TextAlign.Center,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
+            // on a call: the last few things said, each marked with who said it (You / Mochi / the agent), then the bar
+            Column(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = 112.dp, start = Space.l, end = Space.l).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                val lines = Call.said.filter { it.role != "system" && it.text.isNotBlank() }.takeLast(3)
+                val them = callAgent?.let { Agents.display(it, team) } ?: "Mochi"
+                lines.forEachIndexed { i, l -> CallLine(if (l.role == "user") "You" else them, l.text, l.role == "user", i == lines.lastIndex) }
                 val secs = ((now - Call.startedAtMs) / 1000).coerceAtLeast(0)
-                Text((callAgent?.let { "With " + Agents.display(it, team) + " · " } ?: "") + "%d:%02d".format(secs / 60, secs % 60) + (if (status.isNotBlank()) " · $status" else ""), style = Type.small,
-                    color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text((callAgent?.let { "With $them · " } ?: "") + "%d:%02d".format(secs / 60, secs % 60) + (if (status.isNotBlank()) " · $status" else ""),
+                    style = Type.small.copy(fontFeatureSettings = "tnum"), color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = Space.xs))
             }
             Glass(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(horizontal = Space.l, vertical = Space.s).fillMaxWidth(),
                 shape = RoundedCornerShape(36.dp), padding = 8.dp) {
@@ -845,7 +853,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
 
         // sheets: they fade and rise in, and fade out (the last one stays drawn while it leaves)
         if (sheet != Sheet.None) lastSheet = sheet
-        androidx.compose.animation.AnimatedVisibility(sheet != Sheet.None, Modifier.fillMaxSize(),
+        androidx.compose.animation.AnimatedVisibility(sheet == Sheet.Server, Modifier.fillMaxSize(),
             enter = androidx.compose.animation.fadeIn(tween(180)) + androidx.compose.animation.slideInVertically(tween(260)) { it / 12 },
             exit = androidx.compose.animation.fadeOut(tween(150))) {
           Box(Modifier.fillMaxSize()) {
@@ -855,25 +863,25 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                 indication = null) { sheet = Sheet.None })
             when (shown) {
                 Sheet.Server -> Box(Modifier.align(Alignment.TopStart).systemBarsPadding().padding(top = 68.dp, start = Space.l, end = Space.l)) {
-                    ServerSheet(tail, connected, probing, probeMs, probeFailed, ::openServer, go) { sheet = Sheet.None }
-                }
-                Sheet.Mochi -> Box(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = 104.dp, start = Space.l, end = Space.l)) {
-                    MochiSheet(now, connected, go) { sheet = Sheet.None }
-                }
-                Sheet.Agent -> picked?.let { a ->
-                    Box(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = 104.dp, start = Space.l, end = Space.l)) {
-                        AgentSheet(a, now, tokens[a.name], connected) { sheet = Sheet.None }
-                    }
-                }
-                Sheet.Lane -> lane?.let { n ->
-                    Box(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = 104.dp, start = Space.l, end = Space.l)) {
-                        LaneSheet(n, now, connected, go) { sheet = Sheet.None }
-                    }
+                    ServerSheet(tail, connected, probing, probeMs, probeFailed, tokens, onCall, ::openServer, go) { sheet = Sheet.None }
                 }
                 else -> {}
             }
         
           }
+        }
+        when (sheet) {
+            Sheet.Mochi -> LogSheet("Mochi", c.coral, if (!connected) "not connected" else if (mochiWorking) "working" else "ready",
+                connected, team, { logCore() }) { sheet = Sheet.None }
+            Sheet.Agent -> picked?.let { a ->
+                LogSheet(a.display, a.color, if (connected && Agents.working(a.name, now)) "working" else "resting", connected, team,
+                    { logAgent(a.name) }, subtitle = a.role) { sheet = Sheet.None }
+            }
+            Sheet.Lane -> lane?.let { n ->
+                LogSheet(n.label, n.color, if (connected && Doing.events.lastOrNull { it.lane == n.lane && it.kind == "step" }?.let { now - it.at < Doing.BUSY_MS } == true) "in use" else "idle",
+                    connected, team, { logLane(n.lane ?: "") }) { sheet = Sheet.None }
+            }
+            else -> {}
         }
     }
 }
@@ -901,7 +909,8 @@ private fun Line(label: String, value: String, phase: Phase? = null) {
 }
 
 @Composable
-private fun ServerSheet(tail: String?, connected: Boolean, probing: Boolean, ms: Long, failed: Boolean, again: () -> Unit, go: (String) -> Unit, close: () -> Unit) {
+private fun ServerSheet(tail: String?, connected: Boolean, probing: Boolean, ms: Long, failed: Boolean, tokens: Map<String, Doing.Tokens>,
+                        onCall: Boolean, again: () -> Unit, go: (String) -> Unit, close: () -> Unit) {
     val c = LocalMochi.current
     val ctx = LocalContext.current
     Glass(Modifier.fillMaxWidth(), tint = SHEET_BG, spacing = Space.s) {
@@ -928,123 +937,179 @@ private fun ServerSheet(tail: String?, connected: Boolean, probing: Boolean, ms:
                     Line("Services running", "$up of ${sv.size}", if (bad.isEmpty()) Phase.Done else Phase.Stuck)
                     if (bad.isNotEmpty()) Text("Failed: " + bad.joinToString { it.name }, style = Type.small, color = c.danger)
                 }
+                // who is logged in to the server over SSH (moved here from the other home, 2026-12-06)
+                val logins = Mochi.lastLogins
+                val strangers = logins.count { !it.optBoolean("yours") }
+                Line("Logged in over SSH", if (logins.isEmpty()) "nobody" else "${logins.size}", if (strangers > 0) Phase.Stuck else Phase.Done)
+                logins.forEach { l ->
+                    val since = l.optString("since").split(" ").getOrNull(2)?.take(5) ?: ""
+                    Text("${l.optString("user")} from ${l.optString("from")}${if (since.isNotEmpty()) " since $since" else ""}" +
+                        if (l.optBoolean("yours")) "" else "  (NOT one of your devices)",
+                        style = Type.small, color = if (l.optBoolean("yours")) c.muted else c.danger)
+                }
             }
         }
+        // today's model use (also moved here from the other home)
+        val gemini = Doing.geminiToday(ctx) + (if (onCall) Call.geminiTokens else 0)
+        tokens.entries.filter { it.value.total > 0 }.sortedByDescending { it.value.total }.forEach { (m, t) ->
+            Line("${m.replaceFirstChar { it.uppercase() }} today", "${Doing.fmt(t.total)} tokens")
+        }
+        if (gemini > 0) Line("Gemini voice today", "≈${Doing.fmt(gemini)} tokens")
         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             if (tail != null || connected) Pill("Check again", false, Modifier.weight(1f)) { again() }
-            if (connected) Pill("Server map", true, Modifier.weight(1f)) { close(); go("maps:server") }
-            else Pill("Close", true, Modifier.weight(1f)) { close() }
+            // the other home (greeting, what needs you, chats): also reachable here during a call
+            Pill("Switch home", true, Modifier.weight(1f)) { close(); go("today") }
         }
     }
 }
 
+/** One thing said on a call: who said it in small capitals, then the words; December's on the right, Mochi's on the left.
+ *  The newest is brightest and may run longer. */
 @Composable
-private fun StepList(steps: List<Doing.StepView>, now: Long) {
+private fun CallLine(who: String, text: String, mine: Boolean, newest: Boolean) {
     val c = LocalMochi.current
-    steps.forEach { s ->
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            Text("•", style = Type.small, color = c.muted)
-            Text(s.step.text, style = Type.small, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(DateUtils.getRelativeTimeSpanString(s.step.at, now, DateUtils.SECOND_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString(),
-                style = Type.small, color = c.muted)
+    val shape = RoundedCornerShape(20.dp, 20.dp, if (mine) 6.dp else 20.dp, if (mine) 20.dp else 6.dp)
+    Row(Modifier.fillMaxWidth().alpha(if (newest) 1f else 0.6f), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+        Column(Modifier.widthIn(max = 320.dp).clip(shape)
+            .background(if (mine) Color(0x29FFFFFF) else Color(0x40FF8A3D), shape)
+            .border(1.dp, if (mine) Color(0x33FFFFFF) else Color(0x66FFB27A), shape)
+            .padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(who.uppercase(), style = Type.small.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp),
+                color = if (mine) c.muted else Color(0xFFFFD9BD))
+            Text(text, style = Type.body.copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium), color = c.ink,
+                maxLines = if (newest) 5 else 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
+// ---------------------------------------------------------------- a node's log
+
+/** One row of a log: a step, the lines that happened inside it, and the request it was for. */
+private class LogRow(val step: Doing.Event, val lines: List<Doing.Event>, val ask: String?)
+
+private fun rowsOf(tasks: List<Doing.TaskView>): List<LogRow> =
+    tasks.flatMap { t -> t.steps.map { LogRow(it.step, it.lines, t.task?.text) } }.sortedByDescending { it.step.at }
+
+/** Everything Mochi did, newest first. */
+private fun logCore(): List<LogRow> = rowsOf(Doing.tasks())
+
+/** Everything one agent did. */
+private fun logAgent(name: String): List<LogRow> = rowsOf(Agents.tasks(name))
+
+/** Everything done with one ability (Claude, Phone, Server…). */
+private fun logLane(lane: String): List<LogRow> {
+    val all = Doing.events.toList()
+    val lines = all.filter { it.kind == "line" }.groupBy { it.step }
+    val asks = all.filter { it.kind == "task" }.associate { it.id to it.text }
+    return all.filter { it.kind == "step" && it.lane == lane }.map { LogRow(it, lines[it.id].orEmpty(), asks[it.task]) }
+        .sortedByDescending { it.step.at }
+}
+
+/**
+ * A node's whole log as a bottom sheet (2026-12-06: no buttons, only what was done). It opens half way; drag or scroll up
+ * for all of it. Each row is one step in a line or two with a ▸ on the left; a tap opens it to the full text, the request
+ * it was for, and every line inside it (the server is asked for the step's lines it kept that the phone didn't).
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun MochiSheet(now: Long, connected: Boolean, go: (String) -> Unit, close: () -> Unit) {
+private fun LogSheet(title: String, color: Color, state: String, connected: Boolean, team: List<Agents.Agent>, rows: () -> List<LogRow>,
+                     subtitle: String = "", close: () -> Unit) {
     val c = LocalMochi.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val work = if (connected) liveWork(now) else null
-    val last = Doing.tasks().lastOrNull()
-    Glass(Modifier.fillMaxWidth(), tint = SHEET_BG) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            StateDot(when { !connected -> Phase.Off; work?.stuck == true -> Phase.Stuck; work != null -> Phase.Live; else -> Phase.Wait })
-            Text("Mochi", style = Type.title, color = c.ink, modifier = Modifier.weight(1f))
-            Text(when { !connected -> "not connected"; work?.stuck == true -> "quiet for ${secs(work.quietMs)}"; work != null -> "working"; else -> "ready" },
-                style = Type.small.copy(fontWeight = Type.strong), color = c.muted)
-        }
-        if (work != null) {
-            Text(work.ask, style = Type.body, color = c.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            work.current?.let { Text("Now: $it", style = Type.small, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        } else Text(if (connected) "Nothing in progress." else "Mochi's server isn't reachable. Tap Saturn to see why.", style = Type.body, color = c.muted)
-        if (last != null && last.steps.isNotEmpty()) {
-            Text("LATEST STEPS", style = Type.small.copy(fontWeight = Type.strong), color = c.muted)
-            StepList(last.steps.takeLast(4), now)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            val thread = work?.thread
-            if (thread != null) Pill("Stop", false, Modifier.weight(1f)) {
-                io(scope, { Mochi.cancel(ctx, thread) }) {}
-                close()
+    val sheetState = androidx.compose.material3.rememberModalBottomSheetState()
+    @Suppress("UNUSED_VARIABLE") val changes = Doing.events.size   // read here, so the log follows the feed live
+    val list = rows()
+    val open = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    val more = remember { androidx.compose.runtime.mutableStateMapOf<String, List<Doing.Event>>() }
+    val day = java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM")
+    val clock = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+    fun dayOf(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    fun timeOf(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).format(clock)
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = close, sheetState = sheetState, containerColor = Color(0xFA1E1223),
+        contentColor = c.ink, scrimColor = Color(0x8C000000), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(40.dp, 4.dp).clip(CircleShape).background(c.line)) }) {
+        // the head: its light, its name, what it's doing, how many steps
+        Row(Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.s), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            Box(Modifier.size(14.dp).clip(CircleShape).background(color))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = Type.display, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOf(state, subtitle, "${list.size} step${if (list.size == 1) "" else "s"}").filter { it.isNotBlank() }.joinToString(" · "),
+                    style = Type.small, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Pill("Work map", true, Modifier.weight(1f)) { close(); go("maps:work") }
+        }
+        if (list.isEmpty()) {
+            Text(if (connected) "Nothing done here yet." else "Not connected: what was done shows once the phone reaches the server.",
+                style = Type.body, color = c.muted, modifier = Modifier.padding(horizontal = Space.xl, vertical = Space.xl))
+            Spacer(Modifier.height(Space.xxl))
+            return@ModalBottomSheet
+        }
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = Space.l, end = Space.l, bottom = Space.xxl)) {
+            list.forEachIndexed { i, r ->
+                val d = dayOf(r.step.at)
+                if (i == 0 || dayOf(list[i - 1].step.at) != d) item(key = "day:$d") {
+                    val today = java.time.LocalDate.now()
+                    Text(when (d) { today -> "Today"; today.minusDays(1) -> "Yesterday"; else -> d.format(day) }.uppercase(),
+                        style = Type.small.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp), color = c.muted,
+                        modifier = Modifier.padding(start = Space.s, top = Space.l, bottom = Space.xs))
+                }
+                item(key = r.step.id) {
+                    val isOpen = open[r.step.id] == true
+                    val turn by animateFloatAsState(if (isOpen) 90f else 0f, tween(180), label = "chev")
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(if (isOpen) Color(0x14FFFFFF) else Color.Transparent)
+                        .clickable(role = Role.Button) {
+                            open[r.step.id] = !isOpen
+                            if (!isOpen && connected && r.step.id !in more && r.step.id.matches(Regex("[0-9a-f]{1,32}")))
+                                io(scope, { Doing.step(ctx, r.step.id).filter { it.kind == "line" } }) { more[r.step.id] = it }
+                        }.padding(horizontal = Space.s, vertical = 10.dp)) {
+                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                            Box(Modifier.padding(top = 2.dp).size(18.dp).rotate(turn), contentAlignment = Alignment.Center) {
+                                Text("›", style = Type.title.copy(lineHeight = 18.sp), color = color)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(r.step.text, style = Type.body, color = c.ink, maxLines = if (isOpen) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                                val by = if (r.step.who.startsWith("Helper: ")) Agents.display(r.step.who.removePrefix("Helper: "), team) else ""
+                                Text(listOf(timeOf(r.step.at), by, if (r.lines.isNotEmpty()) "${r.lines.size} inside" else "").filter { it.isNotBlank() }.joinToString(" · "),
+                                    style = Type.small.copy(fontFeatureSettings = "tnum"), color = c.muted)
+                            }
+                        }
+                        androidx.compose.animation.AnimatedVisibility(isOpen) {
+                            Column(Modifier.fillMaxWidth().padding(start = 26.dp, top = Space.s), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                r.ask?.takeIf { it.isNotBlank() && it != r.step.text }?.let { LogField("Asked", it) }
+                                r.step.detail.takeIf { it.isNotBlank() }?.let { LogField("Detail", it) }
+                                r.step.repo.takeIf { it.isNotBlank() }?.let { LogField("Project", it) }
+                                r.step.model.takeIf { it.isNotBlank() }?.let { LogField("Model", it) }
+                                val inside = (more[r.step.id] ?: r.lines).sortedBy { it.at }
+                                if (inside.isNotEmpty()) {
+                                    Text("WHAT HAPPENED", style = Type.small.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp), color = c.muted)
+                                    inside.forEach { l ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                                            Text(timeOf(l.at), style = Type.small.copy(fontFeatureSettings = "tnum"), color = c.muted)
+                                            Column(Modifier.weight(1f)) {
+                                                Text(l.text, style = Type.small, color = c.ink)
+                                                if (l.detail.isNotBlank()) Text(l.detail, style = Type.small, color = c.muted)
+                                            }
+                                        }
+                                    }
+                                } else if (r.step.detail.isBlank() && r.ask.isNullOrBlank())
+                                    Text("Nothing more was recorded for this step.", style = Type.small, color = c.muted)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun AgentSheet(a: Agents.Agent, now: Long, tokens: Doing.Tokens?, connected: Boolean, close: () -> Unit) {
+private fun LogField(label: String, value: String) {
     val c = LocalMochi.current
-    val ctx = LocalContext.current
-    val on = connected && Agents.working(a.name, now)
-    val latest = Agents.latest(a.name)
-    val job = Agents.tasks(a.name).lastOrNull()
-    Glass(Modifier.fillMaxWidth(), tint = SHEET_BG) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            Box(Modifier.size(14.dp).clip(CircleShape).background(a.color))
-            Text(a.display, style = Type.title, color = c.ink)
-            Text(a.role, style = Type.small, color = c.muted, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            StateDot(if (on) Phase.Live else Phase.Wait, 18.dp)
-            Text(if (on) "working" else "resting", style = Type.small.copy(fontWeight = Type.strong), color = c.muted)
-        }
-        Text(when {
-            on && latest != null -> latest.text
-            latest != null -> "Last: ${latest.text}"
-            else -> "No work yet today."
-        }, style = Type.body, color = c.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        job?.task?.text?.takeIf { it.isNotBlank() }?.let { Text("Job: $it", style = Type.small, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        if (job != null && job.steps.isNotEmpty()) StepList(job.steps.takeLast(4), now)
-        if (a.skills.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-            a.skills.take(4).forEach { Chip(it.replace('-', ' '), a.color.copy(alpha = 0.18f), c.ink) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            if (a.model.isNotBlank()) Chip(a.model, c.blueBg, c.blueInk)
-            tokens?.takeIf { it.total > 0 }?.let { Chip("${Doing.fmt(it.total)} tokens today", c.violetBg, c.violetInk) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            Pill("Ask ${a.display}", true, Modifier.weight(1f)) { close(); ChatActivity.openAgent(ctx, a.name) }
-            Pill("Its work", false, Modifier.weight(1f)) { close(); AgentsActivity.open(ctx, a.name) }
-        }
-    }
-}
-
-/** What Mochi did lately with one ability (Claude, Phone, Server, Memory, Web, GitHub), from the activity feed. */
-@Composable
-private fun LaneSheet(n: HNode, now: Long, connected: Boolean, go: (String) -> Unit, close: () -> Unit) {
-    val c = LocalMochi.current
-    val steps = Doing.events.filter { it.lane == n.lane && it.kind == "step" }.takeLast(5)
-    val working = connected && steps.lastOrNull()?.let { now - it.at < Doing.BUSY_MS } == true
-    Glass(Modifier.fillMaxWidth(), tint = SHEET_BG) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            Box(Modifier.size(14.dp).clip(CircleShape).background(n.color))
-            Text(n.label, style = Type.title, color = c.ink, modifier = Modifier.weight(1f))
-            StateDot(if (working) Phase.Live else Phase.Wait, 18.dp)
-            Text(if (working) "in use" else "idle", style = Type.small.copy(fontWeight = Type.strong), color = c.muted)
-        }
-        if (steps.isEmpty()) Text("Not used lately.", style = Type.body, color = c.muted)
-        else steps.reversed().forEach { e ->
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                Text("•", style = Type.small, color = n.color)
-                Text(e.text, style = Type.small, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(DateUtils.getRelativeTimeSpanString(e.at, now, DateUtils.SECOND_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString(),
-                    style = Type.small, color = c.muted)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            Pill("Open work map", false, Modifier.weight(1f)) { close(); go("maps:work") }
-            Pill("Close", true, Modifier.weight(1f)) { close() }
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Text(label.uppercase(), style = Type.small.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp), color = c.muted)
+        Text(value, style = Type.small, color = c.ink)
     }
 }

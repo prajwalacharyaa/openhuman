@@ -237,7 +237,7 @@ private fun TeamPage(agents: List<Agents.Agent>, tokens: Map<String, Doing.Token
             val busy = Agents.working(a.name, now)
             val last = Agents.latest(a.name)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x24B9C3FF), Color(0x10B9C3FF))))
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x17FFFFFF))))
                 .background(a.color.copy(alpha = if (busy) 0.14f else 0f))
                 .border(1.dp, a.color.copy(alpha = if (busy) 0.7f else 0.22f), RoundedCornerShape(24.dp))
                 .combinedClickable(role = Role.Button, onClickLabel = "See what ${a.display} is doing",

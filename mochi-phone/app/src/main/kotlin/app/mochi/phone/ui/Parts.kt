@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -130,6 +131,11 @@ object Icons2 {
         lineTo(15f, 13f); lineTo(20f, 15f); verticalLineTo(19f); curveTo(20f, 20f, 19f, 21f, 18f, 21f)
         curveTo(10f, 20.5f, 3.5f, 14f, 3f, 6f); curveTo(3f, 5f, 4f, 4f, 5f, 4f); close()
     }
+    /** A person: a head and shoulders (the "you" button). */
+    val Person = line("person") {
+        moveTo(16f, 8f); arcTo(4f, 4f, 0f, true, true, 8f, 8f); arcTo(4f, 4f, 0f, true, true, 16f, 8f)
+        moveTo(4f, 21f); curveTo(4f, 16.5f, 7.6f, 14f, 12f, 14f); curveTo(16.4f, 14f, 20f, 16.5f, 20f, 21f)
+    }
     val Settings = line("settings") {
         moveTo(15f, 12f); arcTo(3f, 3f, 0f, true, true, 9f, 12f); arcTo(3f, 3f, 0f, true, true, 15f, 12f)
         moveTo(12f, 2f); verticalLineTo(5f); moveTo(12f, 19f); verticalLineTo(22f); moveTo(2f, 12f); horizontalLineTo(5f)
@@ -159,7 +165,7 @@ fun RoundButton(icon: ImageVector, label: String, bg: Color, tint: Color, size: 
 @Composable
 fun AccentButton(icon: ImageVector, label: String, size: Dp = 48.dp, onClick: () -> Unit) {
     val c = LocalMochi.current
-    Box(Modifier.size(size).clip(CircleShape).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF4F7BFF), c.coral)))
+    Box(Modifier.size(size).clip(CircleShape).background(AccentBrush)
         .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         LineIcon(icon, Color.White)
     }
@@ -183,12 +189,12 @@ fun Pill(text: String, filled: Boolean, modifier: Modifier = Modifier, height: D
     val shape = RoundedCornerShape(height / 2)
     // heightIn, not height: very large text grows the pill instead of being clipped; a [tab] says whether it's selected
     Box(modifier.heightIn(min = height).clip(shape)
-        .then(if (filled) Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF4F7BFF), c.coral)))
-            else Modifier.border(1.dp, c.line, shape))
+        .then(if (filled) Modifier.background(Color.White)
+            else Modifier.background(c.field, shape).border(1.dp, c.line, shape))
         .then(if (tab) Modifier.selectable(selected = filled, role = Role.Tab, onClick = onClick)
             else Modifier.clickable(role = Role.Button, onClick = onClick)).padding(horizontal = Space.l),
         contentAlignment = Alignment.Center) {
-        Text(text, style = Type.body.copy(fontWeight = if (filled) Type.strong else null), color = if (filled) Color.White else c.ink)
+        Text(text, style = Type.body.copy(fontWeight = if (filled) FontWeight.Bold else Type.strong), color = if (filled) OnWhite else c.ink)
     }
 }
 

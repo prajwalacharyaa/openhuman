@@ -97,9 +97,9 @@ fun Glass(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalMochi.current
-    val top = if (c.dark) Color(0x24B9C3FF) else Color(0xC7FFFFFF)
-    val bottom = if (c.dark) Color(0x10B9C3FF) else Color(0x8CFFFFFF)
-    val edge = if (c.dark) listOf(Color(0x59C9D2FF), Color(0x12FFFFFF)) else listOf(Color(0xE6FFFFFF), Color(0x261E1226))
+    val top = if (c.dark) Color(0x2EFFFFFF) else Color(0xC7FFFFFF)
+    val bottom = if (c.dark) Color(0x17FFFFFF) else Color(0x8CFFFFFF)
+    val edge = if (c.dark) listOf(Color(0x73FFFFFF), Color(0x1FFFFFFF)) else listOf(Color(0xE6FFFFFF), Color(0x261E1226))
     val fill = if (Look.less) Modifier.background(c.solid, shape) else Modifier.background(Brush.verticalGradient(listOf(top, bottom)), shape)
     Column(
         modifier.clip(shape).then(fill).background(tint, shape).border(1.dp, Brush.verticalGradient(edge), shape)
@@ -185,7 +185,7 @@ fun FloatingNav(selected: String, go: (String) -> Unit, talk: () -> Unit, modifi
             NavItem("Home", Icons2.Home, selected == "today", Modifier.weight(1f)) { go("home") }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(58.dp).shadow(14.dp, CircleShape, ambientColor = c.coral, spotColor = c.coral)
-                    .clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF4F7BFF), c.coral))).clickable(role = Role.Button, onClick = talk)
+                    .clip(CircleShape).background(AccentBrush).clickable(role = Role.Button, onClick = talk)
                     .semantics { contentDescription = "Talk to Mochi" }, contentAlignment = Alignment.Center) {
                     LineIcon(Icons2.Mic, Color.White, 26.dp)
                 }
@@ -209,11 +209,11 @@ private fun NavItem(label: String, icon: androidx.compose.ui.graphics.vector.Ima
 }
 
 /**
- * Mochi as a small glowing orb (the being on Home, in miniature): a soft blue-violet light with a bright centre.
+ * Mochi as a small glowing orb (the canvas's call orb): a soft orange light with a bright centre.
  * [busy] makes it breathe faster; [speaking] sends rings out. Used where a face used to be (chat header, empty chat).
  */
 @Composable
-fun Orb(modifier: Modifier, busy: Boolean = false, speaking: Boolean = false, tint: Color = Color(0xFF7CA8FF)) {
+fun Orb(modifier: Modifier, busy: Boolean = false, speaking: Boolean = false, tint: Color = Color(0xFFFF9A52)) {
     val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "orb")
     val t by tr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
         androidx.compose.animation.core.tween(if (busy || speaking) 1100 else 3200, easing = androidx.compose.animation.core.LinearEasing)), label = "t")
@@ -221,7 +221,7 @@ fun Orb(modifier: Modifier, busy: Boolean = false, speaking: Boolean = false, ti
         val r = size.minDimension / 2
         val c = center
         val beat = 0.5f + 0.5f * kotlin.math.sin(t * 6.2832f)
-        drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.45f + 0.2f * beat), Color(0xFF7B61FF).copy(alpha = 0.18f), Color.Transparent), c, r), r, c)
+        drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.45f + 0.2f * beat), Color(0xFFFF4F8B).copy(alpha = 0.18f), Color.Transparent), c, r), r, c)
         drawCircle(Brush.radialGradient(listOf(Color.White, tint.copy(alpha = 0.6f), Color.Transparent), c, r * (0.32f + 0.08f * beat)), r * (0.32f + 0.08f * beat), c)
         if (speaking) for (k in 0..1) {
             val f = (t + k * 0.5f) % 1f
@@ -234,5 +234,5 @@ fun Orb(modifier: Modifier, busy: Boolean = false, speaking: Boolean = false, ti
  *  by hand with a clip and padding of their own). Solid with "Less glass". */
 fun Modifier.glassCard(c: MochiColors, shape: Shape): Modifier =
     if (Look.less) this.background(c.solid, shape)
-    else this.background(Brush.verticalGradient(listOf(Color(0x24B9C3FF), Color(0x10B9C3FF))), shape)
-        .border(1.dp, Brush.verticalGradient(listOf(Color(0x59C9D2FF), Color(0x12FFFFFF))), shape)
+    else this.background(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x17FFFFFF))), shape)
+        .border(1.dp, Brush.verticalGradient(listOf(Color(0x73FFFFFF), Color(0x1FFFFFFF))), shape)

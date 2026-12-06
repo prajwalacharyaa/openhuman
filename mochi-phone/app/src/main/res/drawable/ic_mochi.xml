@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Mochi on its amber tile (used where a plain drawable icon is needed). -->
+<!-- Mochi's orb on its plum tile (used where a plain drawable icon is needed). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item><shape android:shape="rectangle"><solid android:color="#FFF4E5" /></shape></item>
+    <item><shape android:shape="rectangle"><solid android:color="#1A0F1F" /></shape></item>
     <item android:drawable="@drawable/ic_launcher_fg" />
 </layer-list>

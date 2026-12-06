@@ -116,7 +116,6 @@ internal fun TodayScreen(go: (String) -> Unit) {
     var unread by remember { mutableStateOf(Mochi.unreadInbox(ctx)) }
     var notes by remember { mutableStateOf(Mochi.inbox(ctx)) }
     var ram by remember { mutableStateOf("") }
-    var showLogins by remember { mutableStateOf(false) }
     var fixList by remember { mutableStateOf(fixes(ctx)) }
     var busy by remember { mutableStateOf(setOf<String>()) }
     var update by remember { mutableStateOf<JSONObject?>(null) }
@@ -125,7 +124,6 @@ internal fun TodayScreen(go: (String) -> Unit) {
     var onCall by remember { mutableStateOf(Call.active) }
     var muted by remember { mutableStateOf(Call.muted) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var tokens by remember { mutableStateOf<Map<String, Doing.Tokens>>(emptyMap()) }
     var team by remember { mutableStateOf(Agents.cached(ctx)) }
     var hiringWaiting by remember { mutableStateOf(0) }
     var showAllNeeds by remember { mutableStateOf(false) }
@@ -142,8 +140,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
         if (!Mochi.configured(ctx)) return
         io(scope, { Mochi.approvals(ctx) }, { reachFailed = true }) { approvals = it; reachFailed = false; asOf = System.currentTimeMillis() }
         io(scope, { Mochi.threads(ctx).take(3) }) { chats = it }
-        io(scope, { Mochi.ramLabel(ctx) }) { ram = it }
-        io(scope, { Doing.today(ctx) }) { tokens = it }
+        io(scope, { Mochi.ramLabel(ctx) }) { ram = it }   // keeps the login list fresh (the red warning above)
         io(scope, { Agents.load(ctx) }) { team = it }
         io(scope, { Agents.board(ctx).first.count { it.optString("status") == "waiting" } }) { hiringWaiting = it }
         unread = Mochi.unreadInbox(ctx)
@@ -185,10 +182,10 @@ internal fun TodayScreen(go: (String) -> Unit) {
                                 LineIcon(Icons2.Mic, c.muted, 20.dp)
                             }
                         }
-                        Box(Modifier.size(52.dp).clip(CircleShape).background(c.ink)
+                        Box(Modifier.size(52.dp).clip(CircleShape).background(Color.White)
                             .clickable(role = Role.Button) { go("settings") }.semantics { contentDescription = "You and settings" },
                             contentAlignment = Alignment.Center) {
-                            Text("D", style = Type.title, color = c.bg)
+                            LineIcon(Icons2.Person, app.mochi.phone.ui.OnWhite, 24.dp)
                         }
                     }
                     // greeting, the day, and how the server is
@@ -198,29 +195,11 @@ internal fun TodayScreen(go: (String) -> Unit) {
                         Text(greeting(), style = Type.display, color = c.ink)
                         Text(java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM")),
                             style = Type.small, color = c.muted)
-                        val stranger = Mochi.lastLogins.any { !it.optBoolean("yours") }
-                        Text(when {
-                            !configured -> "Set up Mochi to start"
-                            RingService.connected -> listOf("Connected", ram).filter { it.isNotEmpty() }.joinToString(" · ")
-                            else -> "Not connected"
-                        }, style = Type.small, color = if (stranger && RingService.connected) c.danger else c.muted,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { showLogins = !showLogins }
-                                .heightIn(min = 32.dp).padding(vertical = 6.dp))
-                        // tap the line: who is logged in to the server over SSH, from which device, since when
-                        if (showLogins && RingService.connected) {
-                            if (Mochi.lastLogins.isEmpty()) Text("Nobody is logged in over SSH.", style = Type.small, color = c.muted)
-                            Mochi.lastLogins.forEach { l ->
-                                val since = l.optString("since").split(" ").getOrNull(2)?.take(5) ?: ""
-                                Text("${l.optString("user")} from ${l.optString("from")}${if (since.isNotEmpty()) " since $since" else ""}" +
-                                    if (l.optBoolean("yours")) "" else "  (NOT one of your devices)",
-                                    style = Type.small, color = if (l.optBoolean("yours")) c.muted else c.danger)
-                            }
-                        }
-                        val gemini = Doing.geminiToday(ctx) + (if (onCall) Call.geminiTokens else 0)
-                        val used = tokens.entries.filter { it.value.total > 0 }.sortedByDescending { it.value.total }
-                            .map { "${it.key.replaceFirstChar { ch -> ch.uppercase() }} ${Doing.fmt(it.value.total)}" } +
-                            (if (gemini > 0) listOf("Gemini ≈${Doing.fmt(gemini)}") else emptyList())
-                        if (used.isNotEmpty()) Text("Today: " + used.joinToString(" · "), style = Type.small, color = c.muted)
+                        // only the greeting here (2026-12-06): RAM, storage, tokens and logins are in Home's Saturn popup.
+                        // A login from a device that isn't December's still shows, in red: that one can't wait for a tap.
+                        val strangers = Mochi.lastLogins.count { !it.optBoolean("yours") }
+                        if (strangers > 0 && RingService.connected) Text("⚠ $strangers unknown login${if (strangers > 1) "s" else ""} on the server: tap Saturn on Home",
+                            style = Type.small, color = c.danger)
                     }
                     }
                     if (configured && !RingService.connected) {
