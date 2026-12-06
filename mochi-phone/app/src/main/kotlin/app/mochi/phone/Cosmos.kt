@@ -715,9 +715,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                         .clickable(role = Role.Button) { go("today") }.padding(horizontal = Space.m, vertical = 10.dp))
                 Box(Modifier.size(Space.s))
             }
-            Box(Modifier.size(44.dp).clip(CircleShape).glassCard(c, CircleShape)
-                .clickable(role = Role.Button) { go("settings") }.semantics { contentDescription = "You and settings" },
-                contentAlignment = Alignment.Center) { LineIcon(Icons2.Person, c.ink, 22.dp) }
+            ProfileButton { go("settings") }
         }
 
         if (!onCall) {
@@ -975,6 +973,14 @@ private fun CallLine(who: String, text: String, mine: Boolean, newest: Boolean) 
         Text(text, style = Type.body.copy(fontSize = 16.sp, lineHeight = 23.sp), color = c.ink,
             maxLines = if (newest) 5 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
+}
+
+/** The "you" button, the same on both homes, top right: a person in a glass circle; opens Settings. */
+@Composable
+internal fun ProfileButton(onClick: () -> Unit) {
+    val c = LocalMochi.current
+    Box(Modifier.size(48.dp).clip(CircleShape).glassCard(c, CircleShape).clickable(role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = "You and settings" }, contentAlignment = Alignment.Center) { LineIcon(Icons2.Person, c.ink, 22.dp) }
 }
 
 // ---------------------------------------------------------------- a node's log

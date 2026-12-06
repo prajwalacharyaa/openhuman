@@ -1,5 +1,6 @@
 package app.mochi.phone
 
+import androidx.compose.ui.unit.sp
 import android.content.Intent
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
@@ -182,25 +183,20 @@ internal fun TodayScreen(go: (String) -> Unit) {
                                 LineIcon(Icons2.Mic, c.muted, 20.dp)
                             }
                         }
-                        Box(Modifier.size(52.dp).clip(CircleShape).background(Color.White)
-                            .clickable(role = Role.Button) { go("settings") }.semantics { contentDescription = "You and settings" },
-                            contentAlignment = Alignment.Center) {
-                            LineIcon(Icons2.Person, app.mochi.phone.ui.OnWhite, 24.dp)
-                        }
+                        ProfileButton { go("settings") }
                     }
-                    // greeting, the day, and how the server is
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                    app.mochi.phone.ui.Orb(Modifier.size(52.dp), busy = work != null)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(greeting(), style = Type.display, color = c.ink)
-                        Text(java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM")),
-                            style = Type.small, color = c.muted)
-                        // only the greeting here (2026-12-06): RAM, storage, tokens and logins are in Home's Saturn popup.
-                        // A login from a device that isn't December's still shows, in red: that one can't wait for a tap.
+                    // the greeting on one line, as on the canvas, then today in English and in Nepali (Bikram Sambat)
+                    Column(Modifier.padding(top = Space.s), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(greeting().substringBefore(','), style = Type.display.copy(fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-0.8).sp),
+                            color = c.ink, maxLines = 1, softWrap = false)
+                        val today = java.time.LocalDate.now()
+                        Text(today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")), style = Type.body, color = c.muted)
+                        NepaliDate.label(today)?.let { Text(it, style = Type.body, color = c.muted) }
+                        // RAM, storage, tokens and logins are in Home's Saturn popup (2026-12-06). A login from a device
+                        // that isn't December's still shows here, in red: that one can't wait for a tap.
                         val strangers = Mochi.lastLogins.count { !it.optBoolean("yours") }
                         if (strangers > 0 && RingService.connected) Text("⚠ $strangers unknown login${if (strangers > 1) "s" else ""} on the server: tap Saturn on Home",
                             style = Type.small, color = c.danger)
-                    }
                     }
                     if (configured && !RingService.connected) {
                         Glass(tint = c.stuck.copy(alpha = 0.16f)) {

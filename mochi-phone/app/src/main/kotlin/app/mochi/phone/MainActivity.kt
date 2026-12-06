@@ -163,20 +163,32 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun App(tab: String, setTab: (String) -> Unit) {
-    BackHandler(enabled = tab != "home") { setTab("home") }
+    // where Back goes (2026-12-06): to the page you came from, so a page opened from the other home returns there,
+    // not to the space home. The two homes themselves start the trail again.
+    val trail = androidx.compose.runtime.saveable.rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver(
+        save = { it.toList() }, restore = { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(it) } })) {
+        androidx.compose.runtime.mutableStateListOf<String>()
+    }
+    fun go(to: String) {
+        if (to == tab) return
+        if (to == "home" || to == "today") trail.clear() else trail.add(tab)
+        setTab(to)
+    }
+    fun back() { setTab(trail.removeLastOrNull() ?: "home") }
+    BackHandler(enabled = tab != "home") { back() }
     // "maps:memory" = the Maps screen on its Memory view
     val screen = tab.substringBefore(':')
     val view = tab.substringAfter(':', "")
     when (screen) {
-        "chats" -> ChatsScreen { setTab("home") }
-        "memory" -> MemoryScreen { setTab("home") }
-        "inbox" -> InboxScreen { setTab("home") }
-        "reminders" -> RemindersScreen { setTab("home") }
-        "maps" -> MapsHub(view.ifBlank { "work" }, go = setTab) { setTab("home") }
-        "command" -> CommandScreen(go = setTab) { setTab("home") }
-        "settings" -> SettingsScreen { setTab("home") }
-        "today" -> TodayScreen { setTab(it) }
-        else -> CosmosScreen { setTab(it) }
+        "chats" -> ChatsScreen { back() }
+        "memory" -> MemoryScreen { back() }
+        "inbox" -> InboxScreen { back() }
+        "reminders" -> RemindersScreen { back() }
+        "maps" -> MapsHub(view.ifBlank { "work" }, go = ::go) { back() }
+        "command" -> CommandScreen(go = ::go) { back() }
+        "settings" -> SettingsScreen { back() }
+        "today" -> TodayScreen { go(it) }
+        else -> CosmosScreen { go(it) }
     }
 }
 
