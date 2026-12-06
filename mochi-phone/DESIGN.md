@@ -1,5 +1,22 @@
 # Mochi phone: design
 
+## 2026-12-06: Liquid Glass colours again, Home stays in space
+December asked for the canvas's "Liquid Glass" colours everywhere (they replace the deep-space navy/blue of v112-v130).
+- **Colours** (`ui/Theme.kt` `DarkColors`): plum ground #1A0F1F, glows orange #FF8A3D / violet #8B5CFF / pink #FF4F8B,
+  white frosted glass (white 18%→9%, a white edge), white ink, muted white 75%, accent orange; a filled button is white
+  with #2A1420 text, the Talk button orange→pink (`AccentBrush`). Home's 3D figure, sky and Saturn use the same warm palette.
+- **Type: Inter** (as on the canvas), `res/font/inter.ttf`: Google Fonts' Inter variable font cut to Latin and weights
+  400-800 (86 KB). SIL Open Font License 1.1 (© The Inter Project Authors); other scripts fall back to the phone's font.
+- **Icon:** the canvas call orb, an orange light in a glass ring on plum (`ic_launcher_fg.xml`); one-colour version
+  `ic_stat_mochi.xml`.
+- **Home:** the person button (not a letter) opens Settings. Saturn's popup holds the server numbers (RAM, storage,
+  services, SSH logins, today's tokens) and **Switch home**, the way to the other home during a call. A node (Mochi, an
+  agent, an ability) opens its **whole log** as a bottom sheet: no buttons, one row per step with a ▸ that opens the
+  full text, the request and every line inside it. On a call the last three things said show as bubbles marked YOU /
+  MOCHI (or the agent), and the scene sits higher to leave them room.
+- **The other home** (`Today.kt`) starts with only the greeting and the date (a login from an unknown device still shows
+  in red).
+
 ## 2026-12-03: Liquid Glass (this replaces "Soft Bento" below where they differ)
 Chosen with December after two rounds of mockups (artboards kept in the Claude canvas "Mochi app redesign").
 - **Look.** A wallpaper of three soft glows (orange, violet, pink) under translucent glass panels with a thin bright
