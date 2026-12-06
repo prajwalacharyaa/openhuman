@@ -1,5 +1,6 @@
 package app.mochi.phone
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -808,7 +809,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
         } else {
             // on a call: the last few things said, each marked with who said it (You / Mochi / the agent), then the bar
             Column(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = 112.dp, start = Space.l, end = Space.l).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val lines = Call.said.filter { it.role != "system" && it.text.isNotBlank() }.takeLast(3)
                 val them = callAgent?.let { Agents.display(it, team) } ?: "Mochi"
                 lines.forEachIndexed { i, l -> CallLine(if (l.role == "user") "You" else them, l.text, l.role == "user", i == lines.lastIndex) }
@@ -963,22 +964,16 @@ private fun ServerSheet(tail: String?, connected: Boolean, probing: Boolean, ms:
     }
 }
 
-/** One thing said on a call: who said it in small capitals, then the words; December's on the right, Mochi's on the left.
- *  The newest is brightest and may run longer. */
+/** One thing said on a call, as a plain row (2026-12-06: rows, not chat bubbles): who said it in a short column on the
+ *  left (Mochi orange, You white), the words beside it. Older rows are dimmer and shorter; the newest may run longer. */
 @Composable
 private fun CallLine(who: String, text: String, mine: Boolean, newest: Boolean) {
     val c = LocalMochi.current
-    val shape = RoundedCornerShape(20.dp, 20.dp, if (mine) 6.dp else 20.dp, if (mine) 20.dp else 6.dp)
-    Row(Modifier.fillMaxWidth().alpha(if (newest) 1f else 0.6f), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-        Column(Modifier.widthIn(max = 320.dp).clip(shape)
-            .background(if (mine) Color(0x29FFFFFF) else Color(0x40FF8A3D), shape)
-            .border(1.dp, if (mine) Color(0x33FFFFFF) else Color(0x66FFB27A), shape)
-            .padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(who.uppercase(), style = Type.small.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp),
-                color = if (mine) c.muted else Color(0xFFFFD9BD))
-            Text(text, style = Type.body.copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium), color = c.ink,
-                maxLines = if (newest) 5 else 2, overflow = TextOverflow.Ellipsis)
-        }
+    Row(Modifier.fillMaxWidth().alpha(if (newest) 1f else 0.55f), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        Text(who, style = Type.small.copy(fontSize = 13.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold), maxLines = 1,
+            color = if (mine) c.muted else Color(0xFFFFB27A), modifier = Modifier.width(64.dp))
+        Text(text, style = Type.body.copy(fontSize = 16.sp, lineHeight = 23.sp), color = c.ink,
+            maxLines = if (newest) 5 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
 

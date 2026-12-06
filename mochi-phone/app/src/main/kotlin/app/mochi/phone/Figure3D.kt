@@ -144,7 +144,7 @@ private const val SKY_V = """#version 300 es
 void main() { vec2 p = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); }
 """
 
-/** Deep space: slow dust clouds with a faint band across them, three layers of stars at different depths that drift and
+/** Deep space: three soft glows (orange, violet, pink: the canvas's colours), three layers of stars at different depths that drift and
  *  shift as the figure turns (so the space has depth), and the figure's own aura and core light. */
 private const val SKY_F = """#version 300 es
 precision highp float;
@@ -152,11 +152,6 @@ uniform vec2 uRes; uniform float uTime; uniform float uDensity; uniform float uY
 uniform vec2 uCore; uniform float uCoreR; uniform float uAuraR; uniform float uK;
 out vec4 o;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float vnoise(vec2 p) {
-    vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float fbm(vec2 p) { float a = 0.5; float s = 0.0; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }
 vec3 stars(vec2 fc, float cell, float thr, float size, vec2 drift, float seed) {
     vec2 p = fc + drift;
     vec2 id = floor(p / cell);
@@ -175,13 +170,17 @@ void main() {
     vec2 fc = gl_FragCoord.xy;
     vec2 uv = fc / uRes;
     vec3 col = mix(vec3(0.050, 0.026, 0.060), vec3(0.085, 0.044, 0.098), uv.y);
-    vec2 q = uv * vec2(uRes.x / uRes.y, 1.0) * 2.2 + vec2(uTime * 0.004, -uTime * 0.002) + uYaw * 0.05;
-    float n1 = fbm(q);
-    float n2 = fbm(q * 2.1 + 7.3);
-    float band = exp(-pow((uv.x * 0.9 + uv.y * 0.55 - 0.75) * 2.6, 2.0));
-    col += vec3(0.13, 0.07, 0.26) * smoothstep(0.35, 0.85, n1) * (0.30 + 0.9 * band);
-    col += vec3(0.24, 0.09, 0.03) * smoothstep(0.40, 0.90, n2) * (0.20 + 0.7 * band);
-    col += vec3(0.14, 0.03, 0.08) * band * 0.7;
+    // 2026-12-06: the dust clouds (value noise) drew hard creases and grid lines once warm: now three soft glows, as on
+    // the canvas (orange top left, violet right, pink low), drifting very slowly, with a little grain against banding
+    vec2 a = vec2(uRes.x / uRes.y, 1.0);
+    vec2 pq = uv * a;
+    float drift = uTime * 0.03;
+    float g1 = exp(-pow(length(pq - vec2(0.10 + 0.03 * sin(drift), 0.86) * a) / 0.55, 2.0));
+    float g2 = exp(-pow(length(pq - vec2(1.02, 0.55 + 0.03 * cos(drift * 0.8)) * a) / 0.60, 2.0));
+    float g3 = exp(-pow(length(pq - vec2(0.18 + 0.03 * cos(drift * 0.6), 0.08) * a) / 0.55, 2.0));
+    col += vec3(1.0, 0.54, 0.24) * g1 * 0.22;
+    col += vec3(0.55, 0.36, 1.0) * g2 * 0.20;
+    col += vec3(1.0, 0.31, 0.55) * g3 * 0.16;
     float dd = uDensity;
     vec2 par = vec2(uYaw * 60.0, 0.0);
     col += stars(fc, 14.0 * dd, 0.90, 0.9 * dd, vec2(uTime * 1.5, uTime * 0.6) + par * 0.3, 0.0) * 0.7;
@@ -192,6 +191,7 @@ void main() {
     col += vec3(0.24, 0.09, 0.05) * uK * exp(-pow(da / uAuraR, 2.0) * 2.5);
     col += vec3(1.0, 0.55, 0.28) * uK * exp(-pow(da / uCoreR, 2.0) * 2.0) * 0.55;
     col += vec3(1.0, 0.9, 0.8) * uK * exp(-pow(da / (uCoreR * 0.35), 2.0) * 2.0) * 0.45;
+    col += (hash(fc + fract(uTime) * 61.0) - 0.5) / 255.0;   // grain: no visible steps in the soft gradients
     o = vec4(col, 1.0);
 }
 """
