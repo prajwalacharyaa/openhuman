@@ -392,29 +392,12 @@ internal fun TodayScreen(go: (String) -> Unit) {
                 }
             }
         }
-        // the bar: a call in progress above it, then Today · Talk · Maps
-        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = Space.xl, vertical = Space.m),
-            verticalArrangement = Arrangement.spacedBy(Space.s)) {
-            if (onCall) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                    Box(Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(26.dp)).background(Color(0xFF2E9D5B))
-                        .clickable(role = Role.Button) { go("home") }
-                        .semantics { contentDescription = "Back to the call" }, contentAlignment = Alignment.Center) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                            LineIcon(Icons2.Phone, Color.White)
-                            Text("Back to call", style = Type.title, color = Color.White)
-                        }
-                    }
-                    RoundButton(if (muted) Icons2.MicOff else Icons2.Mic, if (muted) "Unmute" else "Mute",
-                        if (muted) c.ink else c.field, if (muted) c.bg else c.ink, 52.dp) {
-                        if (Call.frozen) Call.unfreeze() else Call.muted = !Call.muted
-                        muted = Call.muted || Call.frozen
-                    }
-                    RoundButton(Icons2.HangUp, "Hang up", c.danger, Color.White, 52.dp) { Call.end(); onCall = false }
-                }
-            }
-            FloatingNav("today", go = go, talk = { HomeTalk.pending = true; go("home") }, modifier = Modifier.fillMaxWidth())
-        }
+        // the bar, one row: Home · Talk · Chats, or on a call Back to call · Mute · End
+        FloatingNav("today", go = go, talk = { HomeTalk.pending = true; go("home") },
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = Space.xl, vertical = Space.m).fillMaxWidth(),
+            onCall = onCall, muted = muted,
+            mute = { if (Call.frozen) Call.unfreeze() else Call.muted = !Call.muted; muted = Call.muted || Call.frozen },
+            end = { Call.end(); onCall = false })
     }
 
     // an email or a post asks once more: it goes out to other people

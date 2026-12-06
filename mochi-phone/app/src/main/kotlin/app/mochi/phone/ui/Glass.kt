@@ -172,39 +172,44 @@ fun Chip(text: String, bg: Color, ink: Color, modifier: Modifier = Modifier) {
 }
 
 /**
- * The bottom bar: three places, Today · Talk · Maps, floating over the content as one glass pill. The round Talk
- * button in the middle calls Mochi (or goes back to the call). Settings is the avatar at the top of Today.
+ * The bottom bar, one row (2026-12-06: no Maps, and no second row during a call). Off a call: Home · Talk · Chats, the
+ * round Talk button in the middle starts a call. On a call: Back to call · Mute/Unmute in the middle · End.
  */
 @Composable
-fun FloatingNav(selected: String, go: (String) -> Unit, talk: () -> Unit, modifier: Modifier = Modifier) {
+fun FloatingNav(selected: String, go: (String) -> Unit, talk: () -> Unit, modifier: Modifier = Modifier,
+                onCall: Boolean = false, muted: Boolean = false, mute: () -> Unit = {}, end: () -> Unit = {}) {
     val c = LocalMochi.current
     val shape = RoundedCornerShape(36.dp)
     Glass(modifier, shape = shape, padding = 6.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            NavItem("Home", Icons2.Home, selected == "today", Modifier.weight(1f)) { go("home") }
+            if (onCall) NavItem("Back to call", Icons2.Phone, true, Modifier.weight(1f), tint = c.ok) { go("home") }
+            else NavItem("Home", Icons2.Home, selected == "today", Modifier.weight(1f)) { go("home") }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                val label = if (!onCall) "Talk to Mochi" else if (muted) "Unmute" else "Mute"
                 Box(Modifier.size(58.dp).shadow(14.dp, CircleShape, ambientColor = c.coral, spotColor = c.coral)
-                    .clip(CircleShape).background(AccentBrush).clickable(role = Role.Button, onClick = talk)
-                    .semantics { contentDescription = "Talk to Mochi" }, contentAlignment = Alignment.Center) {
-                    LineIcon(Icons2.Mic, Color.White, 26.dp)
+                    .clip(CircleShape).then(if (onCall && muted) Modifier.background(Color.White) else Modifier.background(AccentBrush))
+                    .clickable(role = Role.Button, onClick = if (onCall) mute else talk)
+                    .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+                    LineIcon(if (onCall && muted) Icons2.MicOff else Icons2.Mic, if (onCall && muted) OnWhite else Color.White, 26.dp)
                 }
             }
-            NavItem("Maps", Icons2.Map, selected == "maps", Modifier.weight(1f)) { go("maps") }
+            if (onCall) NavItem("End", Icons2.HangUp, true, Modifier.weight(1f), tint = c.danger, onClick = end)
+            else NavItem("Chats", Icons2.Chat, selected == "chats", Modifier.weight(1f)) { go("chats") }
         }
     }
 }
 
 @Composable
 private fun NavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, modifier: Modifier,
-                    onClick: () -> Unit) {
+                    tint: Color? = null, onClick: () -> Unit) {
     val c = LocalMochi.current
     Column(modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp))
-        .then(if (on) Modifier.background(c.field) else Modifier)
+        .then(if (on && tint == null) Modifier.background(c.field) else Modifier)
         .selectable(selected = on, role = Role.Tab, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center) {
-        LineIcon(icon, if (on) c.ink else c.muted, 22.dp)
-        Text(label, style = Type.small.copy(fontWeight = if (on) Type.strong else null), color = if (on) c.ink else c.muted)
+        LineIcon(icon, tint ?: if (on) c.ink else c.muted, 22.dp)
+        Text(label, style = Type.small.copy(fontWeight = if (on) Type.strong else null), color = tint ?: if (on) c.ink else c.muted, maxLines = 1)
     }
 }
 
