@@ -85,6 +85,7 @@ val AccentBrush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color
 val OnWhite = Color(0xFF2A1420)
 
 /** Inter, as on the canvas: one variable file (weights 400-800, Latin, 86 KB); other scripts fall back to the phone's font. */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 val Inter = androidx.compose.ui.text.font.FontFamily(
     listOf(400, 500, 600, 700, 800).map { w ->
         androidx.compose.ui.text.font.Font(app.mochi.phone.R.font.inter, androidx.compose.ui.text.font.FontWeight(w),

@@ -795,7 +795,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Ask Mochi" })
                         }
                         val sendIt = ask.isNotBlank()
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(AccentBrush)
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(app.mochi.phone.ui.AccentBrush)
                             .clickable(role = Role.Button) {
                                 if (sendIt) { MainActivity.openChat(ctx, text = ask.trim(), send = true); ask = "" } else talk()
                             }.semantics { contentDescription = if (sendIt) "Send" else "Talk to Mochi" }, contentAlignment = Alignment.Center) {
