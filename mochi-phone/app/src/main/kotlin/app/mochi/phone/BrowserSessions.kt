@@ -61,6 +61,9 @@ internal fun BrowserSessionsScreen(close: () -> Unit) {
     var sessions by remember { mutableStateOf<List<JSONObject>?>(null) }
     var error by remember { mutableStateOf("") }
     var ending by remember { mutableStateOf<JSONObject?>(null) }
+    var watchers by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var unwatching by remember { mutableStateOf<String?>(null) }
+    fun list(o: JSONObject) = o.optJSONArray("watchers")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
     // the list, every 2 s while this page is open
     WhileVisible {
         while (true) {
@@ -68,6 +71,7 @@ internal fun BrowserSessionsScreen(close: () -> Unit) {
                 error = ""
                 sessions = if (st.optBoolean("active")) listOf(st) else emptyList()
             }
+            io(this, { LiveBrowser.get(ctx, "/live/watchers") }, { }) { watchers = list(it) }
             delay(2_000)
         }
     }
@@ -90,6 +94,46 @@ internal fun BrowserSessionsScreen(close: () -> Unit) {
                     end = { ending = s }) }
             }
         }
+        // the pages Mochi checks for something new (mochi-browse watcher-add): plain code on the server, no AI
+        if (watchers.isNotEmpty()) {
+            Text("WATCHING", style = Type.small.copy(fontWeight = Type.strong), color = c.muted,
+                modifier = Modifier.padding(top = Space.l, bottom = Space.s))
+            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                watchers.forEach { w ->
+                    Glass(Modifier.fillMaxWidth(), padding = Space.m) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                            StateDot(if (w.optString("error").isNotBlank()) Phase.Needs else Phase.Live)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(w.optString("name"), style = Type.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val last = w.optLong("last_check").takeIf { it > 0 }?.let {
+                                    java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.ENGLISH).format(java.util.Date(it * 1000)) }
+                                Text(listOf("every ${w.optInt("every")} min",
+                                    if (w.optString("then") == "call") "calls you" else "tells you",
+                                    last?.let { "checked $it" } ?: "not checked yet",
+                                    w.optString("error")).filter { it.isNotBlank() }.joinToString(" · "),
+                                    style = Type.small, color = if (w.optString("error").isNotBlank()) c.danger else c.muted,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            RowButton(Icons2.Open, "Open the page", c.ink) {
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(w.optString("url"))))
+                            }
+                            RowButton(Icons2.Close, "Stop watching", c.danger) { unwatching = w.optString("name") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    unwatching?.let { name ->
+        AlertDialog(onDismissRequest = { unwatching = null },
+            title = { Text("Stop watching $name?") },
+            text = { Text("Mochi stops checking this page for new things.") },
+            confirmButton = { TextButton({
+                unwatching = null
+                io(scope, { LiveBrowser.post(ctx, "/live/watchers", JSONObject().put("remove", name)) },
+                    { error = "Couldn't stop it: ${Room.friendly(it)}" }) { watchers = list(it) }
+            }) { Text("Stop", color = c.danger) } },
+            dismissButton = { TextButton({ unwatching = null }) { Text("Keep it") } })
     }
     ending?.let { s ->
         AlertDialog(onDismissRequest = { ending = null },
