@@ -171,6 +171,11 @@ pub(crate) fn live_config(
             {
                 live.provider_options["setup"] = setup;
             }
+            // December's turn is ended by voice/live/turn.rs when Smart Turn says they finished: Gemini's own
+            // timer becomes the slower fallback
+            if super::turn::url().is_some() {
+                super::turn::lengthen_silence(&mut live.provider_options["setup"]);
+            }
         }
         LIVE_PROVIDER_SARVAM => {
             live.system_instruction = Some(system_instruction.to_string());

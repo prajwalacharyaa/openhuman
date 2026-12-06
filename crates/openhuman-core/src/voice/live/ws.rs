@@ -15,7 +15,7 @@ use std::time::Duration;
 use axum::extract::ws::{Message, WebSocket};
 use bytes::Bytes;
 use futures::{SinkExt, StreamExt};
-use tinyagents_live::tinyliveagents::{CloseReason, LiveEvent};
+use tinyagents_live::tinyliveagents::{ClientCommand, CloseReason, LiveEvent};
 use tinyagents_live::LiveAgentEvent;
 
 use super::error::LiveVoiceError;
@@ -314,6 +314,14 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     let mut handed_searches: std::collections::HashSet<String> = std::collections::HashSet::new();
     // the wait while Claude works: a short line at 15 s and at 40 s (waiting.rs)
     let mut waiting = super::waiting::Waiting::default();
+    // has December finished talking: Smart Turn's verdict ends the turn sooner than Gemini's timer (turn.rs)
+    let turn_url = super::turn::url().filter(|_| {
+        matches!(provider.as_str(), crate::config::schema::voice_live::LIVE_PROVIDER_GEMINI
+            | crate::config::schema::voice_live::LIVE_PROVIDER_GEMINI_HOSTED)
+    });
+    let mut turn = super::turn::Turn::new(input_rate);
+    let turn_client = reqwest::Client::new();
+    let (turn_tx, mut turn_rx) = tokio::sync::mpsc::channel::<(u64, Result<f32, String>, Duration)>(8);
     loop {
         tokio::select! {
             incoming = stream.next() => {
@@ -338,6 +346,23 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         last_client_audio = std::time::Instant::now();
                         if timing_on {
                             timing.on_client_audio(&pcm, std::time::Instant::now());
+                        }
+                        if let Some(url) = &turn_url {
+                            match turn.audio(&pcm, std::time::Instant::now()) {
+                                Some(super::turn::Action::Ask { id, pcm }) => {
+                                    let (tx, client, url) = (turn_tx.clone(), turn_client.clone(), url.clone());
+                                    tokio::spawn(async move {
+                                        let started = std::time::Instant::now();
+                                        let p = super::turn::ask(&client, &url, input_rate, pcm).await;
+                                        let _ = tx.send((id, p, started.elapsed())).await;
+                                    });
+                                }
+                                Some(super::turn::Action::End(why)) => {
+                                    tracing::info!(session_id, ?why, "{LOG_PREFIX} turn: December finished, answering now");
+                                    let _ = sender.send(ClientCommand::ActivityEnd).await;
+                                }
+                                None => {}
+                            }
                         }
                         sender.send_audio(pcm).await
                     }
@@ -375,6 +400,19 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                 };
                 if result.is_err() {
                     tracing::debug!(session_id, "{LOG_PREFIX} provider session already closed");
+                }
+            }
+            Some((id, p, took)) = turn_rx.recv() => {
+                match &p {
+                    Ok(p) => tracing::info!(session_id, p, took_ms = took.as_millis() as u64, nepali = turn.is_nepali(),
+                        "{LOG_PREFIX} turn check: {}", if turn.is_nepali() {
+                            "a Nepali turn: the old timing ends it (the verdict is only logged)"
+                        } else if *p >= super::turn::FINISHED { "finished" } else { "not finished: waiting for more" }),
+                    Err(error) => tracing::warn!(session_id, %error, "{LOG_PREFIX} turn check failed: the old timing ends this turn"),
+                }
+                if let Some(super::turn::Action::End(why)) = turn.verdict(id, p.ok(), std::time::Instant::now()) {
+                    tracing::info!(session_id, ?why, "{LOG_PREFIX} turn: December finished, answering now");
+                    let _ = sender.send(ClientCommand::ActivityEnd).await;
                 }
             }
             chat = chat_events.recv() => {
@@ -523,6 +561,12 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     if let Some(record) = step.and_then(|s| timing.on_event(s, std::time::Instant::now())) {
                         tracing::info!(session_id, ?record, "{LOG_PREFIX} timing");
                     }
+                }
+                match &event {
+                    LiveAgentEvent::Live(LiveEvent::Audio(_) | LiveEvent::ToolCall(_)) => turn.agent_audio(),
+                    LiveAgentEvent::Live(LiveEvent::InputTranscript { text, .. }) => turn.heard(text),
+                    LiveAgentEvent::Live(LiveEvent::TurnComplete { .. } | LiveEvent::Interrupted) => turn.agent_done(),
+                    _ => {}
                 }
                 match &event {
                     LiveAgentEvent::Live(LiveEvent::Audio(_)) => {

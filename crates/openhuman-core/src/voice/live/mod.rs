@@ -11,6 +11,7 @@
 //!   (`http-server` builds only).
 //! - [`persist`]: final transcripts are saved into the thread.
 //! - [`timing`]: optional per-turn timing records (`OPENHUMAN_VOICE_TIMING=1`).
+//! - [`turn`]: ends December's turn when Smart Turn (mochi-turn) says they finished (`OPENHUMAN_SMART_TURN_URL`).
 //! - [`ops`] / [`schemas`]: the `voice.live_*` RPCs (catalogue, settings,
 //!   provider test).
 //!
@@ -28,6 +29,7 @@ mod providers;
 pub mod schemas;
 mod session;
 mod table;
+mod turn;
 mod quiet;
 #[cfg(feature = "http-server")]
 mod waiting;
