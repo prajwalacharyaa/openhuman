@@ -1,5 +1,6 @@
 package app.mochi.phone
 
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.unit.sp
@@ -1027,7 +1028,9 @@ private fun LogSheet(title: String, color: Color, state: String, connected: Bool
     val clock = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
     fun dayOf(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
     fun timeOf(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).format(clock)
+    // statusBarsPadding: pulled all the way up, the sheet stops below the clock and battery line (2026-12-06)
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = close, sheetState = sheetState, containerColor = Color(0xFA1E1223),
+        modifier = Modifier.statusBarsPadding(),
         contentColor = c.ink, scrimColor = Color(0x8C000000), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(40.dp, 4.dp).clip(CircleShape).background(c.line)) }) {
         // the head: its light, its name, what it's doing, how many steps
