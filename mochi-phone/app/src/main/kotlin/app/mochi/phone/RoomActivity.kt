@@ -1,5 +1,8 @@
 package app.mochi.phone
 
+import app.mochi.phone.ui.LineIcon
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -296,7 +299,7 @@ private fun ListPane(onOpen: (String) -> Unit, onAsk: () -> Unit) {
 
     Refreshable({ load() }, Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.s),
-        verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        verticalArrangement = Arrangement.spacedBy(Space.s)) {
         item {
             Text("Your business decisions, argued out by an advisory board built from Bezos, Paul Graham, Hormozi, " +
                 "Buffett and others. You get a scored verdict, the dissent and next steps.", style = Type.small, color = c.muted)
@@ -321,22 +324,30 @@ private fun ListPane(onOpen: (String) -> Unit, onAsk: () -> Unit) {
             Text("No meetings yet. Put a decision to the room, or say \"put this in the room\" to Mochi.",
                 style = Type.body, color = c.muted)
         }
-        itemsIndexed(sessions, key = { i, it -> "$i-${it.optString("id")}" }) { _, s ->
-            Card(onClick = { onOpen(s.optString("id")) }) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                    VerdictChip(s.optString("label"))
-                    Spacer(Modifier.weight(1f))
-                    Text("${s.optString("date")} · ${if (s.optString("mode") == "full") "full room" else "room"}",
-                        style = Type.small, color = c.muted)
-                }
-                Text(s.optString("title"), style = Type.title, color = c.ink)
-                if (s.optString("call").isNotBlank())
-                    Text(s.optString("call"), style = Type.small, color = c.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Row {   // the advisors at the table, slightly overlapping
-                    s.optJSONArray("seats").strings().forEachIndexed { i, seat ->
-                        Box(Modifier.offset(x = (-8 * i).dp)) { Portrait(seat, seat, Color(0xFF8A94A6), 28.dp) }
+        if (sessions.isNotEmpty()) item {
+            Text("PAST DECISIONS", style = Type.small.copy(fontWeight = FontWeight.Bold), color = c.muted, modifier = Modifier.padding(top = Space.s))
+        }
+        // one row per meeting (2026-12-06): verdict, title, date; ↗ opens the Room in the phone's browser (the Room is
+        // kept exactly as upstream, so a meeting there is under History); a tap opens it here
+        itemsIndexed(sessions, key = { i, it -> "$i-${it.optString("id")}" }) { i, s ->
+            Column {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { onOpen(s.optString("id")) }
+                    .heightIn(min = 64.dp).padding(start = Space.xs, top = Space.s, bottom = Space.s),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(s.optString("title"), style = Type.body.copy(fontWeight = FontWeight.SemiBold), color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                            VerdictChip(s.optString("label"))
+                            Text("${s.optString("date")} · ${if (s.optString("mode") == "full") "full room" else "room"}", style = Type.small, color = c.muted)
+                        }
+                    }
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(c.field).clickable(role = Role.Button) {
+                        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://${Mochi.host(ctx)}:8453")))
+                    }.semantics { contentDescription = "Open the Room in your phone's browser" }, contentAlignment = Alignment.Center) {
+                        LineIcon(Icons2.Open, c.ink, 20.dp)
                     }
                 }
+                if (i < sessions.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line.copy(alpha = 0.35f)))
             }
         }
     }

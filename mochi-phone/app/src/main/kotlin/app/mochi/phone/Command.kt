@@ -109,6 +109,7 @@ internal fun CommandScreen(go: (String) -> Unit, onBack: () -> Unit) {
     place("Server map", "what runs and what sleeps", "Open", "server services ram storage disk map") { go("maps:server") }
     place("Project maps", "how each project's parts connect", "Open", "projects code maps graphify") { go("maps:projects") }
     place("Shares", "portfolio and market", "Open", "shares portfolio market stocks samir trading holdings") { AppNav.open(ctx, "trading", "") }
+    place("Mochi's browser", "sessions running on the server, live", "Open", "browser live session tab web") { go("browser") }
     place("Books", "your library", "Open", "books library reading") { open(BooksActivity::class.java) }
     place("Room", "business decisions argued out", "Open", "room meeting debate decisions") { open(RoomActivity::class.java) }
     place("Phone abilities", "what Mochi may do on the phone", "Open", "abilities phone permissions control") { AppNav.open(ctx, "abilities", "") }

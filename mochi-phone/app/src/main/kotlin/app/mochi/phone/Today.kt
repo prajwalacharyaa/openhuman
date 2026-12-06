@@ -359,6 +359,7 @@ internal fun TodayScreen(go: (String) -> Unit) {
                     SectionLabel("More")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                         PlaceTag("Decision room", Color(0xFFFFB27A)) { AppNav.open(ctx, "room", "") }
+                        PlaceTag("Browser", Color(0xFF6FB6FF)) { go("browser") }
                         PlaceTag("Portfolio", Color(0xFF7FE3D9)) { AppNav.open(ctx, "trading", "") }
                         PlaceTag("Books", Color(0xFFB59CFF)) { AppNav.open(ctx, "books", "") }
                         PlaceTag("GitHub", Color(0xFFDADCF0)) {

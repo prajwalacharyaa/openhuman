@@ -191,6 +191,7 @@ private fun App(tab: String, setTab: (String) -> Unit) {
         "maps" -> MapsHub(view.ifBlank { "work" }, go = ::go) { back() }
         "command" -> CommandScreen(go = ::go) { back() }
         "settings" -> SettingsScreen { back() }
+        "browser" -> BrowserSessionsScreen { back() }
         "today" -> TodayScreen { go(it) }
         else -> CosmosScreen { go(it) }
     }

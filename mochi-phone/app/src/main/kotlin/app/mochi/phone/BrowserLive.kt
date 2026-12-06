@@ -144,13 +144,33 @@ private fun LivePage(url: String, created: (android.webkit.WebView) -> Unit, sim
     val host = android.net.Uri.parse(url).host
     var failed by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().wallpaper(c).systemBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.xs),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-            Text("Mochi's browser", style = Type.body.copy(fontWeight = Type.strong), color = c.ink, modifier = Modifier.weight(1f))
-            Text("Simple view", style = Type.small, color = c.violetInk,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { simple() }.padding(Space.xs))
-            Text("Close", style = Type.small, color = c.violetInk,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { close() }.padding(Space.xs))
+        // back, the site, and the page's layout: phone or laptop (the live page keeps the choice) (2026-12-06)
+        val ctx = LocalContext.current
+        var web by remember { mutableStateOf<android.webkit.WebView?>(null) }
+        var laptop by remember { mutableStateOf(ctx.getSharedPreferences("mochi", Context.MODE_PRIVATE).getBoolean("live_laptop", false)) }
+        var site by remember { mutableStateOf("") }
+        LaunchedEffect(Unit) { while (true) { runCatching { withContext(Dispatchers.IO) { LiveBrowser.get(ctx, "/live/status") } }
+            .getOrNull()?.let { site = it.optString("site").ifBlank { it.optString("purpose") } }; delay(5_000) } }
+        fun setView(want: Boolean) {
+            laptop = want
+            ctx.getSharedPreferences("mochi", Context.MODE_PRIVATE).edit().putBoolean("live_laptop", want).apply()
+            web?.evaluateJavascript("try{ if (laptop !== $want) document.getElementById('view').click(); }catch(e){}", null)
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.s),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            app.mochi.phone.ui.RoundButton(app.mochi.phone.ui.Icons2.Back, "Back", c.field, c.ink, 44.dp) { close() }
+            Column(Modifier.weight(1f)) {
+                Text(site.ifBlank { "Mochi's browser" }, style = Type.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Live", style = Type.small, color = c.ok)
+            }
+            // the layout switch: two halves of one pill
+            Row(Modifier.clip(RoundedCornerShape(22.dp)).background(c.field)) {
+                listOf(false to "Phone", true to "Laptop").forEach { (v, label) ->
+                    Text(label, style = Type.small.copy(fontWeight = Type.strong), color = if (laptop == v) app.mochi.phone.ui.OnWhite else c.ink,
+                        modifier = Modifier.clip(RoundedCornerShape(22.dp)).background(if (laptop == v) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable(role = Role.Button) { setView(v) }.padding(horizontal = 14.dp, vertical = 10.dp))
+                }
+            }
         }
         if (failed.isNotEmpty()) {
             Text("The live page didn't open ($failed): showing the simple view.", style = Type.small, color = c.muted,
@@ -166,6 +186,10 @@ private fun LivePage(url: String, created: (android.webkit.WebView) -> Unit, sim
                 settings.mediaPlaybackRequiresUserGesture = false
                 settings.setSupportMultipleWindows(false)
                 webViewClient = object : android.webkit.WebViewClient() {
+                    // the layout chosen in the app, applied once the live page is ready
+                    override fun onPageFinished(view: android.webkit.WebView, u: String?) {
+                        view.evaluateJavascript("try{ if (laptop !== $laptop) document.getElementById('view').click(); }catch(e){}", null)
+                    }
                     override fun shouldOverrideUrlLoading(view: android.webkit.WebView, req: android.webkit.WebResourceRequest) =
                         req.url.host != host   // only the server's own page; nothing else opens in here
                     override fun onReceivedError(view: android.webkit.WebView, req: android.webkit.WebResourceRequest,
@@ -177,7 +201,7 @@ private fun LivePage(url: String, created: (android.webkit.WebView) -> Unit, sim
                         if (req.isForMainFrame && res.statusCode >= 400) failed = "HTTP ${res.statusCode}"
                     }
                 }
-                created(this)
+                created(this); web = this
                 loadUrl(url)
             }
         })
