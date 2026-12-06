@@ -202,7 +202,7 @@ private fun LivePage(url: String, created: (android.webkit.WebView) -> Unit, sim
                     }
                 }
                 created(this); web = this
-                loadUrl(url)
+                loadUrl(if ("?" in url) "$url&app=1" else "$url?app=1")   // the page's compact layout, inside the app
             }
         })
     }
