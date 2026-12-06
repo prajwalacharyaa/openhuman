@@ -1,5 +1,12 @@
 package app.mochi.phone
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.combinedClickable
 import app.mochi.phone.ui.glassCard
 
 import app.mochi.phone.ui.rail
@@ -180,7 +187,7 @@ private fun SelectionBar(count: Int, verb: String, onAll: () -> Unit, onDelete: 
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun ChatsScreen(onBack: () -> Unit) {
     val teamCtx = LocalContext.current
@@ -217,39 +224,64 @@ internal fun ChatsScreen(onBack: () -> Unit) {
         }) {
             if (selecting) SelectionBar(selected.size, "Delete", { selected = shown.map { it.optString("id") }.toSet() },
                 { confirm = true }, { selected = emptySet() })
-            else Field(query, { query = it }, "Search chats", Modifier.fillMaxWidth().padding(horizontal = Space.l), singleLine = true)
-            if (error.isNotEmpty()) Text(error, style = Type.small, color = c.danger, modifier = Modifier.padding(Space.l))
+            if (error.isNotEmpty()) Text(error, style = Type.small, color = c.danger, modifier = Modifier.padding(horizontal = Space.l))
+            // the search box slides away as the list moves up and comes back as soon as it moves down (2026-12-06)
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val barPx = with(density) { 68.dp.toPx() }
+            var barOffset by remember { mutableFloatStateOf(0f) }
+            val quickReturn = remember {
+                object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                    override fun onPreScroll(available: androidx.compose.ui.geometry.Offset,
+                                             source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                        barOffset = (barOffset + available.y).coerceIn(-barPx, 0f)
+                        return androidx.compose.ui.geometry.Offset.Zero
+                    }
+                }
+            }
             Refreshable({ load() }, Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                if (!loaded && error.isEmpty()) item { Text("Loading…", style = Type.body, color = c.muted) }
+            Box(Modifier.fillMaxSize().nestedScroll(quickReturn).clipToBounds()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.l, end = Space.l, top = if (selecting) Space.s else 68.dp, bottom = Space.xxl)) {
+                if (!loaded && error.isEmpty()) item { Text("Loading…", style = Type.body, color = c.muted, modifier = Modifier.padding(Space.s)) }
                 if (loaded && shown.isEmpty()) item {
-                    Text(if (query.isBlank()) "No chats yet." else "No chat matches \"$query\".", style = Type.body, color = c.muted)
+                    Text(if (query.isBlank()) "No chats yet." else "No chat matches \"$query\".", style = Type.body, color = c.muted, modifier = Modifier.padding(Space.s))
                 }
-                if (loaded && shown.isNotEmpty() && !selecting) item {
-                    Text("Swipe a chat to delete it, or hold one to pick several.", style = Type.small, color = c.muted)
-                }
-                items(shown, key = { it.optString("id") }) { t ->
+                itemsIndexed(shown, key = { _, t -> t.optString("id") }) { i, t ->
                     val id = t.optString("id")
                     val current = id == Mochi.thread(ctx)
-                    SwipeRow(selecting, id in selected, "Delete", onDelete = { remove(listOf(t)) },
-                        onToggle = { selected = if (id in selected) selected - id else selected + id },
-                        onOpen = { MainActivity.openChat(ctx, id) }) {
-                        // a chat with one of Mochi's agents shows its face and name
-                        val owner = Mochi.agentOf(t)
-                        val agentInfo = owner?.let { o -> team.firstOrNull { it.name == o } }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                            // every chat has its light: Mochi's blue, or the agent's colour
-                            Mascot(Modifier.size(38.dp), mood = if (current) Mood.Speaking else Mood.Idle, look = agentInfo?.look,
+                    val picked = id in selected
+                    val owner = Mochi.agentOf(t)
+                    val agentInfo = owner?.let { o -> team.firstOrNull { it.name == o } }
+                    // one plain row: the chat's light, its title (what it was about) and when, and Delete on the right
+                    Column {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(if (picked) c.coral.copy(alpha = 0.18f) else Color.Transparent)
+                            .combinedClickable(
+                                onClick = { if (selecting) selected = if (picked) selected - id else selected + id else MainActivity.openChat(ctx, id) },
+                                onLongClick = { selected = if (picked) selected - id else selected + id })
+                            .heightIn(min = 64.dp).padding(start = Space.s, top = Space.s, bottom = Space.s),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                            Mascot(Modifier.size(34.dp), mood = if (current) Mood.Speaking else Mood.Idle, look = agentInfo?.look,
                                 label = owner?.let { Agents.display(it, team) } ?: "Mochi")
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(t.optString("title").ifBlank { "Conversation" }, style = Type.body.copy(fontWeight = Type.strong),
-                                    color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text((owner?.let { Agents.display(it, team) + " · " } ?: "") + ago(t.optString("lastMessageAt")) +
                                     if (current) " · current" else "", style = Type.small, color = c.muted)
                             }
+                            if (!selecting) Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { remove(listOf(t)) }
+                                .semantics { contentDescription = "Delete this chat" }, contentAlignment = Alignment.Center) {
+                                LineIcon(Icons2.Trash, c.muted, 20.dp)
+                            }
                         }
+                        if (i < shown.lastIndex) Box(Modifier.fillMaxWidth().padding(start = 54.dp).height(1.dp).background(c.line.copy(alpha = 0.35f)))
                     }
                 }
+            }
+            if (!selecting) Box(Modifier.fillMaxWidth().height(68.dp).graphicsLayer { translationY = barOffset }
+                .background(Brush.verticalGradient(listOf(c.bg, c.bg, c.bg.copy(alpha = 0f))))
+                .padding(horizontal = Space.l, vertical = Space.s)) {
+                Field(query, { query = it }, "Search chats", Modifier.fillMaxWidth(), singleLine = true)
+            }
             }
             }
         }
