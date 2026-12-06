@@ -875,7 +875,7 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
                 connected, team, { logCore() }) { sheet = Sheet.None }
             Sheet.Agent -> picked?.let { a ->
                 LogSheet(a.display, a.color, if (connected && Agents.working(a.name, now)) "working" else "resting", connected, team,
-                    { logAgent(a.name) }, subtitle = a.role) { sheet = Sheet.None }
+                    { logAgent(a.name) }, subtitle = a.role, open = { sheet = Sheet.None; AgentsActivity.open(ctx, a.name) }) { sheet = Sheet.None }
             }
             Sheet.Lane -> lane?.let { n ->
                 LogSheet(n.label, n.color, if (connected && Doing.events.lastOrNull { it.lane == n.lane && it.kind == "step" }?.let { now - it.at < Doing.BUSY_MS } == true) "in use" else "idle",
@@ -1015,14 +1015,14 @@ private fun logLane(lane: String): List<LogRow> {
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun LogSheet(title: String, color: Color, state: String, connected: Boolean, team: List<Agents.Agent>, rows: () -> List<LogRow>,
-                     subtitle: String = "", close: () -> Unit) {
+                     subtitle: String = "", open: (() -> Unit)? = null, close: () -> Unit) {
     val c = LocalMochi.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheetState = androidx.compose.material3.rememberModalBottomSheetState()
     @Suppress("UNUSED_VARIABLE") val changes = Doing.events.size   // read here, so the log follows the feed live
     val list = rows()
-    val open = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    val opened = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     val more = remember { androidx.compose.runtime.mutableStateMapOf<String, List<Doing.Event>>() }
     val day = java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM")
     val clock = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
@@ -1042,6 +1042,9 @@ private fun LogSheet(title: String, color: Color, state: String, connected: Bool
                 Text(listOf(state, subtitle, "${list.size} step${if (list.size == 1) "" else "s"}").filter { it.isNotBlank() }.joinToString(" · "),
                     style = Type.small, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            // an agent's own page (its jobs, schedule, chat), top right of the sheet
+            if (open != null) Box(Modifier.size(44.dp).clip(CircleShape).glassCard(c, CircleShape).clickable(role = Role.Button, onClick = open)
+                .semantics { contentDescription = "Open $title's page" }, contentAlignment = Alignment.Center) { LineIcon(Icons2.Open, c.ink, 20.dp) }
         }
         if (list.isEmpty()) {
             Text(if (connected) "Nothing done here yet." else "Not connected: what was done shows once the phone reaches the server.",
@@ -1060,12 +1063,12 @@ private fun LogSheet(title: String, color: Color, state: String, connected: Bool
                         modifier = Modifier.padding(start = Space.s, top = Space.l, bottom = Space.xs))
                 }
                 item(key = r.step.id) {
-                    val isOpen = open[r.step.id] == true
+                    val isOpen = opened[r.step.id] == true
                     val turn by animateFloatAsState(if (isOpen) 90f else 0f, tween(180), label = "chev")
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                         .background(if (isOpen) Color(0x14FFFFFF) else Color.Transparent)
                         .clickable(role = Role.Button) {
-                            open[r.step.id] = !isOpen
+                            opened[r.step.id] = !isOpen
                             if (!isOpen && connected && r.step.id !in more && r.step.id.matches(Regex("[0-9a-f]{1,32}")))
                                 io(scope, { Doing.step(ctx, r.step.id).filter { it.kind == "line" } }) { more[r.step.id] = it }
                         }.padding(horizontal = Space.s, vertical = 10.dp)) {

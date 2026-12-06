@@ -131,6 +131,8 @@ object Icons2 {
         lineTo(15f, 13f); lineTo(20f, 15f); verticalLineTo(19f); curveTo(20f, 20f, 19f, 21f, 18f, 21f)
         curveTo(10f, 20.5f, 3.5f, 14f, 3f, 6f); curveTo(3f, 5f, 4f, 4f, 5f, 4f); close()
     }
+    /** An arrow out to the top right: "open its own page". */
+    val Open = line("open") { moveTo(7f, 17f); lineTo(17f, 7f); moveTo(9f, 7f); horizontalLineTo(17f); verticalLineTo(15f) }
     /** A person: a head and shoulders (the "you" button). */
     val Person = line("person") {
         moveTo(16f, 8f); arcTo(4f, 4f, 0f, true, true, 8f, 8f); arcTo(4f, 4f, 0f, true, true, 16f, 8f)
