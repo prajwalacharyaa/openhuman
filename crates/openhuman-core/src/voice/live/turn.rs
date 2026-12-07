@@ -12,8 +12,13 @@
 //! on the timer), an unfinished one waits for more words or for Gemini's timer. Its start-of-speech detection
 //! (barge-in, the tuned sensitivity) stays Gemini's.
 //!
+//! That December spoke is told from the audio itself ([`SPOKE`] of loud audio): Gemini's transcript of their words
+//! comes only after its own timer ended the turn (median 1.5 s after the last loud audio on calls since 12-01; the
+//! first version waited for it and never asked, 2026-12-07 test).
+//!
 //! Nepali turns keep the old timing ([`OLD_END`] of quiet): the model wasn't trained on Nepali and judged unfinished
-//! Nepali sentences finished in the test. What it would have said is logged, to decide later. If mochi-turn fails
+//! Nepali sentences finished in the test. A turn counts as Nepali when December's last transcribed words were (the
+//! current turn's come too late). What the model would have said is logged, to decide later. If mochi-turn fails
 //! or is slow, the turn ends after [`OLD_END`] too: never worse than before.
 
 use std::collections::VecDeque;
@@ -31,6 +36,8 @@ pub(crate) const OLD_END: Duration = Duration::from_millis(1000);
 pub(crate) const ASK_TIMEOUT: Duration = Duration::from_millis(700);
 /// The model's chance at or above which the turn counts as finished (its own threshold).
 pub(crate) const FINISHED: f32 = 0.5;
+/// Loud audio in a turn before it counts as December speaking (Gemini itself wants 400 ms, 50-voice.conf).
+pub(crate) const SPOKE: Duration = Duration::from_millis(300);
 /// Audio kept for a check: the model looks at the last 8 s.
 const KEEP_SECONDS: usize = 8;
 /// A chunk counts as speech when it's this much louder than the room (about +10 dB) ...
@@ -68,8 +75,9 @@ pub(crate) struct Turn {
     audio: VecDeque<i16>,
     floor: Option<f32>,
     last_loud: Option<Instant>,
-    /// Gemini transcribed words of December's in this turn.
-    words: bool,
+    /// Loud audio in this turn so far.
+    loud_for: Duration,
+    /// December's last transcribed words were Nepali.
     nepali: bool,
     /// Mochi is replying: its turn, not December's (Gemini handles talking over it).
     agent_speaking: bool,
@@ -88,7 +96,7 @@ impl Turn {
             audio: VecDeque::new(),
             floor: None,
             last_loud: None,
-            words: false,
+            loud_for: Duration::ZERO,
             nepali: false,
             agent_speaking: false,
             ended: false,
@@ -101,8 +109,7 @@ impl Turn {
     fn new_turn(&mut self) {
         self.audio.clear();
         self.last_loud = None;
-        self.words = false;
-        self.nepali = false;
+        self.loud_for = Duration::ZERO;
         self.ended = false;
         self.asked = None;
         self.verdict = None;
@@ -123,6 +130,7 @@ impl Turn {
                 self.new_turn(); // talking again after the turn was ended here and no reply came: a new turn
             }
             self.last_loud = Some(now);
+            self.loud_for += Duration::from_millis(samples.len() as u64 * 1000 / u64::from(self.rate));
             // December went on: the verdict on the last pause no longer holds
             self.asked = None;
             self.verdict = None;
@@ -136,13 +144,10 @@ impl Turn {
         self.decide(now)
     }
 
-    /// December's words as Gemini transcribed them.
+    /// December's words as Gemini transcribed them (late: they set the language of the next turns).
     pub(crate) fn heard(&mut self, text: &str) {
-        if !text.trim().is_empty() {
-            self.words = true;
-        }
-        if text.chars().any(|c| ('\u{0900}'..='\u{097F}').contains(&c)) {
-            self.nepali = true;
+        if text.chars().any(char::is_alphabetic) {
+            self.nepali = text.chars().any(|c| ('\u{0900}'..='\u{097F}').contains(&c));
         }
     }
 
@@ -174,7 +179,7 @@ impl Turn {
     }
 
     fn decide(&mut self, now: Instant) -> Option<Action> {
-        if self.agent_speaking || self.ended || !self.words {
+        if self.agent_speaking || self.ended || self.loud_for < SPOKE {
             return None;
         }
         let quiet = now.duration_since(self.last_loud?);
