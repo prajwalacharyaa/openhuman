@@ -8,7 +8,7 @@
 //!
 //! With [`URL_ENV`] set, Gemini's own timer is lengthened to [`FALLBACK_SILENCE_MS`] and this module ends the turn
 //! sooner: once December has been quiet for [`ASK_AFTER`] it sends the turn's audio (the last 8 s) to mochi-turn; a
-//! likely complete turn is ended at once (`audioStreamEnd`, tested 2026-12-06: replies in 0.45-1.4 s against 2.3 s
+//! surely complete turn ([`SURE`]) is ended at once, a likely one after the old second (`audioStreamEnd`, tested 2026-12-06: replies in 0.45-1.4 s against 2.3 s
 //! on the timer), an unfinished one waits for more words or for Gemini's timer. Its start-of-speech detection
 //! (barge-in, the tuned sensitivity) stays Gemini's.
 //!
@@ -34,8 +34,13 @@ pub(crate) const ASK_AFTER: Duration = Duration::from_millis(250);
 pub(crate) const OLD_END: Duration = Duration::from_millis(1000);
 /// How long a check may take before it counts as failed.
 pub(crate) const ASK_TIMEOUT: Duration = Duration::from_millis(700);
-/// The model's chance at or above which the turn counts as finished (its own threshold).
+/// The model's chance at or above which the turn counts as finished (its own threshold): ended after the old
+/// second of quiet, as before this module.
 pub(crate) const FINISHED: f32 = 0.5;
+/// Sure enough to end the turn at once. 2026-12-09 turn-test: a trailing-off "So the thing is, I want to..." scored
+/// 0.62 and was cut off at 0.5; finished sentences scored 0.70-0.99. Between the two the old timing holds, never
+/// worse than before.
+pub(crate) const SURE: f32 = 0.8;
 /// Loud audio in a turn before it counts as December speaking (Gemini itself wants 400 ms, 50-voice.conf).
 pub(crate) const SPOKE: Duration = Duration::from_millis(300);
 /// Audio kept for a check: the model looks at the last 8 s.
@@ -196,7 +201,8 @@ impl Turn {
             (quiet >= OLD_END).then_some(Why::Nepali)
         } else {
             match self.verdict {
-                Some(Some(p)) if p >= FINISHED => Some(Why::Finished { p }),
+                Some(Some(p)) if p >= SURE => Some(Why::Finished { p }),
+                Some(Some(p)) if p >= FINISHED && quiet >= OLD_END => Some(Why::Finished { p }),
                 Some(None) if quiet >= OLD_END => Some(Why::NoVerdict),
                 _ => None,
             }

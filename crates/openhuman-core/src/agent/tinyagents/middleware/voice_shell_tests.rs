@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn a_call_runs_only_mochis_helpers() {
     assert!(voice_may_run("mochi-ask \"Check whether the branch is merged\""));
+    assert!(voice_may_run("mochi-date bs 27"), "Nepali dates (2026-12-08: python3 was refused, the day was guessed)");
     assert!(voice_may_run("cat /home/openhuman/OpenHuman/workspace/server-status.md"));
     assert!(voice_may_run("mochi-phone contacts \"mum\" | cat"));
     assert!(voice_may_run("/usr/local/bin/mochi-remind list"));
@@ -238,4 +239,23 @@ fn other_news_again_tells_the_stories_not_said_yet() {
     assert_eq!(repeat_note("Nepal news", "generic", 2026), REPEAT_NEWS_NOTE);
     assert_eq!(repeat_note("latest international news", "generic", 2026), REPEAT_NEWS_NOTE);
     assert_eq!(repeat_note("weather in Pokhara", "generic", 2026), "generic");
+}
+
+#[test]
+fn a_calls_memory_lookup_keeps_whole_entries_up_to_the_limit() {
+    // 2026-12-08: 16,510 chars of old chat lines made the spoken answer take 5 s
+    let entry = |i: usize| format!("[2026-11-{i:02} 10:00 UTC] [user] {}", "words ".repeat(100));
+    let entries: Vec<String> = (1..=20).map(entry).collect();
+    let tool = serde_json::json!({"answer": entries.join("\n\n---\n\n")}).to_string();
+    let short = shorten_memory(&tool).expect("over the limit");
+    let v: serde_json::Value = serde_json::from_str(&short).expect("still the tool's JSON");
+    let answer = v["answer"].as_str().unwrap();
+    assert!(answer.starts_with("[2026-11-01"), "memory's own order kept");
+    assert!(answer.contains("more memory entries left out"));
+    let body = answer.split("\n\n(Server note").next().unwrap();
+    assert!(body.chars().count() <= VOICE_MEMORY_CHARS);
+    assert!(body.split("\n\n---\n\n").all(|e| e.ends_with("words ")), "no entry cut in half");
+    assert_eq!(shorten_memory(r#"{"answer":"short"}"#), None, "a small result is left alone");
+    let one_huge = "x".repeat(VOICE_MEMORY_CHARS * 2);
+    assert!(shorten_memory(&one_huge).unwrap().starts_with(&"x".repeat(VOICE_MEMORY_CHARS)));
 }

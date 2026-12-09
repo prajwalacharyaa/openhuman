@@ -93,6 +93,18 @@ fn after_nepali_words_the_old_timing_holds() {
 }
 
 #[test]
+fn a_likely_finished_turn_waits_for_the_old_second() {
+    let mut t = Turn::new(RATE);
+    let now = talked(&mut t, 10);
+    let (out, now) = feed(&mut t, 20, 3, now);
+    let id = ask_id(&out);
+    // 2026-12-09: "So the thing is, I want to..." scored 0.62
+    assert_eq!(t.verdict(id, Some(0.62), now), None, "not sure enough to cut in");
+    let (out, _) = feed(&mut t, 20, 8, now);
+    assert_eq!(out, vec![Action::End(Why::Finished { p: 0.62 })], "ended after the old second, as before");
+}
+
+#[test]
 fn a_failed_check_falls_back_to_the_old_timing() {
     let mut t = Turn::new(RATE);
     let now = talked(&mut t, 10);

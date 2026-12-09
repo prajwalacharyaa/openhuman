@@ -457,6 +457,9 @@ const SELF_HANDOFF: &[&str] = &[
     "passed your request", "passed it to", "passed it on", "i've asked", "i have asked", "i've sent",
     "i have sent", "i've handed", "handing it to", "handing this to", "handing that to", "sending it to",
     "sent it to", "i've told", "i'll ask",
+    // having someone do it (2026-12-08: "I'm having the visual designer work on that map", 30 s before any request)
+    "i'm having the", "i am having the", "i'm having our", "i've got the", "i have got the", "is working on that", "is working on it",
+    "is working on the", "are working on that", "are working on it", "will work on",
 ];
 
 /// Whether the model's words claim the work was taken on ("Claude is on it", "I'm on it, I'll get back to you").
@@ -1213,6 +1216,32 @@ pub(crate) fn keep_if_between_sessions(event: &WebChannelEvent, now: Instant) ->
     }
 }
 
+/// Whether an answer kept for this chat is still waiting for a session to say it.
+pub(crate) fn unspoken_pending(thread_id: &str) -> bool {
+    UNSPOKEN.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(thread, _, _)| thread == thread_id)
+}
+
+/// How long a kept answer waits for the call to come back before the phone is told instead: a reconnect takes a
+/// few seconds, December redialling longer.
+pub(crate) const MISSED_NOTIFY_AFTER: Duration = Duration::from_secs(45);
+
+/// The phone notification for an answer whose call had ended: its "In short" line, or its start.
+/// 2026-12-08 09:59: December hung up a minute into a 3.5-minute request and only heard the answer because they
+/// happened to call back at 10:03.
+pub(crate) fn missed_answer_notice(full_response: &str) -> Option<(String, String)> {
+    let answer = without_labels(from_in_short(full_response.trim()));
+    let answer = answer.trim();
+    if answer.is_empty() {
+        return None;
+    }
+    let first = answer.split("\n\n(more, only if asked)").next().unwrap_or(answer).trim();
+    let mut body: String = first.chars().take(200).collect();
+    if body.chars().count() < first.chars().count() {
+        body.push('…');
+    }
+    Some(("Mochi has your answer".to_string(), format!("{body} Call Mochi to hear it, or open the chat.")))
+}
+
 /// Listens for answers that arrive between sessions, once per process (started by the first call).
 pub(crate) fn watch_between_sessions() {
     static STARTED: std::sync::Once = std::sync::Once::new();
@@ -1226,6 +1255,22 @@ pub(crate) fn watch_between_sessions() {
                             tracing::info!(
                                 "[voice-live] Claude's answer arrived while the call was reconnecting: kept for the next session"
                             );
+                            let notice = missed_answer_notice(event.full_response.as_deref().unwrap_or_default());
+                            let thread = event.thread_id.clone();
+                            tokio::spawn(async move {
+                                tokio::time::sleep(MISSED_NOTIFY_AFTER).await;
+                                let Some((title, body)) = notice.filter(|_| unspoken_pending(&thread)) else { return };
+                                let sent = tokio::process::Command::new("/usr/local/bin/mochi-notify")
+                                    .arg(&title)
+                                    .arg(&body)
+                                    .status()
+                                    .await;
+                                match sent {
+                                    Ok(status) if status.success() => tracing::info!(
+                                        "[voice-live] no call came back for the answer: the phone was notified"),
+                                    other => tracing::warn!(?other, "[voice-live] notifying the phone of a missed answer failed"),
+                                }
+                            });
                         }
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}

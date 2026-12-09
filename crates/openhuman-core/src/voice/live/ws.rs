@@ -407,7 +407,9 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     Ok(p) => tracing::info!(session_id, p, took_ms = took.as_millis() as u64, nepali = turn.is_nepali(),
                         "{LOG_PREFIX} turn check: {}", if turn.is_nepali() {
                             "a Nepali turn: the old timing ends it (the verdict is only logged)"
-                        } else if *p >= super::turn::FINISHED { "finished" } else { "not finished: waiting for more" }),
+                        } else if *p >= super::turn::SURE { "finished" } else if *p >= super::turn::FINISHED {
+                            "probably finished: the old second of quiet ends it"
+                        } else { "not finished: waiting for more" }),
                     Err(error) => tracing::warn!(session_id, %error, "{LOG_PREFIX} turn check failed: the old timing ends this turn"),
                 }
                 if let Some(super::turn::Action::End(why)) = turn.verdict(id, p.ok(), std::time::Instant::now()) {

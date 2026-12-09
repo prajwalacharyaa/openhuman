@@ -603,6 +603,16 @@ fn passing_it_to_someone_is_a_handoff_claim() {
 }
 
 #[test]
+fn having_someone_do_it_is_a_handoff_claim() {
+    // 2026-12-08 09:58: said before any mochi-ask
+    assert!(claims_handoff("You're right. I'm having the visual designer work on that map for the trip to Salleri so we can open it in the browser for you."));
+    assert!(claims_handoff("I've got the designer on it."));
+    assert!(claims_handoff("Iris is working on that now."));
+    assert!(!claims_handoff("Iris is still working on that map."), "a status update about earlier work");
+    assert!(!claims_handoff("I'm having trouble hearing you, could you say that again?"));
+}
+
+#[test]
 fn hearing_trouble_is_not_a_refusal() {
     assert!(says_cant("I can't generate images or visual designs directly."));
     assert!(says_cant("I don't have the ability to publish to LinkedIn directly."));
@@ -950,4 +960,18 @@ fn an_answer_that_arrives_while_the_call_reconnects_is_kept() {
 
     let typed = WebChannelEvent { client_id: "desktop".into(), ..done("thread-gap-c") };
     assert!(!keep_if_between_sessions(&typed, t0), "only answers to the call's own requests");
+}
+
+#[test]
+fn a_missed_answer_becomes_a_short_phone_notice() {
+    // 2026-12-08: December hung up while the map request ran
+    let (title, body) = missed_answer_notice(
+        "Let me check the map.\nIn short: The Salleri trip map is ready and published. Detail: It has two days, with the overnight stop in Okhaldhunga.",
+    )
+    .unwrap();
+    assert_eq!(title, "Mochi has your answer");
+    assert_eq!(body, "The Salleri trip map is ready and published. Call Mochi to hear it, or open the chat.");
+    let long = missed_answer_notice(&"word ".repeat(100)).unwrap().1;
+    assert!(long.contains('…') && long.chars().count() < 260);
+    assert_eq!(missed_answer_notice("   "), None);
 }

@@ -15,7 +15,7 @@ use tinytools::ToolResult as TaToolResult;
 /// Commands a call's shell may run: Mochi's helpers and quick reads.
 /// `cat` reads only Mochi's workspace (see [`cat_reads_only_workspace`]).
 pub(crate) const VOICE_COMMANDS: &[&str] = &[
-    "cat", "date", "mochi-ask", "mochi-phone", "mochi-remind", "mochi-watch", "mochi-mail", "mochi-notify",
+    "cat", "date", "mochi-date", "mochi-ask", "mochi-phone", "mochi-remind", "mochi-watch", "mochi-mail", "mochi-notify",
     "mochi-call", "mochi-books", "mochi-guest", "mochi-room", "mochi-git", "mochi-linkedin",
 ];
 
@@ -572,6 +572,13 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
                 super::replace_tool_result_text(result, if many_searches { text + SEARCH_HANDOFF_NOTE } else { text });
             }
         }
+        if let MiddlewareToolOutcome::Result(result) = &mut outcome {
+            if name == "memory" && !result.is_error {
+                if let Some(short) = shorten_memory(&super::tool_result_text(result)) {
+                    super::replace_tool_result_text(result, short);
+                }
+            }
+        }
         if let MiddlewareToolOutcome::Result(result) = &outcome {
             let text = super::tool_result_text(result);
             let line = result_line(&detail, &text, result.is_error);
@@ -589,6 +596,46 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
         }
         Ok(outcome)
     }
+}
+
+/// A call's memory lookup kept to [`VOICE_MEMORY_CHARS`]. 2026-12-08 09:57: one lookup returned 16,510 chars of old
+/// chat lines (cut by the general limit mid-entry) and the spoken answer took 5 s instead of ~1.4 s. Whole entries
+/// are kept, in the order memory ranked them, and the voice is told more exist.
+pub(crate) const VOICE_MEMORY_CHARS: usize = 3000;
+const MEMORY_ENTRY_GAP: &str = "\n\n---\n\n";
+
+pub(crate) fn shorten_memory(text: &str) -> Option<String> {
+    if text.chars().count() <= VOICE_MEMORY_CHARS {
+        return None;
+    }
+    // the tool's JSON ({"answer": "...entries..."}) or plain text
+    let json: Option<serde_json::Value> = serde_json::from_str(text).ok();
+    let body = json.as_ref().and_then(|v| v.get("answer")).and_then(|a| a.as_str()).unwrap_or(text);
+    let mut kept = String::new();
+    let mut left = 0;
+    for entry in body.split(MEMORY_ENTRY_GAP) {
+        let extra = if kept.is_empty() { 0 } else { MEMORY_ENTRY_GAP.len() };
+        if left == 0 && kept.chars().count() + extra + entry.chars().count() <= VOICE_MEMORY_CHARS {
+            if !kept.is_empty() {
+                kept.push_str(MEMORY_ENTRY_GAP);
+            }
+            kept.push_str(entry);
+        } else {
+            left += 1;
+        }
+    }
+    if kept.is_empty() {
+        kept = body.chars().take(VOICE_MEMORY_CHARS).collect(); // one huge entry: its start
+    }
+    let note = format!("\n\n(Server note: {left} more memory entries left out to keep the call quick. If none of \
+these answers it, ask memory again with sharper words, or hand it on with mochi-ask.)");
+    Some(match json {
+        Some(mut v) if v.get("answer").is_some() => {
+            v["answer"] = serde_json::Value::String(kept + &note);
+            v.to_string()
+        }
+        _ => kept + &note,
+    })
 }
 
 /// The result of a voice tool call in one line for the "What Mochi is doing" step: its first line (failed ones say
