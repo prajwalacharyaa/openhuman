@@ -757,6 +757,8 @@ pub(crate) struct CallChecks {
     turn_shell: bool,
     /// The voice said it can't do something, this turn.
     cant_said: bool,
+    /// December asked for something done in Mochi's browser, this turn.
+    browser_asked: bool,
     /// The voice said its own search found nothing (or offered to hand it on), this turn.
     not_found_said: bool,
     /// The voice said it's watching or learning this turn, and whether it ran mochi-phone learn.
@@ -910,6 +912,20 @@ pub(crate) fn asks_work(text: &str) -> bool {
     WORK_WORDS.iter().any(|w| text.contains(w))
 }
 
+/// Sent when December asked for Mochi's browser and the turn handed nothing on (2026-12-12: "search it in my laptop's
+/// browser" got two web searches, "I can't directly search your laptop's browser", and a minute and a half lost).
+pub(crate) const BROWSER_NUDGE: &str = "(Server check, not December speaking: December asked for Mochi's browser (their laptop or the browser) and you handed nothing on. You can't browse on a call; your own chat can, on their laptop when they say laptop. Hand it on now with mochi-ask, in December's words with what they want found, and say in a few words what you're doing. Never say it can't be done.)";
+
+/// Whether December asks for something done in a browser ("search it in my laptop's browser", "open Daraz on my
+/// laptop").
+pub(crate) fn asks_browser(text: &str) -> bool {
+    let text = text.to_lowercase();
+    (text.contains("laptop") || text.contains("browser"))
+        && ["open", "search", "go to", "look", "show", "check", "find", "log in", "login", "visit"]
+            .iter()
+            .any(|w| text.contains(w))
+}
+
 /// Sent when the voice said it can't do something without trying (2026-11-18: "I can't generate images", then "so
 /// I can't ask a visual designer", with Iris on the team; 2026-11-17: Nadia's voice said she can't post; 2026-11-16:
 /// "I don't have the ability to clear the inbox", where opening the Inbox screen was the helpful answer).
@@ -1048,7 +1064,7 @@ pub(crate) fn nudge_kind(nudge: &str) -> &'static str {
     [
         (NUDGE, "handoff claimed"), (LOOKUP_NUDGE, "lookup"), (STATUS_NUDGE, "status"), (MEMORY_NUDGE, "memory"),
         (ANSWER_NUDGE, "answer not sent on"), (BUSY_NUDGE, "busy"), (CANCEL_NUDGE, "cancel"), (HANGING_NUDGE, "hanging"),
-        (BOOK_NUDGE, "library book"), (WORK_NUDGE, "agent work"), (CANT_NUDGE, "said it can't"), (NOT_FOUND_NUDGE, "found nothing, didn't hand on"), (LEARN_NUDGE, "said it's learning"),
+        (BOOK_NUDGE, "library book"), (WORK_NUDGE, "agent work"), (CANT_NUDGE, "said it can't"), (BROWSER_NUDGE, "browser asked, not handed on"), (NOT_FOUND_NUDGE, "found nothing, didn't hand on"), (LEARN_NUDGE, "said it's learning"),
         (PROJECT_NUDGE, "own project"), (VERDICT_NUDGE, "answered before the answer"),
         (CORRECTION_NUDGE, "wrong request"), (DONE_NUDGE, "said done while handed on"),
         (FULL_NUDGE, "short when all was asked"),
@@ -1444,6 +1460,9 @@ impl CallChecks {
                 if names_project(text, &self.projects) {
                     self.project_asked = true;
                 }
+                if asks_browser(text) {
+                    self.browser_asked = true;
+                }
                 if self.claude_asked {
                     self.claude_asked = false;
                     self.answer_due = true;
@@ -1526,6 +1545,7 @@ impl CallChecks {
                 let work = std::mem::take(&mut self.work_asked) && !ran;
                 let project = std::mem::take(&mut self.project_asked) && !ran && !answering;
                 let cant = std::mem::take(&mut self.cant_said) && !ran && !answering;
+                let browser = std::mem::take(&mut self.browser_asked) && !ran && !answering;
                 let not_found = std::mem::take(&mut self.not_found_said) && !ran && !answering;
                 let learn = (std::mem::take(&mut self.learn_said) | std::mem::take(&mut self.learn_asked))
                     && !std::mem::take(&mut self.turn_learned);
@@ -1557,6 +1577,8 @@ impl CallChecks {
                     Some(HANGING_NUDGE)
                 } else if book {
                     Some(BOOK_NUDGE)
+                } else if browser {
+                    Some(BROWSER_NUDGE)
                 } else if project {
                     Some(PROJECT_NUDGE)
                 } else if work {

@@ -977,3 +977,26 @@ fn a_missed_answer_becomes_a_short_phone_notice() {
     assert!(long.contains('…') && long.chars().count() < 260);
     assert_eq!(missed_answer_notice("   "), None);
 }
+
+#[test]
+fn the_2026_12_12_laptop_browser_request_is_handed_on() {
+    let t0 = Instant::now();
+    let turn = |checks: &mut CallChecks, said: &str, tool: Option<&str>, reply: &str| {
+        checks.on_event(HandoffEvent::UserSaid(said), t0);
+        if let Some(tool) = tool {
+            checks.on_event(HandoffEvent::ToolStarted(tool), t0);
+        }
+        checks.on_event(HandoffEvent::AgentSaid(reply), t0);
+        checks.on_event(HandoffEvent::TurnComplete, t0)
+    };
+    // a web search isn't Mochi's browser
+    assert_eq!(turn(&mut CallChecks::default(), "Search it in my laptop's browser.", Some("web_search_tool"),
+        "One moment while I search for room heaters below five thousand rupees."), Some(BROWSER_NUDGE));
+    // handed on: nothing to say
+    assert_eq!(turn(&mut CallChecks::default(), "Open Daraz on my laptop and search for Android watches.", Some("shell"),
+        "I've asked to have that Daraz search opened on your laptop."), None);
+    // the word alone isn't a request
+    assert_eq!(turn(&mut CallChecks::default(), "My laptop is slow today.", None, "Oh no, that's annoying."), None);
+    assert!(asks_browser("Can you go to JiguBites in the browser?"));
+    assert!(!asks_browser("Close the laptop lid, I'm done."));
+}
