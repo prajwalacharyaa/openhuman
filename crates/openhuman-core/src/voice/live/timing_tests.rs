@@ -54,3 +54,31 @@ fn unknown_tool_and_silent_session_record_nothing() {
     assert_eq!(timing.on_event(TimingEvent::ToolFinished { call_id: "x", name: "t" }, now), None);
     assert_eq!(timing.on_event(TimingEvent::Interrupted, now), None);
 }
+
+#[test]
+fn talk_over_measures_the_mic_during_a_reply() {
+    let t0 = Instant::now();
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    let mut timing = VoiceTiming::default();
+    timing.set_rate(16000);
+    assert_eq!(timing.reply_done(false, at(0)), None, "no reply yet");
+
+    timing.on_client_audio(&pcm(4000, 320), at(0)); // December's own level, Mochi quiet
+    timing.on_event(TimingEvent::AgentAudio, at(100));
+    timing.on_client_audio(&pcm(50, 320), at(200)); // quiet room: 20 ms
+    timing.on_client_audio(&pcm(300, 320), at(220)); // soft: echo-cancelled voice
+    timing.on_client_audio(&pcm(800, 320), at(240)); // speech level
+    assert_eq!(
+        timing.reply_done(true, at(1100)),
+        Some(TimingRecord::TalkOver {
+            mochi_ms: 1000,
+            mic_ms: 60,
+            loud_ms: 20,
+            soft_ms: 20,
+            mic_peak: 800,
+            normal_peak: 4000,
+            interrupted: true,
+        })
+    );
+    assert_eq!(timing.reply_done(false, at(1200)), None, "once per reply");
+}

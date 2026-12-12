@@ -252,6 +252,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     }
     let timing_on = timing::enabled_from(std::env::var(timing::TIMING_ENV).ok().as_deref());
     let mut timing = VoiceTiming::default();
+    timing.set_rate(input_rate);
     let mut checks = CallChecks::for_call(agent_call);
     checks.set_long_answers(long_answers);
     // the last sound from the phone or laptop: Gemini closes a session that hears nothing ("client inactivity",
@@ -561,6 +562,14 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         _ => None,
                     };
                     if let Some(record) = step.and_then(|s| timing.on_event(s, std::time::Instant::now())) {
+                        tracing::info!(session_id, ?record, "{LOG_PREFIX} timing");
+                    }
+                    let done = match &event {
+                        LiveAgentEvent::Live(LiveEvent::TurnComplete { .. }) => Some(false),
+                        LiveAgentEvent::Live(LiveEvent::Interrupted) => Some(true),
+                        _ => None,
+                    };
+                    if let Some(record) = done.and_then(|i| timing.reply_done(i, std::time::Instant::now())) {
                         tracing::info!(session_id, ?record, "{LOG_PREFIX} timing");
                     }
                 }

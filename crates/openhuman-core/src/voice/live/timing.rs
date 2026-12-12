@@ -8,6 +8,12 @@
 //! - `reply_ms`: the user's last loud frame → the first reply audio
 //! - `barge_in_ms`: the user starting to talk over a reply → the provider
 //!   interrupting it
+//! - `TalkOver`, once per reply: how much mic audio arrived while the model
+//!   spoke and how loud it was, next to the user's own level when the model
+//!   is quiet, and whether the provider stopped. Shows whether the phone's
+//!   echo cancelling erases the user's voice while the model talks (2026-12-12:
+//!   no call had an interruption, while Gemini stops on a 30 dB quieter voice
+//!   in `tiny-setup/scripts/turn-probe`).
 //!
 //! Loudness comes from the 16-bit PCM the client already streams. Records are
 //! returned to the caller, which logs them, so this stays a pure state machine.
@@ -21,6 +27,9 @@ pub(crate) const TIMING_ENV: &str = "OPENHUMAN_VOICE_TIMING";
 /// RMS above which a PCM16 frame counts as the user speaking.
 const SPEECH_RMS: f64 = 600.0;
 
+/// RMS above which a frame is more than a quiet room (counted as `soft_ms` below [`SPEECH_RMS`]).
+const SOFT_RMS: f64 = 150.0;
+
 /// One timing measurement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum TimingRecord {
@@ -28,6 +37,18 @@ pub(crate) enum TimingRecord {
     Tool { name: String, tool_ms: u128 },
     Reply { reply_ms: u128 },
     BargeIn { barge_in_ms: u128 },
+    /// One reply: `mochi_ms` long; `mic_ms` of mic audio arrived meanwhile, `loud_ms` of it at speech level,
+    /// `soft_ms` above a quiet room but below speech; `mic_peak` its loudest frame (RMS) next to `normal_peak`,
+    /// the user's loudest frame while the model was quiet before it.
+    TalkOver {
+        mochi_ms: u128,
+        mic_ms: u128,
+        loud_ms: u128,
+        soft_ms: u128,
+        mic_peak: u32,
+        normal_peak: u32,
+        interrupted: bool,
+    },
 }
 
 /// What the timing tracker needs to know about a session event.
@@ -66,12 +87,42 @@ pub(crate) struct VoiceTiming {
     agent_speaking: bool,
     talk_over_since: Option<Instant>,
     tools: HashMap<String, Instant>,
+    /// When the current reply's first audio arrived; `None` while the model is quiet.
+    reply_since: Option<Instant>,
+    over: Over,
+    /// Loudest frame while the model was quiet, since its last reply.
+    quiet_peak: f64,
+    normal_peak: f64,
+    /// Mic bytes per millisecond (PCM16 mono: 2 × rate / 1000); 0 means 16 kHz.
+    bytes_per_ms: usize,
+}
+
+/// The mic during one reply.
+#[derive(Debug, Default)]
+struct Over {
+    mic_ms: u128,
+    loud_ms: u128,
+    soft_ms: u128,
+    peak: f64,
 }
 
 impl VoiceTiming {
     /// A client audio frame arrived at `now`.
     pub(crate) fn on_client_audio(&mut self, pcm: &[u8], now: Instant) {
-        if pcm16_rms(pcm) < SPEECH_RMS {
+        let rms = pcm16_rms(pcm);
+        if self.reply_since.is_some() {
+            let ms = (pcm.len() / if self.bytes_per_ms == 0 { 32 } else { self.bytes_per_ms }) as u128;
+            self.over.mic_ms += ms;
+            self.over.peak = self.over.peak.max(rms);
+            if rms >= SPEECH_RMS {
+                self.over.loud_ms += ms;
+            } else if rms >= SOFT_RMS {
+                self.over.soft_ms += ms;
+            }
+        } else {
+            self.quiet_peak = self.quiet_peak.max(rms);
+        }
+        if rms < SPEECH_RMS {
             return;
         }
         self.last_loud = Some(now);
@@ -80,6 +131,26 @@ impl VoiceTiming {
         if self.agent_speaking && self.talk_over_since.is_none() {
             self.talk_over_since = Some(now);
         }
+    }
+
+    /// The mic's sample rate (default 16 kHz).
+    pub(crate) fn set_rate(&mut self, rate: u32) {
+        self.bytes_per_ms = (rate as usize * 2 / 1000).max(1);
+    }
+
+    /// The model's reply ended at `now` (turn complete, or `interrupted`): the [`TimingRecord::TalkOver`] for it.
+    pub(crate) fn reply_done(&mut self, interrupted: bool, now: Instant) -> Option<TimingRecord> {
+        let since = self.reply_since.take()?;
+        let over = std::mem::take(&mut self.over);
+        Some(TimingRecord::TalkOver {
+            mochi_ms: now.duration_since(since).as_millis(),
+            mic_ms: over.mic_ms,
+            loud_ms: over.loud_ms,
+            soft_ms: over.soft_ms,
+            mic_peak: over.peak.round() as u32,
+            normal_peak: self.normal_peak.round() as u32,
+            interrupted,
+        })
     }
 
     /// A session event at `now`; returns a record when it completes a measurement.
@@ -103,6 +174,13 @@ impl VoiceTiming {
             }
             TimingEvent::AgentAudio => {
                 self.agent_speaking = true;
+                if self.reply_since.is_none() {
+                    self.reply_since = Some(now);
+                    if self.quiet_peak > 0.0 {
+                        self.normal_peak = self.quiet_peak;
+                    }
+                    self.quiet_peak = 0.0;
+                }
                 if !self.awaiting_reply {
                     return None;
                 }
