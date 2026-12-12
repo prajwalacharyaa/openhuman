@@ -69,7 +69,10 @@ internal fun BrowserSessionsScreen(close: () -> Unit) {
         while (true) {
             io(this, { LiveBrowser.get(ctx, "/live/status") }, { error = "Can't reach the server: is Tailscale on?" }) { st ->
                 error = ""
-                sessions = if (st.optBoolean("active")) listOf(st) else emptyList()
+                // 2026-12-12: the laptop's browser too (it stays open there after a task): a row of its own, Close only
+                val lap = st.optJSONObject("laptop")?.takeIf { st.optString("where") != "laptop" || !st.optBoolean("active") }
+                    ?.put("kind", "laptop")
+                sessions = listOfNotNull(st.takeIf { it.optBoolean("active") }, lap)
             }
             io(this, { LiveBrowser.get(ctx, "/live/watchers") }, { }) { watchers = list(it) }
             delay(2_000)
@@ -138,10 +141,12 @@ internal fun BrowserSessionsScreen(close: () -> Unit) {
     ending?.let { s ->
         AlertDialog(onDismissRequest = { ending = null },
             title = { Text("Close this session?") },
-            text = { Text("Mochi's browser on ${s.optString("site").ifBlank { "this page" }} closes now, whatever it was doing.") },
+            text = { Text(if (s.optString("kind") == "laptop") "Mochi's browser on your laptop closes now, every tab (its logins stay saved)."
+                else "Mochi's browser on ${s.optString("site").ifBlank { "this page" }} closes now, whatever it was doing.") },
             confirmButton = { TextButton({
                 ending = null
-                io(scope, { LiveBrowser.post(ctx, "/live/stop") }, { error = "Couldn't close it: ${Room.friendly(it)}" }) { sessions = emptyList() }
+                val path = if (s.optString("kind") == "laptop") "/live/laptop-close" else "/live/stop"
+                io(scope, { LiveBrowser.post(ctx, path) }, { error = "Couldn't close it: ${Room.friendly(it)}" }) { sessions = sessions?.filter { it !== s } }
             }) { Text("Close it", color = c.danger) } },
             dismissButton = { TextButton({ ending = null }) { Text("Keep it") } })
     }
@@ -150,9 +155,11 @@ internal fun BrowserSessionsScreen(close: () -> Unit) {
 @Composable
 private fun SessionRow(s: JSONObject, open: () -> Unit, outside: () -> Unit, end: () -> Unit) {
     val c = LocalMochi.current
+    if (s.optString("kind") == "laptop") return LaptopRow(s, end)
     val pending = s.optString("status") == "pending"
+    val laptop = s.optString("where") == "laptop"   // no live view of the laptop's browser: Close only
     val yours = s.optString("turn").isNotBlank()
-    Glass(Modifier.fillMaxWidth(), padding = Space.m, onClick = if (pending) null else open) {
+    Glass(Modifier.fillMaxWidth(), padding = Space.m, onClick = if (pending || laptop) null else open) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             StateDot(when { pending -> Phase.Needs; yours -> Phase.Needs; else -> Phase.Live })
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -165,8 +172,30 @@ private fun SessionRow(s: JSONObject, open: () -> Unit, outside: () -> Unit, end
                     if (left > 0) "${left / 60} min left" else "").filter { it.isNotBlank() }.joinToString(" · "),
                     style = Type.small, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            if (!pending) RowButton(Icons2.Open, "Open in your phone's browser", c.ink, outside)
+            if (!pending && !laptop) RowButton(Icons2.Open, "Open in your phone's browser", c.ink, outside)
             RowButton(Icons2.Close, "Close this session", c.danger, end)
+        }
+    }
+}
+
+/** Mochi's browser on the laptop, open with no task (or December's after "open X for me"): its tabs, and Close. */
+@Composable
+private fun LaptopRow(s: JSONObject, end: () -> Unit) {
+    val c = LocalMochi.current
+    val tabs = s.optJSONArray("tabs")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
+    Glass(Modifier.fillMaxWidth(), padding = Space.m) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            StateDot(Phase.Live)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Laptop browser", style = Type.title, color = c.ink, maxLines = 1)
+                Text(listOf(if (s.optBoolean("mochi")) "Mochi is using it" else if (s.optBoolean("visible")) "open on your laptop" else "open, hidden",
+                    if (tabs.size == 1) "1 tab" else "${tabs.size} tabs").joinToString(" · "), style = Type.small, color = c.muted)
+                tabs.forEach { t ->
+                    Text(t.optString("title").ifBlank { t.optString("url") }, style = Type.small, color = c.muted,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            RowButton(Icons2.Close, "Close the laptop browser", c.danger, end)
         }
     }
 }
