@@ -330,6 +330,19 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     });
     let mut nod = super::nod::Nod::new(input_rate);
     let (nod_tx, mut nod_rx) = tokio::sync::mpsc::channel::<(u64, Result<f32, String>)>(4);
+    // a word hunt ("the, um, what's it called?"): mochi-words' live words end the turn for Mochi's guess (hunt.rs)
+    let mut hunt = super::hunt::Hunt::default();
+    let (words_tx, mut words_rx) = tokio::sync::mpsc::channel::<String>(16);
+    let mut words_audio = None;
+    if let Some(addr) = super::hunt::addr().filter(|_| {
+        matches!(provider.as_str(), crate::config::schema::voice_live::LIVE_PROVIDER_GEMINI
+            | crate::config::schema::voice_live::LIVE_PROVIDER_GEMINI_HOSTED)
+    }) {
+        match super::hunt::listen(&addr, input_rate, words_tx).await {
+            Ok(audio) => words_audio = Some(audio),
+            Err(error) => tracing::warn!(session_id, %error, "{LOG_PREFIX} live words unavailable: no word-hunt guesses this call"),
+        }
+    }
     loop {
         tokio::select! {
             incoming = stream.next() => {
@@ -355,12 +368,21 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         if timing_on {
                             timing.on_client_audio(&pcm, std::time::Instant::now());
                         }
-                        if let Some(url) = &nod_url {
-                            if let Some((id, pcm)) = nod.audio(&pcm, std::time::Instant::now()) {
+                        if let Some(audio) = &words_audio {
+                            let _ = audio.try_send(pcm.to_vec());
+                        }
+                        if nod_url.is_some() || words_audio.is_some() {
+                            let now = std::time::Instant::now();
+                            if let (Some(url), Some((id, pcm))) = (&nod_url, nod.audio(&pcm, now)) {
                                 let (tx, client, url) = (nod_tx.clone(), turn_client.clone(), url.clone());
                                 tokio::spawn(async move {
                                     let _ = tx.send((id, super::turn::ask(&client, &url, input_rate, pcm).await)).await;
                                 });
+                            }
+                            if hunt.check(nod.pause(super::hunt::TALKED, now)) {
+                                tracing::info!(session_id, "{LOG_PREFIX} word hunt: December paused hunting a word, Mochi guesses now");
+                                nod.hush(now);
+                                let _ = sender.send(ClientCommand::ActivityEnd).await;
                             }
                         }
                         if let Some(url) = &turn_url {
@@ -418,11 +440,20 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     tracing::debug!(session_id, "{LOG_PREFIX} provider session already closed");
                 }
             }
+            Some(words) = words_rx.recv() => {
+                hunt.words(words);
+                let now = std::time::Instant::now();
+                if hunt.check(nod.pause(super::hunt::TALKED, now)) {
+                    tracing::info!(session_id, "{LOG_PREFIX} word hunt: December paused hunting a word, Mochi guesses now");
+                    nod.hush(now);
+                    let _ = sender.send(ClientCommand::ActivityEnd).await;
+                }
+            }
             Some((id, p)) = nod_rx.recv() => {
                 if let Err(error) = &p {
                     tracing::debug!(session_id, %error, "{LOG_PREFIX} listening-sound check failed: no sound");
                 }
-                if nod.verdict(id, p.ok(), std::time::Instant::now()) {
+                if !hunt.hunting() && nod.verdict(id, p.ok(), std::time::Instant::now()) {
                     tracing::info!(session_id, "{LOG_PREFIX} listening sound: December paused mid-thought");
                     let _ = sink.send(json_message(&ServerFrame::Backchannel)).await;
                 }

@@ -119,6 +119,20 @@ impl Nod {
         self.agent_speaking = false;
     }
 
+    /// How long December has been quiet after talking at least `talked` since Mochi last spoke; None while Mochi
+    /// talks or before they've said that much (hunt.rs: a word hunt gets its guess in this pause).
+    pub(crate) fn pause(&self, talked: Duration, now: Instant) -> Option<Duration> {
+        if self.agent_speaking || self.loud_for < talked {
+            return None;
+        }
+        Some(now.duration_since(self.last_loud?))
+    }
+
+    /// Mochi is about to answer (a word hunt's guess): no listening sound in this pause.
+    pub(crate) fn hush(&mut self, now: Instant) {
+        self.last_nod = Some(now);
+    }
+
     fn too_soon(&self, now: Instant) -> bool {
         self.last_nod.is_some_and(|t| now.duration_since(t) < GAP)
     }
