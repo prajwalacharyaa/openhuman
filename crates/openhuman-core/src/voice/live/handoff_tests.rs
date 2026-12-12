@@ -1000,3 +1000,12 @@ fn the_2026_12_12_laptop_browser_request_is_handed_on() {
     assert!(asks_browser("Can you go to JiguBites in the browser?"));
     assert!(!asks_browser("Close the laptop lid, I'm done."));
 }
+
+#[test]
+fn the_call_hears_when_december_approved_on_the_phone() {
+    // 2026-12-12 22:12: "I'm still waiting for your approval" after December had tapped Allow
+    let note = approval_note("(December allowed the browser task, from cmf-phone: Open JiguBites…)").unwrap();
+    assert!(note.contains("approved it on their phone"));
+    assert!(note.contains("Never say you're still waiting"));
+    assert_eq!(approval_note("What are the top restaurants in Boudha?"), None);
+}

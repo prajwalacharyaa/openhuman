@@ -46,6 +46,18 @@ message into this chat, and it's being worked on. Its text didn't reach you: if 
 that question on with mochi-ask (Claude sees the chat). Say in a few words that you got it; never say you can't \
 see the chat, and never ask December to say or paste it again. The answer will come to you.)";
 
+/// Told to the call when Claude starts on something December just approved on their phone (a browser task): the
+/// voice had no way to know and said "I'm still waiting for your approval" after the tap (2026-12-12 22:12).
+pub(crate) const APPROVED_NOTE: &str = "(Server note, not December speaking: December just approved it on their \
+phone and it's being done now. Never say you're still waiting for their approval; if they ask, say it's under way \
+and the answer will come.)";
+
+/// [`APPROVED_NOTE`] when the chat's newest message is mochi-ring's "(December allowed …" (or the approved browser of
+/// a job for later), else nothing.
+pub(crate) fn approval_note(message: &str) -> Option<String> {
+    message.trim_start().starts_with("(December allowed").then(|| APPROVED_NOTE.to_string())
+}
+
 /// The most of a typed message passed into the call.
 const MAX_TYPED_CHARS: usize = 600;
 

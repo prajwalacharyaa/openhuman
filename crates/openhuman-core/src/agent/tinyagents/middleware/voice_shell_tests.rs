@@ -259,3 +259,14 @@ fn a_calls_memory_lookup_keeps_whole_entries_up_to_the_limit() {
     let one_huge = "x".repeat(VOICE_MEMORY_CHARS * 2);
     assert!(shorten_memory(&one_huge).unwrap().starts_with(&"x".repeat(VOICE_MEMORY_CHARS)));
 }
+
+#[test]
+fn a_call_runs_only_the_browsers_quick_steps() {
+    // 2026-12-12: "open daraz, click Login" straight from the call; the rest of the browser stays Claude's
+    assert!(voice_may_run("mochi-browse quick open daraz.com.np"));
+    assert!(voice_may_run("mochi-browse quick press \"Login\""));
+    assert!(voice_may_run("mochi-browse status"));
+    assert!(!voice_may_run("mochi-browse start \"x\" https://a.b"));
+    assert!(!voice_may_run("mochi-browse type e3 \"hello\""));
+    assert!(!voice_may_run("mochi-browse"));
+}

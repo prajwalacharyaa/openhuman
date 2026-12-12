@@ -20,7 +20,7 @@ use tinyagents_live::LiveAgentEvent;
 
 use super::error::LiveVoiceError;
 use super::handoff::{
-    asks_december, claude_reply_note, earlier_reply_note, earlier_threads, full_answer_note, hung_up,
+    approval_note, asks_december, claude_reply_note, earlier_reply_note, earlier_threads, full_answer_note, hung_up,
     is_answer_note, resume_handle_clear, typed_text_note, wants_long_answers, ASK_CLIENT, TYPED_NOTE,
     resume_handle_set, CallChecks, HandoffEvent, NoteGate, NudgeDelay, Retelling, NUDGE, nudge_kind, unspoken_clear,
     unspoken_set, unspoken_take,
@@ -495,6 +495,20 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                             }
                         }
                         let mut note = claude_reply_note(&chat, &thread_id);
+                        // December approved on their phone and Claude starts on it: the call hears so (2026-12-12:
+                        // "I'm still waiting for your approval" twice after they'd tapped Allow)
+                        if note.is_none() && chat.thread_id == thread_id && chat.client_id == ASK_CLIENT
+                            && chat.event == "inference_start"
+                        {
+                            note = crate::threads::store::blocking::get_messages(config.workspace_dir.clone(), thread_id.clone())
+                                .await
+                                .ok()
+                                .and_then(|messages| messages.into_iter().rev().find(|m| m.sender == "user"))
+                                .and_then(|m| approval_note(&m.content));
+                            if note.is_some() {
+                                tracing::info!(session_id, "{LOG_PREFIX} December approved on the phone: the call is told");
+                            }
+                        }
                         if chat.thread_id == thread_id && chat.client_id == ASK_CLIENT && chat.event == "chat_error"
                             && chat.error_type.as_deref() == Some("cancelled")
                             && checks.stopped_for_correction(std::time::Instant::now())

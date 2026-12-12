@@ -16,8 +16,23 @@ use tinytools::ToolResult as TaToolResult;
 /// `cat` reads only Mochi's workspace (see [`cat_reads_only_workspace`]).
 pub(crate) const VOICE_COMMANDS: &[&str] = &[
     "cat", "date", "mochi-date", "mochi-ask", "mochi-phone", "mochi-remind", "mochi-watch", "mochi-mail", "mochi-notify",
-    "mochi-call", "mochi-books", "mochi-guest", "mochi-room", "mochi-git", "mochi-linkedin",
+    "mochi-call", "mochi-books", "mochi-guest", "mochi-room", "mochi-git", "mochi-linkedin", "mochi-browse",
 ];
+
+/// What a call may do with `mochi-browse` (2026-12-12, December: "open daraz, click this or that, like on my
+/// phone"): the quick steps in a browser December already approved (`quick …`, one short line back; mochi-browse
+/// itself never presses pay, order, delete or send) and `status`. Starting, typing and goals stay Claude's.
+const VOICE_BROWSE_COMMANDS: &[&str] = &["quick", "status"];
+
+fn browse_only_quick(part: &str) -> bool {
+    let mut words = part.split_whitespace();
+    match words.next() {
+        Some(program) if program.rsplit('/').next() == Some("mochi-browse") => {
+            words.next().is_some_and(|sub| VOICE_BROWSE_COMMANDS.contains(&sub))
+        }
+        _ => true,
+    }
+}
 
 /// Helpers a call may only read with (2026-11-22: "are my repos up to date?" and "read me the LinkedIn draft" went
 /// to Claude, 71 s and 23 s, for what these answer in seconds). Cloning, pushing, drafting and posting stay Claude's.
@@ -102,6 +117,7 @@ pub(crate) fn voice_may_run(command: &str) -> bool {
         && parts.iter().all(|part| books_only_read(part))
         && parts.iter().all(|part| room_only_reads_or_sends(part))
         && parts.iter().all(|part| only_reads(part))
+        && parts.iter().all(|part| browse_only_quick(part))
 }
 
 /// What a call may do with `mochi-room`: read the room's meetings, and send the draft Mochi's Claude wrote and read
