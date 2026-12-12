@@ -182,6 +182,8 @@ pub enum ServerFrame {
     },
     Interrupted,
     TurnComplete,
+    /// December paused mid-thought: the phone plays a short listening sound ("mm-hmm", nod.rs).
+    Backchannel,
     Error {
         code: String,
         message: String,

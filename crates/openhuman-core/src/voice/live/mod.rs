@@ -30,6 +30,7 @@ pub mod schemas;
 mod session;
 mod table;
 mod turn;
+mod nod;
 mod quiet;
 #[cfg(feature = "http-server")]
 mod waiting;

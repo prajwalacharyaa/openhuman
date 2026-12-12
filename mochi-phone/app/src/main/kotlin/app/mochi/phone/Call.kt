@@ -132,6 +132,27 @@ object Call {
     @Volatile var talkingAt = 0L
         private set
 
+    /** December's last words were Nepali (Devanagari): the listening sound is "haan"/"ho", else "okay"/"right". */
+    @Volatile private var nepali = false
+    /** Listening sounds in Mochi's voice (PCM16 mono 24 kHz, made by tiny-setup/scripts/make-nods). */
+    private val nods: Pair<List<ByteArray>, List<ByteArray>> by lazy {
+        fun raw(id: Int) = app.resources.openRawResource(id).use { it.readBytes() }
+        val any = listOf(R.raw.nod_any_mmhmm, R.raw.nod_any_mhm, R.raw.nod_any_hmm).map(::raw)
+        Pair(any + listOf(R.raw.nod_en_okay, R.raw.nod_en_right).map(::raw),
+             any + listOf(R.raw.nod_ne_haan, R.raw.nod_ne_ho).map(::raw))
+    }
+    private var lastNod: ByteArray? = null
+
+    /** The server heard December pause mid-thought (nod.rs): a short "mm-hmm" on the call's own speaker line, so
+     *  echo cancelling keeps it out of the mic. Never over Mochi, never when December asked for quiet. */
+    private fun nod() {
+        if (!answered || muted || frozen || silent || quiet || Stranger.on || talking() || playback.isNotEmpty() ||
+            outRate != 24_000) return
+        val pick = (if (nepali) nods.second else nods.first).filter { it !== lastNod }.random()
+        lastNod = pick
+        playback.offer(pick)
+    }
+
     /** Mochi is talking right now. */
     fun talking(): Boolean = active && !cutTurn && System.currentTimeMillis() - talkingAt < 1_500
 
@@ -693,6 +714,7 @@ object Call {
                     if (role == "user" && final && isFreeze(line)) {
                         freeze(webSocket)
                     } else if (role == "user" && final) {
+                        if (line.any { it.isLetter() }) nepali = line.any { it in '\u0900'..'\u097F' }
                         cutTurn = false
                         userSpokeAt = System.currentTimeMillis()
                         nightAskedAt = 0L
@@ -720,6 +742,7 @@ object Call {
                 }
                 "tool_finished" -> if (!frozen) status("Listening")
                 "turn_complete" -> { cutTurn = false; if (!frozen) status("Listening") }
+                "backchannel" -> nod()
                 "interrupted" -> { playback.clear(); flushPlayback = true; cutTurn = false }
                 // Gemini dropping its session (inactivity, its own time limit, a hiccup) isn't December hanging
                 // up: the same call reconnects, like a dropped connection

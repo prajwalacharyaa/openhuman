@@ -323,6 +323,13 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     let mut turn = super::turn::Turn::new(input_rate);
     let turn_client = reqwest::Client::new();
     let (turn_tx, mut turn_rx) = tokio::sync::mpsc::channel::<(u64, Result<f32, String>, Duration)>(8);
+    // "mm-hmm" while December talks (nod.rs): Smart Turn says they paused mid-thought, the phone plays a sound
+    let nod_url = super::nod::url().filter(|_| {
+        matches!(provider.as_str(), crate::config::schema::voice_live::LIVE_PROVIDER_GEMINI
+            | crate::config::schema::voice_live::LIVE_PROVIDER_GEMINI_HOSTED)
+    });
+    let mut nod = super::nod::Nod::new(input_rate);
+    let (nod_tx, mut nod_rx) = tokio::sync::mpsc::channel::<(u64, Result<f32, String>)>(4);
     loop {
         tokio::select! {
             incoming = stream.next() => {
@@ -347,6 +354,14 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         last_client_audio = std::time::Instant::now();
                         if timing_on {
                             timing.on_client_audio(&pcm, std::time::Instant::now());
+                        }
+                        if let Some(url) = &nod_url {
+                            if let Some((id, pcm)) = nod.audio(&pcm, std::time::Instant::now()) {
+                                let (tx, client, url) = (nod_tx.clone(), turn_client.clone(), url.clone());
+                                tokio::spawn(async move {
+                                    let _ = tx.send((id, super::turn::ask(&client, &url, input_rate, pcm).await)).await;
+                                });
+                            }
                         }
                         if let Some(url) = &turn_url {
                             match turn.audio(&pcm, std::time::Instant::now()) {
@@ -401,6 +416,15 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                 };
                 if result.is_err() {
                     tracing::debug!(session_id, "{LOG_PREFIX} provider session already closed");
+                }
+            }
+            Some((id, p)) = nod_rx.recv() => {
+                if let Err(error) = &p {
+                    tracing::debug!(session_id, %error, "{LOG_PREFIX} listening-sound check failed: no sound");
+                }
+                if nod.verdict(id, p.ok(), std::time::Instant::now()) {
+                    tracing::info!(session_id, "{LOG_PREFIX} listening sound: December paused mid-thought");
+                    let _ = sink.send(json_message(&ServerFrame::Backchannel)).await;
                 }
             }
             Some((id, p, took)) = turn_rx.recv() => {
@@ -574,9 +598,15 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     }
                 }
                 match &event {
-                    LiveAgentEvent::Live(LiveEvent::Audio(_) | LiveEvent::ToolCall(_)) => turn.agent_audio(),
+                    LiveAgentEvent::Live(LiveEvent::Audio(_) | LiveEvent::ToolCall(_)) => {
+                        turn.agent_audio();
+                        nod.agent_audio();
+                    }
                     LiveAgentEvent::Live(LiveEvent::InputTranscript { text, .. }) => turn.heard(text),
-                    LiveAgentEvent::Live(LiveEvent::TurnComplete { .. } | LiveEvent::Interrupted) => turn.agent_done(),
+                    LiveAgentEvent::Live(LiveEvent::TurnComplete { .. } | LiveEvent::Interrupted) => {
+                        turn.agent_done();
+                        nod.agent_done();
+                    }
                     _ => {}
                 }
                 match &event {
