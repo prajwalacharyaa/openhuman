@@ -996,7 +996,7 @@ fn the_2026_12_12_laptop_browser_request_is_handed_on() {
     assert_eq!(turn(&mut CallChecks::default(), "Open Daraz on my laptop and search for Android watches.", Some("shell"),
         "I've asked to have that Daraz search opened on your laptop."), None);
     // the word alone isn't a request
-    assert_eq!(turn(&mut CallChecks::default(), "My laptop is slow today.", None, "Oh no, that's annoying."), None);
+    assert_eq!(turn(&mut CallChecks::default(), "My laptop is so slow.", None, "Oh no, that's annoying."), None);
     assert!(asks_browser("Can you go to JiguBites in the browser?"));
     assert!(!asks_browser("Close the laptop lid, I'm done."));
 }
