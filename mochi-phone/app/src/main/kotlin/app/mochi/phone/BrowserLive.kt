@@ -302,7 +302,7 @@ private fun LiveScreen(close: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                     Text("The site's login (not your password) is kept on the server, inside the encrypted vault, and put " +
-                        "back when Mochi opens this site again. Never for banks, payments or share trading.", style = Type.small)
+                        "back when Mochi opens this site again.", style = Type.small)
                     OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
                 }
             },
