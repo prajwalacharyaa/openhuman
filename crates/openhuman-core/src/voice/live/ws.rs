@@ -637,7 +637,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         let (thread, words) = (thread_id.clone(), words.clone());
                         tokio::spawn(async move {
                             let ran = tokio::time::timeout(Duration::from_secs(60), tokio::process::Command::new("mochi-ask")
-                                .args(["--thread", &thread, &words]).kill_on_drop(true).output()).await;
+                                .arg("--thread").arg(&thread).arg(&words).kill_on_drop(true).output()).await;
                             if !matches!(ran, Ok(Ok(ref out)) if out.status.success()) {
                                 tracing::warn!("{LOG_PREFIX} the server's own hand-on failed");
                             }
