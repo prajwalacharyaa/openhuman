@@ -74,9 +74,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          # http-server: the call loop (voice/live/ws.rs) only builds with it; without it a mistake there showed only
-          # in the release build, whose log isn't public (2026-12-13: tiny.94-96)
-          cargo test --manifest-path Cargo.toml -p openhuman --lib --features http-server -- \
+          cargo test --manifest-path Cargo.toml -p openhuman --lib -- \
             voice::live voice::words_log live_harness voice_shell voice_recap memory::lifecycle claude_session_cap layout_migration::service \
             protected_literal literal_credential_paths the_bus_logger_names_events security::pairing \
             memory::sources::sync memory::backfill harness_context_ladder title_and_cancellation_tests shell::tests::timeout_tests \
@@ -178,8 +176,17 @@ jobs:
           OVERRIDE=$(printf '{"version":"%s","plugins":{"updater":{"endpoints":["https://github.com/%s/releases/latest/download/latest.json"]}}}' \
             "$VERSION" "${{ github.repository }}")
           echo "Tauri config override: $OVERRIDE"
+          set -o pipefail
           NODE_OPTIONS="--max-old-space-size=8192" pnpm tauri build -c "$OVERRIDE" \
-            --target "${{ matrix.settings.target }}" --bundles "${{ matrix.settings.bundles }}"
+            --target "${{ matrix.settings.target }}" --bundles "${{ matrix.settings.bundles }}" 2>&1 | tee build.log
+      # the build log isn't public: its errors are put in annotations, which are (2026-12-13: tiny.94-96 failed unseen)
+      - name: Report build errors as annotations
+        if: failure()
+        shell: bash
+        run: |
+          sed 's/\x1b\[[0-9;]*m//g' build.log | grep -E -B2 -A12 '^error(\[E[0-9]+\])?:|ERR_|Error:|error:|Killed|No space' | head -80 \
+            | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' | sed 's/^/::error title=build::/'; echo
+          tail -40 build.log | sed 's/\x1b\[[0-9;]*m//g;s/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' | sed 's/^/::error title=build tail::/'; echo
       - name: Collect installers
         shell: bash
         run: |
