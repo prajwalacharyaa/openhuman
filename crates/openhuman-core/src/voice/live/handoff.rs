@@ -1150,8 +1150,6 @@ pub(crate) fn with_turn_words(nudge: &str, heard: &str) -> String {
 /// (2026-11-15/16: three of eight nudges were followed by the tool within 2 s; each drew a repeated sentence).
 pub(crate) const NUDGE_WAIT: Duration = Duration::from_millis(2500);
 
-/// A nudge held back for [`NUDGE_WAIT`]: dropped when a tool starts or December speaks meanwhile.
-#[derive(Debug, Default)]
 /// Mochi asked December for something in the browser (`mochi-browse ask`: a login, a captcha, a choice): the call
 /// says it too (2026-12-13: the TMS login question went only to a phone notification while December was on the
 /// call, and Mochi, waiting for them, had nothing to tell the voice). From the ring's /browse/status: a new ask
@@ -1231,6 +1229,8 @@ pub(crate) fn forced_note(words: &str) -> String {
              this call by itself.)")
 }
 
+/// A nudge held back for [`NUDGE_WAIT`]: dropped when a tool starts or December speaks meanwhile.
+#[derive(Debug, Default)]
 pub(crate) struct NudgeDelay {
     waiting: Option<(&'static str, Instant)>,
 }
