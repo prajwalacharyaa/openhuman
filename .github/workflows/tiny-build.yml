@@ -74,7 +74,9 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          cargo test --manifest-path Cargo.toml -p openhuman --lib -- \
+          # http-server: the call loop (voice/live/ws.rs) only builds with it; without it a mistake there showed only
+          # in the release build, whose log isn't public (2026-12-13: tiny.94-96)
+          cargo test --manifest-path Cargo.toml -p openhuman --lib --features http-server -- \
             voice::live voice::words_log live_harness voice_shell voice_recap memory::lifecycle claude_session_cap layout_migration::service \
             protected_literal literal_credential_paths the_bus_logger_names_events security::pairing \
             memory::sources::sync memory::backfill harness_context_ladder title_and_cancellation_tests shell::tests::timeout_tests \
