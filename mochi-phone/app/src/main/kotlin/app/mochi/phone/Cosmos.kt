@@ -46,6 +46,11 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.DisposableEffect
+import org.json.JSONObject
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -548,6 +553,7 @@ private fun Color.toArgb(): Int = android.graphics.Color.argb((alpha * 255).toIn
 /** Another page's Talk button: go Home and start the call there (Home is where calls happen now). */
 internal object HomeTalk { @Volatile var pending = false }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CosmosScreen(go: (String) -> Unit) {
     val ctx = LocalContext.current
@@ -630,6 +636,26 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
     }
 
     val connected = ringUp
+    // the screen stays on while a call is on Home (2026-12-13, December: "when in call dont make the screen go off")
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(onCall) {
+        view.keepScreenOn = onCall
+        onDispose { view.keepScreenOn = false }
+    }
+    // an approval during a call pops up on the call screen (2026-12-13): Approve, Not now, a typed answer, or close
+    // (closed ones stay in Today's list, as before)
+    var callAsk by remember { mutableStateOf<JSONObject?>(null) }
+    var closedAsks by remember { mutableStateOf(setOf<String>()) }
+    LaunchedEffect(onCall, configured) {
+        while (onCall && configured) {
+            if (RingService.connected) io(scope, { Mochi.approvals(ctx) }) { list ->
+                needs = list.size
+                callAsk = list.firstOrNull { it.optString("approve_url").isNotEmpty() && it.optString("id") !in closedAsks }
+            }
+            delay(3_000)
+        }
+        callAsk = null
+    }
     val saturn = if (connected) 2 else if (tail != null) 1 else 0
     val mochiWorking = connected && Doing.busy(now)
     val mode = when { !onCall -> 0; muted || resting -> 3; talking -> 2; else -> 1 }
@@ -703,7 +729,8 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
 
         // top: Saturn, and on the right what needs you + settings
         Row(Modifier.fillMaxWidth().systemBarsPadding().padding(horizontal = Space.l, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(60.dp).clip(CircleShape).clickable(role = Role.Button) { openServer() }
+            // tap: the connection; double tap: the other home (2026-12-13)
+            Box(Modifier.size(60.dp).clip(CircleShape).combinedClickable(role = Role.Button, onDoubleClick = { go("today") }) { openServer() }
                 .semantics { contentDescription = when (saturn) { 2 -> "Connection: connected. Tap for details"; 1 -> "Connection: server not reachable. Tap for details"; else -> "Connection: not connected. Tap for details" } }) {
                 Saturn(saturn, time, Modifier.fillMaxSize())
             }
@@ -718,6 +745,9 @@ private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
             }
             ProfileButton { go("settings") }
         }
+
+        callAsk?.let { a -> if (onCall) CallApproval(a, onClose = { closedAsks = closedAsks + a.optString("id"); callAsk = null },
+            onDone = { closedAsks = closedAsks + a.optString("id"); callAsk = null; RingService.clearApprovalNotice(ctx) }) }
 
         if (!onCall) {
             // bottom: what Mochi did last (tap for the work map), then the ask bar: type and send, or the mic to talk
@@ -1118,5 +1148,61 @@ private fun LogField(label: String, value: String) {
     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Text(label.uppercase(), style = Type.small.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp), color = c.muted)
         Text(value, style = Type.small, color = c.ink)
+    }
+}
+
+
+/** An approval while December is on a call, over the call screen: Approve, Not now, a typed answer into the call's
+ *  chat, or close (it stays in Today's list). An email or post to someone else needs a second tap on Approve. */
+@Composable
+private fun BoxScope.CallApproval(a: JSONObject, onClose: () -> Unit, onDone: () -> Unit) {
+    val c = LocalMochi.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember(a.optString("id")) { mutableStateOf(false) }
+    var sure by remember(a.optString("id")) { mutableStateOf(false) }
+    var typed by remember(a.optString("id")) { mutableStateOf("") }
+    var failed by remember(a.optString("id")) { mutableStateOf("") }
+    val outward = a.optString("kind") in setOf("mail", "linkedin")
+    fun decide(allow: Boolean) {
+        busy = true
+        io(scope, { Mochi.decideApproval(ctx, a.optString("approve_url"), allow) }, { busy = false; failed = "Didn't go through: try again" }) { busy = false; onDone() }
+    }
+    Glass(Modifier.align(Alignment.TopCenter).systemBarsPadding().padding(top = 76.dp, start = Space.l, end = Space.l).fillMaxWidth(),
+        tint = c.needs.copy(alpha = 0.22f), padding = Space.m) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(when (a.optString("kind")) { "mail" -> "EMAIL"; "linkedin" -> "LINKEDIN POST"; "browse" -> "BROWSER"; "decision" -> "DECISION"; else -> "APPROVAL" },
+                style = Type.small.copy(fontWeight = Type.strong), color = c.muted, modifier = Modifier.weight(1f))
+            Box(Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button) { onClose() }
+                .semantics { contentDescription = "Close: it stays in Today" }, contentAlignment = Alignment.Center) {
+                Text("✕", style = Type.body, color = c.ink)
+            }
+        }
+        Text(a.optString("title", "Approval"), style = Type.title, color = c.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (a.optString("text").isNotBlank()) Text(a.optString("text"), style = Type.small, color = c.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (failed.isNotEmpty()) Text(failed, style = Type.small, color = c.danger)
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            Pill(if (busy) "…" else if (outward && sure) "Tap again to send" else "Approve", true, Modifier.weight(1f)) {
+                if (busy) return@Pill
+                if (outward && !sure) sure = true else decide(true)
+            }
+            Pill("Not now", false, Modifier.weight(1f)) { if (!busy) decide(false) }
+        }
+        // a typed answer goes into the call's chat, where Mochi and the voice see it
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x33000000)).padding(horizontal = Space.m, vertical = 10.dp)) {
+                if (typed.isEmpty()) Text("Type an answer…", style = Type.small, color = c.muted)
+                BasicTextField(typed, { typed = it }, textStyle = Type.small.copy(color = c.ink), cursorBrush = SolidColor(c.ink), maxLines = 3,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Type an answer" })
+            }
+            val thread = Call.thread
+            if (typed.isNotBlank() && thread != null) Box(Modifier.size(40.dp).clip(CircleShape).background(app.mochi.phone.ui.AccentBrush)
+                .clickable(role = Role.Button) {
+                    val text = typed.trim(); typed = ""
+                    io(scope, { Mochi.send(ctx, thread, text) }, { failed = "Didn't send: try again"; typed = text }) {}
+                }.semantics { contentDescription = "Send" }, contentAlignment = Alignment.Center) {
+                LineIcon(Icons2.Send, Color.White, 18.dp)
+            }
+        }
     }
 }
