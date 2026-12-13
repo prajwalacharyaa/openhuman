@@ -73,7 +73,8 @@ jobs:
       - name: cargo test (voice, voice tool harness and shell gate, voice recap, memory hooks, Claude session cap, upstream picks, Claude Code driver)
         shell: bash
         run: |
-          set -o pipefail
+          # -e too: without it only the LAST command's result counted, and a lib that didn't compile passed (2026-12-13)
+          set -eo pipefail
           cargo test --manifest-path Cargo.toml -p openhuman --lib -- \
             voice::live voice::words_log live_harness voice_shell voice_recap memory::lifecycle claude_session_cap layout_migration::service \
             protected_literal literal_credential_paths the_bus_logger_names_events security::pairing \
@@ -81,7 +82,9 @@ jobs:
             web_chat::ops::start_chat web_chat::presentation \
             2>&1 | tee test.log
           # tinyagents comes from our fork (Claude Code driver fixes): run that driver's own tests too
-          cargo test --manifest-path vendor/tinyagents/Cargo.toml -p tinyagents-harness --lib -- providers::claude_code 2>&1 | tee -a test.log
+          # one retry: a driver test can hit "Text file busy" running the fake claude it just wrote (a race, not a bug)
+          cargo test --manifest-path vendor/tinyagents/Cargo.toml -p tinyagents-harness --lib -- providers::claude_code 2>&1 | tee -a test.log \
+            || cargo test --manifest-path vendor/tinyagents/Cargo.toml -p tinyagents-harness --lib -- providers::claude_code 2>&1 | tee -a test.log
       # job logs need admin rights to download; annotations are public, so a failure can be read from the API
       - name: Report test failures as annotations
         if: failure()
