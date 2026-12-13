@@ -1048,3 +1048,16 @@ fn only_hand_on_nudges_are_forced_and_the_voice_is_told() {
     let note = forced_note("open TMS on my laptop and log in");
     assert!(note.contains("handed December's request to Mochi itself") && note.contains("Don't send it again"));
 }
+
+// 2026-12-13: Mochi's TMS question went only to a phone notification during a call
+#[test]
+fn a_browser_question_is_said_on_the_call_once() {
+    let st = serde_json::json!({"status": "allowed", "turn": "mochi-asked", "turn_at": 1765611000.5,
+        "ask": "TMS 62 login: please type the captcha", "where": "laptop"});
+    let (note, at) = browser_ask_note(&st, 0.0).expect("told");
+    assert!(note.contains("on the laptop") && note.contains("please type the captcha"));
+    assert_eq!(browser_ask_note(&st, at), None, "said once");
+    let theirs = serde_json::json!({"status": "allowed", "turn": "december", "turn_at": 1765611009.0});
+    assert_eq!(browser_ask_note(&theirs, 0.0), None);
+    assert_eq!(browser_ask_note(&serde_json::json!({"status": "none"}), 0.0), None);
+}

@@ -1152,6 +1152,25 @@ pub(crate) const NUDGE_WAIT: Duration = Duration::from_millis(2500);
 
 /// A nudge held back for [`NUDGE_WAIT`]: dropped when a tool starts or December speaks meanwhile.
 #[derive(Debug, Default)]
+/// Mochi asked December for something in the browser (`mochi-browse ask`: a login, a captcha, a choice): the call
+/// says it too (2026-12-13: the TMS login question went only to a phone notification while December was on the
+/// call, and Mochi, waiting for them, had nothing to tell the voice). From the ring's /browse/status: a new ask
+/// (its time differs from the one already told) gives the note; the time is kept so it's said once.
+pub(crate) fn browser_ask_note(status: &serde_json::Value, told_at: f64) -> Option<(String, f64)> {
+    if status.get("turn").and_then(|v| v.as_str()) != Some("mochi-asked") {
+        return None;
+    }
+    let at = status.get("turn_at").and_then(|v| v.as_f64()).unwrap_or(0.0);
+    if at == 0.0 || at == told_at {
+        return None;
+    }
+    let what: String = status.get("ask").and_then(|v| v.as_str()).unwrap_or("").chars().take(240).collect();
+    let place = if status.get("where").and_then(|v| v.as_str()) == Some("laptop") { "on the laptop" } else { "in the browser on their phone" };
+    Some((format!("(Server, not December speaking: Mochi needs December {place} now and is waiting for them: \"{what}\". \
+                   Tell December that in a sentence. When they say they've done it, or ask for something else, Mochi \
+                   carries on by itself.)"), at))
+}
+
 /// The voice was nudged to hand a request on and still ran nothing: after this long the engine hands it on itself
 /// (2026-12-13: "open TMS on my laptop and log in" got "I'm handling that request" twice, a nudge in between, and
 /// nothing ever reached Mochi. December: "not rules: a hard mechanism").

@@ -23,7 +23,7 @@ use super::handoff::{
     approval_note, asks_december, claude_reply_note, earlier_reply_note, earlier_threads, full_answer_note, hung_up,
     is_answer_note, resume_handle_clear, typed_text_note, wants_long_answers, ASK_CLIENT, TYPED_NOTE,
     resume_handle_set, CallChecks, ForcedHandOn, HandoffEvent, NoteGate, NudgeDelay, Retelling, NUDGE, nudge_kind,
-    unspoken_clear, forced_note,
+    unspoken_clear, forced_note, browser_ask_note,
     unspoken_set, unspoken_take,
 };
 use super::persist::{reads_phone, TranscriptPersister};
@@ -273,6 +273,29 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     let mut nudges = NudgeDelay::default();
     // a hand-on nudge the voice ignored: the engine hands December's words to Mochi itself (2026-12-13)
     let mut forced = ForcedHandOn::default();
+    // Mochi's browser questions to December, said on the call (2026-12-13): the ring's status, every 3 seconds
+    let (ask_tx, mut ask_rx) = tokio::sync::mpsc::channel::<serde_json::Value>(4);
+    let _ask_poll = (!dry_run).then(|| tokio::spawn(async move {
+        let token = std::env::var(crate::security::pairing::CORE_TOKEN_ENV_VAR).unwrap_or_default();
+        let client = reqwest::Client::new();
+        let mut every = tokio::time::interval(Duration::from_secs(3));
+        loop {
+            every.tick().await;
+            if ask_tx.is_closed() {
+                break;
+            }
+            let got = client.get("http://127.0.0.1:3160/browse/status").bearer_auth(&token)
+                .timeout(Duration::from_secs(3)).send().await;
+            if let Ok(reply) = got {
+                if let Ok(status) = reply.json::<serde_json::Value>().await {
+                    if ask_tx.send(status).await.is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+    }));
+    let mut ask_told = 0.0_f64;
     // this chat has a session open until the function returns; answers that arrive while it has none are kept
     let _live = (!dry_run).then(|| {
         super::handoff::watch_between_sessions();
@@ -561,6 +584,13 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     // Lagged: a burst of other chats' events went past. The bus is a
                     // process-wide static, so it never closes.
                     Err(_) => {}
+                }
+            }
+            Some(status) = ask_rx.recv() => {
+                if let Some((note, at)) = browser_ask_note(&status, ask_told) {
+                    ask_told = at;
+                    tracing::info!(session_id, "{LOG_PREFIX} Mochi asked December in the browser: the call is told");
+                    let _ = sender.send_text(note).await;
                 }
             }
             _ = note_tick.tick() => {
