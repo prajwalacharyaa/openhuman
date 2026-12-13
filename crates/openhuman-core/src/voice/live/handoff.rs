@@ -1152,6 +1152,66 @@ pub(crate) const NUDGE_WAIT: Duration = Duration::from_millis(2500);
 
 /// A nudge held back for [`NUDGE_WAIT`]: dropped when a tool starts or December speaks meanwhile.
 #[derive(Debug, Default)]
+/// The voice was nudged to hand a request on and still ran nothing: after this long the engine hands it on itself
+/// (2026-12-13: "open TMS on my laptop and log in" got "I'm handling that request" twice, a nudge in between, and
+/// nothing ever reached Mochi. December: "not rules: a hard mechanism").
+pub(crate) const FORCE_AFTER: Duration = Duration::from_secs(8);
+
+/// The nudges that ask for a hand-on (mochi-ask): the ones the engine follows through on itself.
+fn asks_hand_on(nudge: &str) -> bool {
+    [NUDGE, BROWSER_NUDGE, WORK_NUDGE, PROJECT_NUDGE, NOT_FOUND_NUDGE].contains(&nudge)
+}
+
+/// December's words after the nudge that drop the request ("never mind", "stop"): nothing is handed on then.
+fn drops_it(words: &str) -> bool {
+    let w = words.to_lowercase();
+    ["never mind", "nevermind", "forget it", "leave it", "cancel", "stop", "don't do", "no need", "not needed"]
+        .iter()
+        .any(|p| w.contains(p))
+}
+
+/// A hand-on nudge waiting to be followed: December's words, handed to Mochi by the engine if the voice doesn't.
+#[derive(Default)]
+pub(crate) struct ForcedHandOn {
+    due: Option<(Instant, String)>,
+}
+
+impl ForcedHandOn {
+    /// A nudge went to the voice with December's words of this turn.
+    pub(crate) fn nudged(&mut self, nudge: &str, heard: &str, now: Instant) {
+        let heard = heard.trim();
+        if asks_hand_on(nudge) && !heard.is_empty() {
+            self.due = Some((now + FORCE_AFTER, heard.to_string()));
+        }
+    }
+
+    /// The voice handed something on (mochi-ask): nothing for the engine to do.
+    pub(crate) fn handed(&mut self) {
+        self.due = None;
+    }
+
+    /// December spoke again: "never mind" drops it; anything else leaves it waiting.
+    pub(crate) fn december_said(&mut self, words: &str) {
+        if drops_it(words) {
+            self.due = None;
+        }
+    }
+
+    /// December's words to hand on now, once the voice has had its time.
+    pub(crate) fn due(&mut self, now: Instant) -> Option<String> {
+        let (at, _) = self.due.as_ref()?;
+        (now >= *at).then(|| self.due.take().map(|(_, words)| words)).flatten()
+    }
+}
+
+/// What the voice is told after the engine handed the request on itself.
+pub(crate) fn forced_note(words: &str) -> String {
+    let gist: String = words.chars().take(120).collect();
+    format!("(Server, not December speaking: no command ran, so the server handed December's request to Mochi itself: \
+             \"{gist}\". Tell December in a few words that Mochi is on it now. Don't send it again; the answer comes into \
+             this call by itself.)")
+}
+
 pub(crate) struct NudgeDelay {
     waiting: Option<(&'static str, Instant)>,
 }

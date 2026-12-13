@@ -22,7 +22,8 @@ use super::error::LiveVoiceError;
 use super::handoff::{
     approval_note, asks_december, claude_reply_note, earlier_reply_note, earlier_threads, full_answer_note, hung_up,
     is_answer_note, resume_handle_clear, typed_text_note, wants_long_answers, ASK_CLIENT, TYPED_NOTE,
-    resume_handle_set, CallChecks, HandoffEvent, NoteGate, NudgeDelay, Retelling, NUDGE, nudge_kind, unspoken_clear,
+    resume_handle_set, CallChecks, ForcedHandOn, HandoffEvent, NoteGate, NudgeDelay, Retelling, NUDGE, nudge_kind,
+    unspoken_clear, forced_note,
     unspoken_set, unspoken_take,
 };
 use super::persist::{reads_phone, TranscriptPersister};
@@ -270,6 +271,8 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     let mut notes = NoteGate::default();
     let mut retell = Retelling::default();
     let mut nudges = NudgeDelay::default();
+    // a hand-on nudge the voice ignored: the engine hands December's words to Mochi itself (2026-12-13)
+    let mut forced = ForcedHandOn::default();
     // this chat has a session open until the function returns; answers that arrive while it has none are kept
     let _live = (!dry_run).then(|| {
         super::handoff::watch_between_sessions();
@@ -590,6 +593,27 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         tracing::info!(session_id, kind = nudge_kind(nudge), "{LOG_PREFIX} a turn that needed a check or command ran none: nudging");
                     }
                     let _ = sender.send_text(super::handoff::with_turn_words(nudge, &heard)).await;
+                    forced.nudged(nudge, &heard, std::time::Instant::now());
+                }
+                if let Some(words) = forced.due(std::time::Instant::now()) {
+                    tracing::info!(session_id, "{LOG_PREFIX} the voice ignored the hand-on nudge: the server handed the request to Mochi itself");
+                    crate::voice::words_log::write(&format!("[voice-live] tool shell: mochi-ask \"{}\" (handed on by the server)",
+                        words.chars().take(300).collect::<String>()));
+                    checks.tool_call("shell", "mochi-ask", std::time::Instant::now());
+                    let safe = !thread_id.is_empty() && thread_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+                    if dry_run || !safe {
+                        tracing::info!(session_id, "{LOG_PREFIX} test call, not run: shell mochi-ask (handed on by the server)");
+                    } else {
+                        let (thread, words) = (thread_id.clone(), words.clone());
+                        tokio::spawn(async move {
+                            let ran = tokio::time::timeout(Duration::from_secs(60), tokio::process::Command::new("mochi-ask")
+                                .args(["--thread", &thread, &words]).kill_on_drop(true).output()).await;
+                            if !matches!(ran, Ok(Ok(ref out)) if out.status.success()) {
+                                tracing::warn!("{LOG_PREFIX} the server's own hand-on failed");
+                            }
+                        });
+                    }
+                    let _ = sender.send_text(forced_note(&words)).await;
                 }
                 if let Some(waited) = notes.tick(std::time::Instant::now()) {
                     retell.note_sent(&waited);
@@ -709,7 +733,11 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     let command = call.args.get("command").and_then(serde_json::Value::as_str).unwrap_or_default();
                     let query = call.args.get("query").and_then(serde_json::Value::as_str).unwrap_or_default();
                     // a project search: the voice gate hands it to Claude itself (voice_shell), so it is a hand-on
+                    if command.trim_start().starts_with("mochi-ask") {
+                        forced.handed();
+                    }
                     if call.name.contains("web_search") && crate::agent::tinyagents::middleware::finds_a_project(query) {
+                        forced.handed();
                         handed_searches.insert(call.call_id.clone());
                         checks.tool_call("shell", "mochi-ask", std::time::Instant::now());
                     } else {
@@ -767,6 +795,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         }
                         heard.push(' ');
                         heard.push_str(text);
+                        forced.december_said(text);
                     }
                     Some(HandoffEvent::TurnComplete) => heard_ended = true,
                     _ => {}

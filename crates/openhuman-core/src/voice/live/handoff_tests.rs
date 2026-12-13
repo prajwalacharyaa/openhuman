@@ -1009,3 +1009,42 @@ fn the_call_hears_when_december_approved_on_the_phone() {
     assert!(note.contains("Never say you're still waiting"));
     assert_eq!(approval_note("What are the top restaurants in Boudha?"), None);
 }
+
+// 2026-12-13: "open TMS on my laptop and log in" got "I'm handling that request" twice, a nudge in between, and
+// nothing reached Mochi. The engine hands it on itself when the voice ignores a hand-on nudge.
+#[test]
+fn an_ignored_hand_on_nudge_is_handed_on_by_the_server() {
+    let t = Instant::now();
+    let mut f = ForcedHandOn::default();
+    f.nudged(BROWSER_NUDGE, " Mochi, can you open TMS on my laptop and log in?", t);
+    assert_eq!(f.due(t + Duration::from_secs(3)), None, "the voice gets its time first");
+    assert_eq!(f.due(t + FORCE_AFTER).as_deref(), Some("Mochi, can you open TMS on my laptop and log in?"));
+    assert_eq!(f.due(t + FORCE_AFTER * 2), None, "handed on once, never twice");
+}
+
+#[test]
+fn a_hand_on_by_the_voice_or_never_mind_leaves_nothing_to_force() {
+    let t = Instant::now();
+    let mut f = ForcedHandOn::default();
+    f.nudged(WORK_NUDGE, "find me ideas for the menu page", t);
+    f.handed();
+    assert_eq!(f.due(t + FORCE_AFTER), None);
+    f.nudged(NUDGE, "open JiguBites on the laptop", t);
+    f.december_said("never mind, leave it");
+    assert_eq!(f.due(t + FORCE_AFTER), None);
+    f.nudged(BROWSER_NUDGE, "open JiguBites on the laptop", t);
+    f.december_said("yes, the laptop one");
+    assert!(f.due(t + FORCE_AFTER).is_some(), "other words keep it waiting");
+}
+
+#[test]
+fn only_hand_on_nudges_are_forced_and_the_voice_is_told() {
+    let t = Instant::now();
+    let mut f = ForcedHandOn::default();
+    f.nudged(BOOK_NUDGE, "read me the next chapter", t);
+    assert_eq!(f.due(t + FORCE_AFTER), None);
+    f.nudged(BROWSER_NUDGE, "   ", t);
+    assert_eq!(f.due(t + FORCE_AFTER), None, "no words, nothing to hand on");
+    let note = forced_note("open TMS on my laptop and log in");
+    assert!(note.contains("handed December's request to Mochi itself") && note.contains("Don't send it again"));
+}
