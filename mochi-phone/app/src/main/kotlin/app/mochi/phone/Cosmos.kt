@@ -553,7 +553,6 @@ private fun Color.toArgb(): Int = android.graphics.Color.argb((alpha * 255).toIn
 /** Another page's Talk button: go Home and start the call there (Home is where calls happen now). */
 internal object HomeTalk { @Volatile var pending = false }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CosmosScreen(go: (String) -> Unit) {
     val ctx = LocalContext.current
@@ -565,6 +564,7 @@ private val SHEET_BG = Color(0xF5221426)
 
 private enum class Sheet { None, Server, Mochi, Agent, Lane }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CosmosBody(go: (String) -> Unit, ctx: android.content.Context) {
     val c = LocalMochi.current
