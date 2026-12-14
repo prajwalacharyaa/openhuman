@@ -45,7 +45,7 @@ fn setup(transcript_lines: &[String]) -> (tempfile::TempDir, SessionCap) {
 
 #[test]
 fn keeps_a_small_session() {
-    let (_dir, cap) = setup(&[call(40_000), call(90_000)]);
+    let (_dir, cap) = setup(&[call(40_000), call(50_000)]);
     assert_eq!(key(&cap.rekey(request(Some("thread-1")))), Some("thread-1"));
 }
 

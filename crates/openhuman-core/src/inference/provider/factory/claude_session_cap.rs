@@ -28,8 +28,10 @@ use std::time::{Duration, SystemTime};
 
 use tinyinference_llm::{ChatModel, InputModality, InputSource, ModelRequest, ModelResponse, ModelStream};
 
-/// A session whose last call read more than this many tokens starts fresh on the next turn.
-pub(crate) const MAX_CONTEXT_TOKENS: u64 = 100_000;
+/// A session whose last call read more than this many tokens starts fresh on the next turn. 60k since 2026-12-14
+/// (S2, December: lowest tokens unless too slow): a fresh session reads ~32.5k, the week's median call 46k, and
+/// calls over 60k were 23% of all tokens read (543 calls, 26.2M tokens). Was 100k.
+pub(crate) const MAX_CONTEXT_TOKENS: u64 = 60_000;
 /// A session unused this long starts fresh (the old one's details are stale anyway).
 pub(crate) const IDLE_FRESH: Duration = Duration::from_secs(6 * 3600);
 /// Chat messages a fresh session is opened with (the provider folds them into its first message). OpenHuman
