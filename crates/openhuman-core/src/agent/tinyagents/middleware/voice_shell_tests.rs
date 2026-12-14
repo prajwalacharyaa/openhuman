@@ -270,3 +270,20 @@ fn a_call_runs_only_the_browsers_quick_steps() {
     assert!(!voice_may_run("mochi-browse type e3 \"hello\""));
     assert!(!voice_may_run("mochi-browse"));
 }
+
+#[test]
+fn said_is_added_only_to_a_plain_request() {
+    // 2026-12-14: the voice already said "handing that on", then mochi-ask asked it for a second line
+    assert_eq!(
+        with_said("mochi-ask --thread voice-ab12 \"search Daraz for 'bubble gun'\"").as_deref(),
+        Some("mochi-ask --thread voice-ab12 --said \"search Daraz for 'bubble gun'\"")
+    );
+    for not_a_request in ["mochi-ask --thread voice-ab12 --result", "mochi-ask --thread voice-ab12 --cancel",
+        "mochi-ask --thread voice-ab12 --change \"422\"", "mochi-ask --thread voice-ab12 --said \"x\"",
+        "mochi-ask \"no thread\"", "cat notes.md"] {
+        assert_eq!(with_said(not_a_request), None, "{not_a_request}");
+    }
+    let named = with_call_thread("mochi-ask \"what's MNBBL at?\"", Some("voice-ab12")).unwrap();
+    let said = with_said(&named).unwrap();
+    assert!(voice_may_run(&said), "still a voice helper: {said}");
+}

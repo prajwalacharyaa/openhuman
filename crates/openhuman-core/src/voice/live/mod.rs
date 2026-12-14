@@ -22,6 +22,7 @@ mod embedder;
 mod error;
 #[cfg(feature = "http-server")]
 mod handoff;
+pub(crate) use handoff::spoke_since_december;
 mod link;
 pub mod ops;
 mod persist;

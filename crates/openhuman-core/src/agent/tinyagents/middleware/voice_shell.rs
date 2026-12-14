@@ -194,6 +194,19 @@ pub(crate) fn with_call_thread(command: &str, thread: Option<&str>) -> Option<St
     Some(format!("mochi-ask --thread {thread}{rest}"))
 }
 
+/// `mochi-ask --thread <id> "<request>"` -> `mochi-ask --thread <id> --said "<request>"`: the voice already told
+/// December it's handing this on, so mochi-ask doesn't ask for a second line. Only a request: never `--result`,
+/// `--cancel`, `--read`, `--change` or `--research`.
+pub(crate) fn with_said(command: &str) -> Option<String> {
+    let rest = command.strip_prefix("mochi-ask --thread ")?;
+    let (thread, request) = rest.split_once(char::is_whitespace)?;
+    let request = request.trim_start();
+    if request.starts_with('-') || request.contains("--said") {
+        return None;
+    }
+    Some(format!("mochi-ask --thread {thread} --said {request}"))
+}
+
 /// The detail of a voice tool call for the "What Mochi is doing" step (mochi-activity reads it from the journal):
 /// the command, query or text, on one line. Nothing for December's phone (contacts, messages): just the helper.
 pub(crate) fn step_detail(name: &str, args: &serde_json::Value) -> String {
@@ -511,6 +524,8 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
                 )));
             }
             if let Some(named) = with_call_thread(&command, ctx.data.thread_id.as_deref()) {
+                let spoke = ctx.data.thread_id.as_deref().is_some_and(crate::voice::live::spoke_since_december);
+                let named = if spoke { with_said(&named).unwrap_or(named) } else { named };
                 call.arguments["command"] = serde_json::Value::String(named);
             }
         }

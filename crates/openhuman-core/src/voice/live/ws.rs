@@ -795,6 +795,16 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     LiveAgentEvent::Live(LiveEvent::InputTranscript { .. } | LiveEvent::TurnComplete { .. }) => quiet.end(),
                     _ => {}
                 }
+                // what the voice said since December's last words: a hand-on then doesn't ask for a second line
+                match &event {
+                    LiveAgentEvent::Live(LiveEvent::InputTranscript { text, .. }) if !text.trim().is_empty() => {
+                        super::handoff::spoke_reset(&thread_id)
+                    }
+                    LiveAgentEvent::Live(LiveEvent::OutputTranscript { text, .. }) if !text.trim().is_empty() => {
+                        super::handoff::spoke_mark(&thread_id)
+                    }
+                    _ => {}
+                }
                 if let LiveAgentEvent::Live(LiveEvent::InputTranscript { text, is_final }) = &event {
                     if let Some(hush) = table.user_said(text, *is_final, std::time::Instant::now()) {
                         tracing::info!(session_id, hush, "{LOG_PREFIX} {}", if hush {
@@ -886,6 +896,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
         }
     }
     tracing::info!(session_id, provider = %provider, reason = %ended_because, "{LOG_PREFIX} session ended");
+    super::handoff::spoke_reset(&thread_id);
     if let Some(summary) = line.summary() {
         tracing::info!(session_id, "{LOG_PREFIX} {summary}");
     }
