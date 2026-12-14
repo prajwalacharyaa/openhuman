@@ -1282,29 +1282,6 @@ pub(crate) fn unspoken_take(thread_id: &str, now: Instant) -> Option<String> {
     (now.duration_since(since) < UNSPOKEN_KEEPS).then_some(note)
 }
 
-/// Call chats where the voice has spoken since December last did. A hand-on in such a turn already told December
-/// (it speaks while calling the tool), so mochi-ask gets `--said` and doesn't ask for a second "I'm looking that up"
-/// (2026-12-14: 34 of 103 hand-ons were said twice; December heard the voice change on that second line).
-static SPOKE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-
-/// The voice said something in this chat's call.
-pub(crate) fn spoke_mark(thread_id: &str) {
-    let mut spoke = SPOKE.lock().unwrap_or_else(|e| e.into_inner());
-    if !spoke.iter().any(|t| t == thread_id) {
-        spoke.push(thread_id.to_string());
-    }
-}
-
-/// December spoke (or the session ended): the voice hasn't said anything since.
-pub(crate) fn spoke_reset(thread_id: &str) {
-    SPOKE.lock().unwrap_or_else(|e| e.into_inner()).retain(|t| t != thread_id);
-}
-
-/// Has the voice spoken in this chat since December's last words?
-pub(crate) fn spoke_since_december(thread_id: &str) -> bool {
-    SPOKE.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|t| t == thread_id)
-}
-
 /// Call chats with a session open now (one entry per session). An answer that arrives while none is open lands
 /// in the gap between a dropped session and its reconnect: no session hears the event (2026-12-05 16:00: the
 /// phone dropped at 16:00:51, the Room draft's answer came at 16:00:57, two reconnects never said it).

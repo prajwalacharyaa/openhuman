@@ -28,6 +28,7 @@
 pub mod compile_status;
 /// A call's words go to a file in the vault, not the journal (always compiled: the voice gate uses it too).
 pub(crate) mod words_log;
+pub(crate) mod spoke;
 pub use compile_status::VOICE_COMPILED_IN;
 
 #[cfg(feature = "voice")]

@@ -798,10 +798,10 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                 // what the voice said since December's last words: a hand-on then doesn't ask for a second line
                 match &event {
                     LiveAgentEvent::Live(LiveEvent::InputTranscript { text, .. }) if !text.trim().is_empty() => {
-                        super::handoff::spoke_reset(&thread_id)
+                        crate::voice::spoke::reset(&thread_id)
                     }
                     LiveAgentEvent::Live(LiveEvent::OutputTranscript { text, .. }) if !text.trim().is_empty() => {
-                        super::handoff::spoke_mark(&thread_id)
+                        crate::voice::spoke::mark(&thread_id)
                     }
                     _ => {}
                 }
@@ -896,7 +896,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
         }
     }
     tracing::info!(session_id, provider = %provider, reason = %ended_because, "{LOG_PREFIX} session ended");
-    super::handoff::spoke_reset(&thread_id);
+    crate::voice::spoke::reset(&thread_id);
     if let Some(summary) = line.summary() {
         tracing::info!(session_id, "{LOG_PREFIX} {summary}");
     }

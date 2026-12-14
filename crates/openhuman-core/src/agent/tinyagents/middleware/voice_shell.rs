@@ -524,7 +524,7 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
                 )));
             }
             if let Some(named) = with_call_thread(&command, ctx.data.thread_id.as_deref()) {
-                let spoke = ctx.data.thread_id.as_deref().is_some_and(crate::voice::live::spoke_since_december);
+                let spoke = ctx.data.thread_id.as_deref().is_some_and(crate::voice::spoke::since_december);
                 let named = if spoke { with_said(&named).unwrap_or(named) } else { named };
                 call.arguments["command"] = serde_json::Value::String(named);
             }

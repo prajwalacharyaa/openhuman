@@ -287,3 +287,17 @@ fn said_is_added_only_to_a_plain_request() {
     let said = with_said(&named).unwrap();
     assert!(voice_may_run(&said), "still a voice helper: {said}");
 }
+
+#[test]
+fn spoke_since_december_follows_who_spoke_last() {
+    use crate::voice::spoke;
+    let chat = "voice-spoke-test";
+    spoke::reset(chat);
+    assert!(!spoke::since_december(chat), "nothing said yet");
+    spoke::mark(chat);
+    spoke::mark(chat);
+    assert!(spoke::since_december(chat), "the voice spoke");
+    assert!(!spoke::since_december("voice-other-chat"), "another call's chat is its own");
+    spoke::reset(chat);
+    assert!(!spoke::since_december(chat), "December spoke after it");
+}

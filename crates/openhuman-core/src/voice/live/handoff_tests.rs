@@ -1061,16 +1061,3 @@ fn a_browser_question_is_said_on_the_call_once() {
     assert_eq!(browser_ask_note(&theirs, 0.0), None);
     assert_eq!(browser_ask_note(&serde_json::json!({"status": "none"}), 0.0), None);
 }
-
-#[test]
-fn spoke_since_december_follows_who_spoke_last() {
-    let chat = "voice-spoke-test";
-    spoke_reset(chat);
-    assert!(!spoke_since_december(chat), "nothing said yet");
-    spoke_mark(chat);
-    spoke_mark(chat);
-    assert!(spoke_since_december(chat), "the voice spoke");
-    assert!(!spoke_since_december("voice-other-chat"), "another call's chat is its own");
-    spoke_reset(chat);
-    assert!(!spoke_since_december(chat), "December spoke after it");
-}
