@@ -1061,3 +1061,25 @@ fn a_browser_question_is_said_on_the_call_once() {
     assert_eq!(browser_ask_note(&theirs, 0.0), None);
     assert_eq!(browser_ask_note(&serde_json::json!({"status": "none"}), 0.0), None);
 }
+
+/// 2026-12-14 23:09: the voice read the brief (`cat`), then said "let me look into it" with nothing handed on.
+/// A read is not a hand-on: the claim draws the nudge. The same claim after mochi-ask doesn't.
+#[test]
+fn reading_a_file_is_not_handing_on() {
+    let t0 = std::time::Instant::now();
+    let later = |s: u64| t0 + std::time::Duration::from_secs(s);
+    let mut checks = CallChecks::default();
+    checks.on_event(HandoffEvent::UserSaid("And why is that?"), t0);
+    checks.tool_call("shell", "cat /home/openhuman/OpenHuman/workspace/brief.md", later(1));
+    checks.on_event(HandoffEvent::ToolStarted("shell"), later(1));
+    checks.on_event(HandoffEvent::AgentSaid("I'm not sure why. Let me look into it for you."), later(3));
+    assert_eq!(checks.on_event(HandoffEvent::TurnComplete, later(4)), Some(NUDGE));
+
+    let mut checks = CallChecks::default();
+    checks.on_event(HandoffEvent::UserSaid("And why is that?"), t0);
+    checks.tool_call("shell", "mochi-ask \"why retire the qa and seo agents?\"", later(1));
+    checks.on_event(HandoffEvent::ToolStarted("shell"), later(1));
+    checks.on_event(HandoffEvent::AgentSaid("I'm looking into it for you."), later(3));
+    assert_eq!(checks.on_event(HandoffEvent::TurnComplete, later(4)), None);
+    assert!(shell_only_reads("cat x") && shell_only_reads("/usr/bin/date") && !shell_only_reads("mochi-ask x"));
+}

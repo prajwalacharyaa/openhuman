@@ -501,6 +501,16 @@ pub(crate) struct HandoffCheck {
     last_handoff: Option<Instant>,
     /// Already nudged since December last spoke: the model's answer to a nudge must not draw another one.
     nudged: bool,
+    /// The shell call about to start only reads (`cat` of a brief, the date): not a hand-on. 2026-12-14 23:09:
+    /// the voice read the brief, then said "let me look into it" three times; the read counted as the hand-on for
+    /// 90 s, so no nudge, and nothing was ever handed on.
+    next_only_reads: bool,
+}
+
+/// Whether a shell command only reads (a brief, a file, the date) and so hands nothing on.
+pub(crate) fn shell_only_reads(command: &str) -> bool {
+    let program = command.split_whitespace().next().unwrap_or_default();
+    matches!(program.rsplit('/').next().unwrap_or(program), "cat" | "date" | "mochi-date")
 }
 
 /// How long after a handoff the model may talk about it without a new one.
@@ -516,7 +526,7 @@ impl HandoffCheck {
             }
             HandoffEvent::AgentSaid(text) => self.claimed |= claims_handoff(text),
             HandoffEvent::ToolStarted(name) => {
-                if HANDOFF_TOOLS.contains(&name) {
+                if HANDOFF_TOOLS.contains(&name) && !std::mem::take(&mut self.next_only_reads) {
                     self.last_handoff = Some(now);
                 }
             }
@@ -1469,6 +1479,7 @@ impl CallChecks {
     /// The model called a tool (before it starts): what kind of shell command it is.
     pub(crate) fn tool_call(&mut self, name: &str, command: &str, now: Instant) {
         let command = command.trim();
+        self.handoff.next_only_reads = name == "shell" && shell_only_reads(command);
         if name == "shell" && command.starts_with("mochi-phone learn") {
             self.turn_learned = true;
         }
