@@ -17,6 +17,7 @@ use tinytools::ToolResult as TaToolResult;
 pub(crate) const VOICE_COMMANDS: &[&str] = &[
     "cat", "date", "mochi-date", "mochi-ask", "mochi-phone", "mochi-remind", "mochi-watch", "mochi-mail", "mochi-notify",
     "mochi-call", "mochi-books", "mochi-guest", "mochi-room", "mochi-git", "mochi-linkedin", "mochi-browse",
+    "mochi-market", "mochi-trade",
 ];
 
 /// What a call may do with `mochi-browse` (2026-12-12, December: "open daraz, click this or that, like on my
@@ -36,7 +37,23 @@ fn browse_only_quick(part: &str) -> bool {
 
 /// Helpers a call may only read with (2026-11-22: "are my repos up to date?" and "read me the LinkedIn draft" went
 /// to Claude, 71 s and 23 s, for what these answer in seconds). Cloning, pushing, drafting and posting stay Claude's.
-const VOICE_READ_ONLY: &[(&str, &[&str])] = &[("mochi-git", &["uptodate", "repos"]), ("mochi-linkedin", &["list", "show"])];
+/// Shares too (B2 of tiny-setup docs/brain-redesign.md, 2026-12-14: "what's MNBBL at?" went to Claude for ~a minute):
+/// prices, the book, tickets and watches are read here; making tickets or watches stays Claude's (a misheard number
+/// on a call must not set a sell watch), so `mochi-trade watch` is only `watch list` ([`trade_watch_only_list`]).
+const VOICE_READ_ONLY: &[(&str, &[&str])] = &[
+    ("mochi-git", &["uptodate", "repos"]),
+    ("mochi-linkedin", &["list", "show"]),
+    ("mochi-market", &["live", "status", "show", "detail"]),
+    ("mochi-trade", &["portfolio", "tickets", "cost", "watch"]),
+];
+
+fn trade_watch_only_list(part: &str) -> bool {
+    let words: Vec<&str> = part.split_whitespace().collect();
+    match words.as_slice() {
+        [program, "watch", rest @ ..] if program.rsplit('/').next() == Some("mochi-trade") => rest.first() == Some(&"list"),
+        _ => true,
+    }
+}
 
 fn only_reads(part: &str) -> bool {
     let mut words = part.split_whitespace();
@@ -117,6 +134,7 @@ pub(crate) fn voice_may_run(command: &str) -> bool {
         && parts.iter().all(|part| books_only_read(part))
         && parts.iter().all(|part| room_only_reads_or_sends(part))
         && parts.iter().all(|part| only_reads(part))
+        && parts.iter().all(|part| trade_watch_only_list(part))
         && parts.iter().all(|part| browse_only_quick(part))
 }
 

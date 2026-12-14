@@ -301,3 +301,17 @@ fn spoke_since_december_follows_who_spoke_last() {
     spoke::reset(chat);
     assert!(!spoke::since_december(chat), "December spoke after it");
 }
+
+#[test]
+fn voice_reads_shares_but_never_sets_them() {
+    for ok in ["mochi-market live", "mochi-market show MNBBL --days 1", "mochi-market status", "mochi-trade portfolio",
+               "mochi-trade watch list", "mochi-trade tickets --open", "mochi-trade cost sell 10 850"] {
+        assert!(voice_may_run(ok), "{ok}");
+    }
+    for no in ["mochi-trade watch add MNBBL above 850 --do sell --qty 10 --why x", "mochi-trade watch rm 3",
+               "mochi-trade watch", "mochi-trade ticket sell MNBBL 10 850 --why x", "mochi-trade fill 2",
+               "mochi-market update", "mochi-market backfill", "mochi-trade set-live --json f"] {
+        assert!(!voice_may_run(no), "{no}");
+    }
+}
+
