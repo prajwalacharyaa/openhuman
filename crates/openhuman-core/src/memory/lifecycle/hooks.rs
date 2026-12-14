@@ -200,6 +200,8 @@ pub async fn pre_turn(
         tracing::debug!(thread_id = %input.thread_id, "[memory:hooks] pre_turn skipped: one of the server's own chats");
         return None;
     }
+    let mut input = input;
+    input.user_text = without_briefs(&input.user_text).to_string();
     let bound = match engine::resolve(config).engine() {
         Ok(bound) => bound,
         Err(error) => {
@@ -546,6 +548,37 @@ pub(crate) fn system_chat(thread_id: &str, user_text: Option<&str>) -> bool {
         }
     }
     chats.iter().any(|t| t == thread_id)
+}
+
+/// December's words without the instruction blocks the server puts in front of them (tiny, 2026-12-14). A request
+/// handed on from a call (`mochi-ask`) arrives as "(Asked on a voice call; ... ~800 chars) (Finding something ...)
+/// <December's request>": memory searched with all of it, so the embedder read 4x the words and the matches
+/// followed the boilerplate, and every such turn was logged with it. Leading bracketed blocks of 120+ characters
+/// go; a short bracketed note of December's stays, and a message that is nothing but blocks is kept whole.
+pub(crate) fn without_briefs(text: &str) -> &str {
+    let mut rest = text.trim_start();
+    while rest.starts_with('(') {
+        let mut depth = 0usize;
+        let mut end = None;
+        for (i, c) in rest.char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(i + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        match end {
+            Some(end) if end >= 120 && !rest[end..].trim().is_empty() => rest = rest[end..].trim_start(),
+            _ => break,
+        }
+    }
+    rest
 }
 
 /// Logs a committed reply and queues the belief builds TinyMemory hands

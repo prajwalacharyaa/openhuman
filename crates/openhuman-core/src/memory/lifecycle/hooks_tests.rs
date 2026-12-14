@@ -580,3 +580,19 @@ fn the_servers_own_chats_stay_out_of_memory() {
     assert!(!system_chat("voice-1234", None));
     assert!(!system_chat("thread-9", Some("Tell me about the night memory digest")));
 }
+
+#[test]
+fn without_briefs_keeps_only_decembers_words() {
+    let brief = format!("(Asked on a voice call; your answer is read out. {})", "x".repeat(150));
+    let find = format!("(Finding something by a name December half-remembers ({}).)", "y".repeat(120));
+    assert_eq!(without_briefs(&format!("{brief} {find} What's MNBBL at?")), "What's MNBBL at?");
+    assert_eq!(without_briefs(&format!("  {brief}\n\nCheck the server")), "Check the server");
+    // December's own short bracket stays; plain text is untouched
+    assert_eq!(without_briefs("(quick) check the server"), "(quick) check the server");
+    assert_eq!(without_briefs("check (the) server"), "check (the) server");
+    // nothing but a block, or an unclosed one: kept whole
+    assert_eq!(without_briefs(&brief), brief.as_str());
+    let open = format!("({} never closed", "z".repeat(200));
+    assert_eq!(without_briefs(&open), open.as_str());
+}
+
