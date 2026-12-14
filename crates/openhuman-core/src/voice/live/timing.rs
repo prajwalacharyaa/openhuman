@@ -140,6 +140,12 @@ impl VoiceTiming {
 
     /// The model's reply ended at `now` (turn complete, or `interrupted`): the [`TimingRecord::TalkOver`] for it.
     pub(crate) fn reply_done(&mut self, interrupted: bool, now: Instant) -> Option<TimingRecord> {
+        // The reply is over either way: the model is no longer speaking, and talk-over measured during it ends
+        // here (2026-12-14: only `Interrupted` cleared these, so after a reply that ended normally the user's
+        // next ordinary sentence counted as talking over it, and a later barge-in was timed from that).
+        // The caller reports `Interrupted` to `on_event` first, so a real barge-in is already recorded.
+        self.agent_speaking = false;
+        self.talk_over_since = None;
         let since = self.reply_since.take()?;
         let over = std::mem::take(&mut self.over);
         Some(TimingRecord::TalkOver {

@@ -82,3 +82,22 @@ fn talk_over_measures_the_mic_during_a_reply() {
     );
     assert_eq!(timing.reply_done(false, at(1200)), None, "once per reply");
 }
+
+/// After a reply that ends normally, the user's next ordinary sentence is not talk-over, and a later barge-in is
+/// timed from its own start (2026-12-14: it was timed from that earlier sentence).
+#[test]
+fn a_finished_reply_ends_talk_over() {
+    let t0 = Instant::now();
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    let mut timing = VoiceTiming::default();
+    timing.on_client_audio(&pcm(3000, 1600), at(0));
+    timing.on_event(TimingEvent::AgentAudio, at(1000));
+    timing.reply_done(false, at(3000)); // the reply ended normally
+    timing.on_client_audio(&pcm(3000, 1600), at(5000)); // December's next sentence, no reply playing
+    timing.on_event(TimingEvent::AgentAudio, at(8000)); // the next reply
+    timing.on_client_audio(&pcm(3000, 1600), at(9000)); // talking over it
+    assert_eq!(
+        timing.on_event(TimingEvent::Interrupted, at(9200)),
+        Some(TimingRecord::BargeIn { barge_in_ms: 200 })
+    );
+}
