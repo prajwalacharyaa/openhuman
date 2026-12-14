@@ -1083,3 +1083,18 @@ fn reading_a_file_is_not_handing_on() {
     assert_eq!(checks.on_event(HandoffEvent::TurnComplete, later(4)), None);
     assert!(shell_only_reads("cat x") && shell_only_reads("/usr/bin/date") && !shell_only_reads("mochi-ask x"));
 }
+
+/// What the replay of 2026-12-15 caught: hand-on claims in words the list didn't have.
+#[test]
+fn recognises_sending_and_handing_off() {
+    for said in [
+        "I'm sending your request to open TMS on your laptop and log in to the team.",
+        "I'm handing off your request to search for Android watches on Daraz to the server.",
+        "Let me send that login request over to the team for you now.",
+        "Hmm, I'm not sure. Let me check the details real quick and find out.",
+    ] {
+        assert!(claims_handoff(said), "{said}");
+    }
+    assert!(!claims_handoff("Shall I send your request to the team?"));
+}
+

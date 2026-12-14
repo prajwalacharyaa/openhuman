@@ -469,6 +469,11 @@ const SELF_HANDOFF: &[&str] = &[
     "passed your request", "passed it to", "passed it on", "i've asked", "i have asked", "i've sent",
     "i have sent", "i've handed", "handing it to", "handing this to", "handing that to", "sending it to",
     "sent it to", "i've told", "i'll ask",
+    // the replay of 2026-12-15 (tiny.108): "I'm sending your request to open TMS ... to the team", "I'm handing off
+    // your request to search ...", and the 23:09 call's "let me check the details and find out": nothing handed on
+    "sending your request", "send your request", "sending that request", "send that request", "sending that over",
+    "send that over", "handing off", "handing it off", "handing your request", "handing that on", "handing it on",
+    "and find out", "let me find out", "let me send",
     // having someone do it (2026-12-08: "I'm having the visual designer work on that map", 30 s before any request)
     "i'm having the", "i am having the", "i'm having our", "i've got the", "i have got the", "is working on that", "is working on it",
     "is working on the", "are working on that", "are working on it", "will work on",
