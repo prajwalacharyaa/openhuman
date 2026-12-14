@@ -22,7 +22,6 @@ mod embedder;
 mod error;
 #[cfg(feature = "http-server")]
 mod handoff;
-pub(crate) use handoff::spoke_since_december;
 mod link;
 pub mod ops;
 mod persist;
@@ -43,3 +42,17 @@ pub mod types;
 pub mod ws;
 
 pub use schemas::{live_controller_schemas, live_registered_controllers, live_schemas};
+
+/// Has the voice spoken in this call's chat since December's last words? (`--said` for mochi-ask; the call loop
+/// that knows exists only in `http-server` builds: elsewhere nothing has been said.)
+pub(crate) fn spoke_since_december(thread_id: &str) -> bool {
+    #[cfg(feature = "http-server")]
+    {
+        handoff::spoke_since_december(thread_id)
+    }
+    #[cfg(not(feature = "http-server"))]
+    {
+        let _ = thread_id;
+        false
+    }
+}
