@@ -8,6 +8,9 @@ use std::time::{Duration, Instant};
 
 /// When the lines are due, after the hand-on started.
 const LINES_AT: [Duration; 2] = [Duration::from_secs(15), Duration::from_secs(40)];
+/// A long job: then what it is doing is looked up and said (2026-12-16: a search ran ten minutes after the last line).
+const UPDATES_AT: [Duration; 4] =
+    [Duration::from_secs(120), Duration::from_secs(300), Duration::from_secs(600), Duration::from_secs(1200)];
 /// How long the line must have been quiet (nobody talking) first.
 const QUIET_FOR: Duration = Duration::from_secs(4);
 /// How Claude starts a step it is about to take.
@@ -18,6 +21,7 @@ const STEP_LEADS: &[&str] = &["Let me ", "Now let me ", "First, let me ", "First
 pub(crate) struct Waiting {
     since: Option<Instant>,
     lines: usize,
+    updates: usize,
     text: String,
     step: Option<String>,
     sound_at: Option<Instant>,
@@ -61,6 +65,21 @@ impl Waiting {
         self.since = None;
     }
 
+    pub(crate) fn is_waiting(&self) -> bool {
+        self.since.is_some()
+    }
+
+    /// A long job's update is due (seconds so far): look up what it is doing.
+    pub(crate) fn update_due(&mut self, now: Instant) -> Option<u64> {
+        let waited = now.duration_since(self.since?);
+        if waited < *UPDATES_AT.get(self.updates)? || self.sound_at.is_some_and(|s| now.duration_since(s) < QUIET_FOR) {
+            return None;
+        }
+        // December was talking over more than one of them: one update, not two in a row
+        self.updates = UPDATES_AT.iter().filter(|at| waited >= **at).count();
+        Some(waited.as_secs())
+    }
+
     /// The line to fill the wait with, when one is due.
     pub(crate) fn due(&mut self, now: Instant) -> Option<String> {
         let since = self.since?;
@@ -82,6 +101,13 @@ pub(crate) fn still_working_note(step: Option<String>, secs: u64) -> String {
     format!("(Server note, not December speaking: the request you handed on is still being worked on ({secs} s so far), \
              no answer yet.{what} One short line, worded differently from anything you said before, no question and \
              no guess at the answer, then stop and wait.)")
+}
+
+pub(crate) fn long_job_note(found: &str, secs: u64) -> String {
+    let found: String = found.chars().take(1200).collect();
+    format!("(Server note, not December speaking: the request you handed on has been running for {} minutes. Looked up now, \
+             this is true: \"{found}\" Tell December in one short sentence what it's doing, from this only, then stop. \
+             No question, no guess at the answer or at how long it will take.)", (secs / 60).max(1))
 }
 
 #[cfg(test)]

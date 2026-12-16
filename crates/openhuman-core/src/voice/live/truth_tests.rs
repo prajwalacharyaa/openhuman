@@ -66,3 +66,11 @@ fn a_short_guess_a_slow_check_and_the_voices_own_check() {
     hold.voice_checks();
     assert!(!hold.on() && !hold.checked(now), "one answer, not two");
 }
+
+#[test]
+fn an_answer_among_several_names_its_task_and_stays_an_answer() {
+    let note = which_task("(Server note: Claude finished the request you handed it.)\n\nNABIL led.", "top shares", 1);
+    assert!(note.contains("top shares") && note.contains("1 more still running"));
+    assert!(super::super::handoff::is_answer_note(&note));
+    assert_eq!(note.split_once("\n\n").unwrap().1, "NABIL led.");
+}

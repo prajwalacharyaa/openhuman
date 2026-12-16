@@ -44,3 +44,22 @@ fn says_the_step_claude_wrote() {
     assert!(line.contains("\"Let me check the GitHub topic page for ManyChat\""), "{line}");
     assert!(wait.due(at(start, 40)).unwrap().contains("still on it"), "a step is said once");
 }
+
+#[test]
+fn a_long_job_gets_a_looked_up_update_then_goes_quiet() {
+    let t0 = Instant::now();
+    let mut w = Waiting::default();
+    assert_eq!(w.update_due(t0), None, "nothing handed on");
+    w.handed(t0);
+    assert_eq!(w.update_due(t0 + Duration::from_secs(60)), None);
+    assert_eq!(w.update_due(t0 + Duration::from_secs(121)), Some(121));
+    assert_eq!(w.update_due(t0 + Duration::from_secs(130)), None, "once");
+    w.sound(t0 + Duration::from_secs(610));
+    assert_eq!(w.update_due(t0 + Duration::from_secs(611)), None, "someone is talking");
+    assert_eq!(w.update_due(t0 + Duration::from_secs(620)), Some(620));
+    assert_eq!(w.update_due(t0 + Duration::from_secs(621)), None, "not two in a row");
+    w.answered();
+    assert!(!w.is_waiting());
+    assert_eq!(w.update_due(t0 + Duration::from_secs(5000)), None);
+    assert!(long_job_note("reading a page", 121).contains("2 minutes"));
+}

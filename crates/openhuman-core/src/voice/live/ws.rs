@@ -270,6 +270,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     let mut quiet = super::quiet::Quiet::default();
     let mut notes = NoteGate::default();
     let mut status_hold = super::truth::StatusHold::default();
+    let (update_tx, mut update_rx) = tokio::sync::mpsc::channel::<(String, u64)>(2);
     let (status_tx, mut status_rx) = tokio::sync::mpsc::channel::<Option<String>>(2);
     let mut retell = Retelling::default();
     let mut nudges = NudgeDelay::default();
@@ -529,6 +530,13 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                             }
                         }
                         let mut note = if stale_ask { None } else { claude_reply_note(&chat, &thread_id) };
+                        // more than one task runs: the voice is told which one this is
+                        let still = crate::web_chat::tasks::running(&thread_id);
+                        if still > 0 && matches!(chat.event.as_str(), "chat_done" | "chat_error") {
+                            if let Some(title) = crate::web_chat::tasks::title(&chat.request_id) {
+                                note = note.map(|n| super::truth::which_task(&n, &title, still));
+                            }
+                        }
                         if chat.thread_id == thread_id && chat.client_id == ASK_CLIENT && chat.event == "chat_error"
                             && chat.error_type.as_deref() == Some("cancelled")
                             && checks.stopped_for_correction(std::time::Instant::now())
@@ -578,6 +586,14 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     // Lagged: a burst of other chats' events went past. The bus is a
                     // process-wide static, so it never closes.
                     Err(_) => {}
+                }
+            }
+            Some((found, secs)) = update_rx.recv() => {
+                let now = std::time::Instant::now();
+                if waiting.is_waiting() && notes.idle(now) {
+                    tracing::info!(session_id, secs, "{LOG_PREFIX} a long job: the call hears what it is doing");
+                    let note = super::waiting::long_job_note(&super::handoff::strip_phone_numbers(&found), secs);
+                    let _ = sender.send_text(note).await;
                 }
             }
             Some(result) = status_rx.recv() => {
@@ -665,6 +681,14 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     if let Some(line) = waiting.due(now) {
                         tracing::info!(session_id, "{LOG_PREFIX} Claude is still working: a line to fill the wait");
                         let _ = sender.send_text(line).await;
+                    } else if let Some(secs) = waiting.update_due(now).filter(|_| !dry_run) {
+                        // a long job: what it is really doing, looked up, not guessed
+                        let (thread, tx) = (thread_id.clone(), update_tx.clone());
+                        tokio::spawn(async move {
+                            if let Some(found) = look_up_status(&thread).await {
+                                let _ = tx.send((found, secs)).await;
+                            }
+                        });
                     }
                 }
             }
@@ -820,17 +844,10 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                 }
                 // each transcript holds all of the turn's words so far; the final one comes after the voice has answered
                 if let LiveAgentEvent::Live(LiveEvent::InputTranscript { text, is_final: false }) = &event {
-                    let safe = !thread_id.is_empty() && thread_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-                    if !dry_run && safe && status_hold.start(super::handoff::asks_status(text), checks.brain_busy(), std::time::Instant::now()) {
+                    if !dry_run && status_hold.start(super::handoff::asks_status(text), checks.brain_busy(), std::time::Instant::now()) {
                         let (thread, tx) = (thread_id.clone(), status_tx.clone());
                         tokio::spawn(async move {
-                            let ran = tokio::time::timeout(Duration::from_secs(4), tokio::process::Command::new("mochi-ask")
-                                .arg("--thread").arg(&thread).arg("--status").kill_on_drop(true).output()).await;
-                            let found = match ran {
-                                Ok(Ok(out)) if out.status.success() => Some(String::from_utf8_lossy(&out.stdout).trim().to_string()),
-                                _ => None,
-                            };
-                            let _ = tx.send(found.filter(|f| !f.is_empty())).await;
+                            let _ = tx.send(look_up_status(&thread).await).await;
                         });
                     }
                     if super::handoff::asks_new(text) {
@@ -966,6 +983,21 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     }
     let _ = sink.close().await;
     persister.finish().await;
+}
+
+/// What Mochi is doing in this chat right now (`mochi-ask --status`: plain code, no model).
+async fn look_up_status(thread_id: &str) -> Option<String> {
+    if thread_id.is_empty() || !thread_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return None;
+    }
+    let ran = tokio::time::timeout(Duration::from_secs(4), tokio::process::Command::new("mochi-ask")
+        .arg("--thread").arg(thread_id).arg("--status").kill_on_drop(true).output()).await;
+    match ran {
+        Ok(Ok(out)) if out.status.success() => {
+            Some(String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|found| !found.is_empty())
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]

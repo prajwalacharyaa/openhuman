@@ -376,6 +376,7 @@ async fn start_chat_inner(
             thread_id,
             request_id
         );
+        crate::web_chat::tasks::accepted(&request_id, &client_id, &thread_id, &message, crate::web_chat::tasks::Taken::Parallel);
         spawn_parallel_turn(
             &client_id,
             &thread_id,
@@ -413,6 +414,7 @@ async fn start_chat_inner(
                 .queue_lane()
                 .expect("only queueable modes reach an active run queue");
             existing.run_queue.push(lane, queued_msg).await;
+            crate::web_chat::tasks::accepted(&request_id, &client_id, &thread_id, &message, crate::web_chat::tasks::Taken::Queued);
             crate::voice::live::truth::message_seen(&client_id, &thread_id, &message, true, std::time::Instant::now());
             let status = existing.run_queue.status().await;
             log::info!(
@@ -447,6 +449,7 @@ async fn start_chat_inner(
         crate::voice::live::truth::message_seen(&client_id, &thread_id, &message, false, std::time::Instant::now());
     }
 
+    crate::web_chat::tasks::accepted(&request_id, &client_id, &thread_id, &message, crate::web_chat::tasks::Taken::Started);
     {
         let mut in_flight = IN_FLIGHT.lock().await;
 

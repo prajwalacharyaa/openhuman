@@ -40,6 +40,7 @@ mod run_task;
 mod schemas;
 mod session;
 mod suggestions;
+pub(crate) mod tasks;
 mod turn_timing;
 mod types;
 

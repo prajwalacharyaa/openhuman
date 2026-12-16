@@ -147,6 +147,13 @@ pub(crate) fn status_note(result: &str) -> String {
              waiting for their approval unless this says so.)")
 }
 
+/// The same note, saying which task it is: more than one was running.
+pub(crate) fn which_task(note: &str, title: &str, still_running: usize) -> String {
+    format!("(Server note, not December speaking: this is about ONE of the things December asked for: \"{title}\". Name it \
+             in a few words when you tell them. {still_running} more still running: their answers come separately; never \
+             say those are done.)\n{note}")
+}
+
 #[cfg(test)]
 #[path = "truth_tests.rs"]
 mod tests;

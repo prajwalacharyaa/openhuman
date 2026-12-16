@@ -29,6 +29,7 @@ pub fn publish_web_channel_event(mut event: WebChannelEvent) {
     if event.ts.is_none() {
         event.ts = Some(crate::web_chat::progress_bridge::unix_epoch_ms());
     }
+    super::tasks::saw(&event);
     let _ = EVENT_BUS.send(event);
 }
 

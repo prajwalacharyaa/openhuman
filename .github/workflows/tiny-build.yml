@@ -79,7 +79,7 @@ jobs:
             voice::live voice::words_log live_harness voice_shell voice_recap memory::lifecycle claude_session_cap layout_migration::service \
             protected_literal literal_credential_paths the_bus_logger_names_events security::pairing \
             memory::sources::sync memory::backfill harness_context_ladder title_and_cancellation_tests shell::tests::timeout_tests \
-            web_chat::ops::start_chat web_chat::presentation \
+            web_chat::ops::start_chat web_chat::presentation web_chat::tasks web_chat::event_bus \
             2>&1 | tee test.log
           # tinyagents comes from our fork (Claude Code driver fixes): run that driver's own tests too
           # one retry: a driver test can hit "Text file busy" running the fake claude it just wrote (a race, not a bug)
