@@ -52,12 +52,6 @@ pub(crate) const APPROVED_NOTE: &str = "(Server note, not December speaking: Dec
 phone and it's being done now. Never say you're still waiting for their approval; if they ask, say it's under way \
 and the answer will come.)";
 
-/// [`APPROVED_NOTE`] when the chat's newest message is mochi-ring's "(December allowed …" (or the approved browser of
-/// a job for later), else nothing.
-pub(crate) fn approval_note(message: &str) -> Option<String> {
-    message.trim_start().starts_with("(December allowed").then(|| APPROVED_NOTE.to_string())
-}
-
 /// The most of a typed message passed into the call.
 const MAX_TYPED_CHARS: usize = 600;
 
@@ -387,10 +381,46 @@ impl NoteGate {
         !self.speaking && self.user_quiet(now) && self.waiting.is_empty()
     }
 
+    /// December asks for something new while answers wait: those become one short line, never read out over it
+    /// (2026-12-16: old answers came back in place of the new one). Returns how many.
+    pub(crate) fn new_request(&mut self) -> usize {
+        let mut older = 0;
+        for note in self.waiting.iter_mut().filter(|n| is_answer_note(n)) {
+            *note = older_answer_note(note);
+            older += 1;
+        }
+        older
+    }
+
+    /// December approved: answers still waiting to ask for it are dropped.
+    pub(crate) fn approved(&mut self) {
+        self.waiting.retain(|note| !super::truth::asks_approval(note));
+    }
+
     /// Called about once a second: notes that waited for December to finish.
     pub(crate) fn tick(&mut self, now: Instant) -> Option<String> {
         self.release(now)
     }
+}
+
+/// An answer December moved on from: named in a line, its text only for when they ask.
+pub(crate) fn older_answer_note(note: &str) -> String {
+    let answer = note.split_once("\n\n").map_or("", |(_, answer)| answer);
+    format!(
+        "(Server note, not December speaking: an OLDER request of December's is finished, and they have asked for \
+         something new since. The new request comes first. Then say in one short line only that the older one is ready \
+         and what it was about; don't read it out. If it needs their decision or it failed, say that in the line. \
+         Its answer, only if they ask:)\n\n{answer}"
+    )
+}
+
+/// Whether December's words so far ask for something new (not how the running work is going).
+pub(crate) fn asks_new(text: &str) -> bool {
+    let text = text.to_lowercase();
+    !asks_status(&text)
+        && ["search", "find", "check", "open", "look up", "look for", "tell me about", "show me", "can you", "could you", "what is", "what's"]
+            .iter()
+            .any(|w| text.contains(w))
 }
 
 /// Keeps the model's spoken retelling of Claude's answer out of the chat: the answer is saved there already, so
@@ -596,6 +626,9 @@ const STATUS_ASKED: &[&str] = &[
     // 2026-11-12: "tell me what is happening" and "काम भयो त कि बाँकी छ?" were answered from memory, wrongly
     "what is happening", "what's happening", "what's going on", "what is going on", "what are you doing",
     "was it done", "is that done", "is the edit done", "status", "progress",
+    // 2026-12-16 23:51: "so, what are you searching for?" got "I'm waiting for your approval", long after the tap
+    "what are you searching", "what are you checking", "what are you looking", "what are you working",
+    "are you still working", "are you still searching", "are you still checking", "did you check that",
     "भयो कि", "भयो त", "बाँकी छ", "के हुँदै", "कहाँ पुग्यो",
 ];
 /// ...unless December asks about something already said ("yesterday's news from our last chat").
@@ -1260,6 +1293,16 @@ impl NudgeDelay {
         self.waiting.take().map(|(nudge, _)| nudge)
     }
 
+    /// A tool started. A web search isn't a hand-on (2026-12-16 23:44: "handing this over" ran only a search, which
+    /// dropped the reminder, and nothing was handed on for five minutes): those reminders stay.
+    pub(crate) fn tool_started(&mut self, name: &str) -> Option<&'static str> {
+        let kept = self.waiting.is_some_and(|(nudge, _)| [BROWSER_NUDGE, WORK_NUDGE, PROJECT_NUDGE].contains(&nudge));
+        if kept && !HANDOFF_TOOLS.contains(&name) {
+            return None;
+        }
+        self.drop_waiting()
+    }
+
     /// The nudge to send now, once its wait is over.
     pub(crate) fn due(&mut self, now: Instant) -> Option<&'static str> {
         let (_, at) = self.waiting?;
@@ -1523,6 +1566,11 @@ impl CallChecks {
     /// An answer from another speaker's chat is being passed to the call.
     pub(crate) fn answer_passed(&mut self) {
         self.reading_answer = true;
+    }
+
+    /// Claude is working on something this call handed on.
+    pub(crate) fn brain_busy(&self) -> bool {
+        self.brain_busy
     }
 
     /// Claude started a turn in this call's chat.

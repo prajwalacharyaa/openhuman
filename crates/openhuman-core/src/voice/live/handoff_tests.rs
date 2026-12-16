@@ -1001,15 +1001,6 @@ fn the_2026_12_12_laptop_browser_request_is_handed_on() {
     assert!(!asks_browser("Close the laptop lid, I'm done."));
 }
 
-#[test]
-fn the_call_hears_when_december_approved_on_the_phone() {
-    // 2026-12-12 22:12: "I'm still waiting for your approval" after December had tapped Allow
-    let note = approval_note("(December allowed the browser task, from cmf-phone: Open JiguBites…)").unwrap();
-    assert!(note.contains("approved it on their phone"));
-    assert!(note.contains("Never say you're still waiting"));
-    assert_eq!(approval_note("What are the top restaurants in Boudha?"), None);
-}
-
 // 2026-12-13: "open TMS on my laptop and log in" got "I'm handling that request" twice, a nudge in between, and
 // nothing reached Mochi. The engine hands it on itself when the voice ignores a hand-on nudge.
 #[test]
@@ -1098,3 +1089,48 @@ fn recognises_sending_and_handing_off() {
     assert!(!claims_handoff("Shall I send your request to the team?"));
 }
 
+
+#[test]
+fn a_search_is_not_the_hand_on_the_reminder_waits_for() {
+    let t0 = std::time::Instant::now();
+    let mut nudges = NudgeDelay::default();
+    nudges.hold(BROWSER_NUDGE, t0);
+    assert_eq!(nudges.tool_started("web_search_tool"), None, "nothing was handed on");
+    assert_eq!(nudges.due(t0 + NUDGE_WAIT), Some(BROWSER_NUDGE));
+    nudges.hold(BROWSER_NUDGE, t0);
+    assert_eq!(nudges.tool_started("shell"), Some(BROWSER_NUDGE), "handed on");
+    nudges.hold(LOOKUP_NUDGE, t0);
+    assert_eq!(nudges.tool_started("web_search_tool"), Some(LOOKUP_NUDGE), "the search is what it asked for");
+}
+
+#[test]
+fn a_new_request_turns_waiting_answers_into_one_line() {
+    let t0 = std::time::Instant::now();
+    let mut gate = NoteGate::default();
+    gate.agent_audio();
+    assert!(gate.offer(format!("(Server note: {ANSWER_MARK} Tell December now.)\n\nNABIL led today."), t0).is_none());
+    assert_eq!(gate.new_request(), 1);
+    assert_eq!(gate.new_request(), 0, "once");
+    let note = gate.turn_over(t0).expect("released");
+    assert!(note.contains("OLDER request") && note.ends_with("NABIL led today.") && !note.contains("Tell December now"));
+}
+
+#[test]
+fn an_approval_drops_the_waiting_ask_and_nothing_else() {
+    let t0 = std::time::Instant::now();
+    let mut gate = NoteGate::default();
+    gate.agent_audio();
+    gate.offer("a\n\nApprove it: https://x/approve/1".into(), t0);
+    gate.offer("b\n\nThe report is ready.".into(), t0);
+    gate.approved();
+    assert_eq!(gate.turn_over(t0).as_deref(), Some("b\n\nThe report is ready."));
+}
+
+#[test]
+fn asking_what_it_searches_is_about_the_running_work() {
+    assert!(asks_status("So, what are you searching for?"));
+    assert!(asks_status("I asked you what are you doing on the browser?"));
+    assert!(!asks_new("what are you searching for?"));
+    assert!(asks_new("Search for other posts as well"));
+    assert!(!asks_new("okay, thank you"));
+}

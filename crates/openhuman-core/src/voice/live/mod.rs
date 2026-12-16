@@ -29,6 +29,7 @@ mod providers;
 pub mod schemas;
 mod session;
 mod table;
+pub(crate) mod truth;
 mod turn;
 mod hunt;
 mod nod;

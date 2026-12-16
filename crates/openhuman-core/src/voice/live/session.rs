@@ -506,6 +506,7 @@ pub(crate) async fn start(
     });
     let agent = LiveAgent::new(Arc::new(harness), Arc::new(())).with_task_scope(scope);
     let fresh = resumed.then(|| without_resume_handle(prepared.config.clone()));
+    let again = resumed.then(|| prepared.config.clone());
     let session = match agent
         .start(prepared.provider.as_ref(), prepared.config, ctx, LiveAgentOptions::default())
         .await
@@ -516,10 +517,31 @@ pub(crate) async fn start(
         // seconds of silence each time. Start fresh here at once instead; the call keeps its recent messages.
         Err(error) => match fresh {
             Some(fresh) => {
-                tracing::info!(session_id, %error, "[voice-live] resuming failed: starting fresh at once");
-                agent
-                    .start(prepared.provider.as_ref(), fresh, make_ctx(), LiveAgentOptions::default())
-                    .await?
+                // 2026-12-16: 5 of 6 resumes failed because Google still counted the broken connection as open. It lets
+                // go of it shortly after: the same handle again then keeps the conversation.
+                let mut kept = None;
+                let mut why = error.to_string();
+                for wait in RESUME_AGAIN {
+                    let Some(config) = again.clone().filter(|_| still_connected(&why)) else { break };
+                    tokio::time::sleep(wait).await;
+                    match agent.start(prepared.provider.as_ref(), config, make_ctx(), LiveAgentOptions::default()).await {
+                        Ok(session) => {
+                            tracing::info!(session_id, "[voice-live] resumed on another try: the conversation goes on");
+                            kept = Some(session);
+                            break;
+                        }
+                        Err(error) => why = error.to_string(),
+                    }
+                }
+                match kept {
+                    Some(session) => session,
+                    None => {
+                        tracing::info!(session_id, error = %why, "[voice-live] resuming failed: starting fresh at once");
+                        agent
+                            .start(prepared.provider.as_ref(), fresh, make_ctx(), LiveAgentOptions::default())
+                            .await?
+                    }
+                }
             }
             None => return Err(error.into()),
         },
@@ -529,6 +551,15 @@ pub(crate) async fn start(
         provider,
         thread_id,
     })
+}
+
+/// The waits before trying the same handle again: short enough not to feel like a dead line.
+const RESUME_AGAIN: [std::time::Duration; 2] =
+    [std::time::Duration::from_millis(800), std::time::Duration::from_millis(1500)];
+
+/// Google's refusal because it still counts the dropped connection as open.
+fn still_connected(error: &str) -> bool {
+    error.to_lowercase().contains("already connected")
 }
 
 /// The same setup without the resumption handle, still asking Google for new handles.

@@ -179,3 +179,10 @@ fn a_failed_resume_starts_fresh_and_still_asks_for_handles() {
     assert_eq!(fresh.provider_options["other"], 1);
     assert!(fresh.provider_options["setup"]["sessionResumption"].is_object());
 }
+
+#[test]
+fn only_a_still_open_session_is_worth_another_try() {
+    assert!(still_connected("policy violation: Session is already connected to an existing client"));
+    assert!(!still_connected("Requested entity was not found"));
+    assert!(RESUME_AGAIN.iter().sum::<std::time::Duration>() < std::time::Duration::from_secs(3));
+}

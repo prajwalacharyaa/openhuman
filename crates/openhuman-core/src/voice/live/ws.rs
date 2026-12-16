@@ -20,7 +20,7 @@ use tinyagents_live::LiveAgentEvent;
 
 use super::error::LiveVoiceError;
 use super::handoff::{
-    approval_note, asks_december, claude_reply_note, earlier_reply_note, earlier_threads, full_answer_note, hung_up,
+    asks_december, claude_reply_note, earlier_reply_note, earlier_threads, full_answer_note, hung_up,
     is_answer_note, resume_handle_clear, typed_text_note, wants_long_answers, ASK_CLIENT, TYPED_NOTE,
     resume_handle_set, CallChecks, ForcedHandOn, HandoffEvent, NoteGate, NudgeDelay, Retelling, NUDGE, nudge_kind,
     unspoken_clear, forced_note, browser_ask_note,
@@ -269,6 +269,8 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     // a phone step that worked needs no words (quiet.rs): its reply is held back
     let mut quiet = super::quiet::Quiet::default();
     let mut notes = NoteGate::default();
+    let mut status_hold = super::truth::StatusHold::default();
+    let (status_tx, mut status_rx) = tokio::sync::mpsc::channel::<Option<String>>(2);
     let mut retell = Retelling::default();
     let mut nudges = NudgeDelay::default();
     // a hand-on nudge the voice ignored: the engine hands December's words to Mochi itself (2026-12-13)
@@ -502,6 +504,12 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
             chat = chat_events.recv() => {
                 match chat {
                     Ok(chat) => {
+                        // "approve it here", written before December tapped Allow: the work has gone on since
+                        let stale_ask = chat.thread_id == thread_id && chat.client_id == ASK_CLIENT && chat.event == "chat_done"
+                            && super::truth::stale_ask(&thread_id, chat.full_response.as_deref().unwrap_or_default());
+                        if stale_ask {
+                            tracing::info!(session_id, "{LOG_PREFIX} an ask for approval December already gave: not said");
+                        }
                         if chat.thread_id == thread_id && chat.client_id == ASK_CLIENT {
                             match chat.event.as_str() {
                                 "inference_start" => waiting.handed(std::time::Instant::now()),
@@ -513,28 +521,14 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         if chat.thread_id == thread_id {
                             match chat.event.as_str() {
                                 "inference_start" => checks.brain_started(),
-                                "chat_done" => checks.brain_finished(asks_december(
+                                "chat_done" => checks.brain_finished(!stale_ask && asks_december(
                                     chat.full_response.as_deref().unwrap_or_default(),
                                 )),
                                 "chat_error" => checks.brain_finished(false),
                                 _ => {}
                             }
                         }
-                        let mut note = claude_reply_note(&chat, &thread_id);
-                        // December approved on their phone and Claude starts on it: the call hears so (2026-12-12:
-                        // "I'm still waiting for your approval" twice after they'd tapped Allow)
-                        if note.is_none() && chat.thread_id == thread_id && chat.client_id == ASK_CLIENT
-                            && chat.event == "inference_start"
-                        {
-                            note = crate::threads::store::blocking::get_messages(config.workspace_dir.clone(), thread_id.clone())
-                                .await
-                                .ok()
-                                .and_then(|messages| messages.into_iter().rev().find(|m| m.sender == "user"))
-                                .and_then(|m| approval_note(&m.content));
-                            if note.is_some() {
-                                tracing::info!(session_id, "{LOG_PREFIX} December approved on the phone: the call is told");
-                            }
-                        }
+                        let mut note = if stale_ask { None } else { claude_reply_note(&chat, &thread_id) };
                         if chat.thread_id == thread_id && chat.client_id == ASK_CLIENT && chat.event == "chat_error"
                             && chat.error_type.as_deref() == Some("cancelled")
                             && checks.stopped_for_correction(std::time::Instant::now())
@@ -586,6 +580,16 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     Err(_) => {}
                 }
             }
+            Some(result) = status_rx.recv() => {
+                let now = std::time::Instant::now();
+                match result {
+                    Some(result) => if status_hold.checked(now) {
+                        tracing::info!(session_id, "{LOG_PREFIX} December asked how it's going: answered from a check, the guess was held back");
+                        let _ = sender.send_text(super::truth::status_note(&super::handoff::strip_phone_numbers(&result))).await;
+                    },
+                    None => status_hold.failed(),
+                }
+            }
             Some(status) = ask_rx.recv() => {
                 if let Some((note, at)) = browser_ask_note(&status, ask_told) {
                     ask_told = at;
@@ -615,6 +619,14 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     last_keepalive = now;
                     let silence = vec![0u8; (input_rate as usize / 10) * 2]; // 100 ms of PCM16 mono
                     let _ = sender.send_audio(silence).await;
+                }
+                status_hold.tick(now);
+                if !dry_run && super::truth::take_approval(&thread_id) {
+                    tracing::info!(session_id, "{LOG_PREFIX} December approved on the phone: the call is told");
+                    notes.approved();
+                    if let Some(now) = notes.offer(super::handoff::APPROVED_NOTE.to_string(), now) {
+                        let _ = sender.send_text(now).await;
+                    }
                 }
                 if let Some(nudge) = nudges.due(std::time::Instant::now()) {
                     if nudge == NUDGE {
@@ -765,6 +777,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     // a project search: the voice gate hands it to Claude itself (voice_shell), so it is a hand-on
                     if command.trim_start().starts_with("mochi-ask") {
                         forced.handed();
+                        status_hold.voice_checks();
                     }
                     if call.name.contains("web_search") && crate::agent::tinyagents::middleware::finds_a_project(query) {
                         forced.handed();
@@ -805,6 +818,34 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     }
                     _ => {}
                 }
+                // each transcript holds all of the turn's words so far; the final one comes after the voice has answered
+                if let LiveAgentEvent::Live(LiveEvent::InputTranscript { text, is_final: false }) = &event {
+                    let safe = !thread_id.is_empty() && thread_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+                    if !dry_run && safe && status_hold.start(super::handoff::asks_status(text), checks.brain_busy(), std::time::Instant::now()) {
+                        let (thread, tx) = (thread_id.clone(), status_tx.clone());
+                        tokio::spawn(async move {
+                            let ran = tokio::time::timeout(Duration::from_secs(4), tokio::process::Command::new("mochi-ask")
+                                .arg("--thread").arg(&thread).arg("--result").kill_on_drop(true).output()).await;
+                            let found = match ran {
+                                Ok(Ok(out)) if out.status.success() => Some(String::from_utf8_lossy(&out.stdout).trim().to_string()),
+                                _ => None,
+                            };
+                            let _ = tx.send(found.filter(|f| !f.is_empty())).await;
+                        });
+                    }
+                    if super::handoff::asks_new(text) {
+                        let older = notes.new_request();
+                        if older > 0 {
+                            tracing::info!(session_id, older, "{LOG_PREFIX} December asked for something new: waiting answers become one line");
+                        }
+                    }
+                }
+                if let LiveAgentEvent::Live(LiveEvent::OutputTranscript { text, .. }) = &event {
+                    // most of it was said: a reconnect doesn't say it again
+                    if retell.skips_agent_line() && text.chars().count() >= 80 {
+                        unspoken_clear(&thread_id);
+                    }
+                }
                 if let LiveAgentEvent::Live(LiveEvent::InputTranscript { text, is_final }) = &event {
                     if let Some(hush) = table.user_said(text, *is_final, std::time::Instant::now()) {
                         tracing::info!(session_id, hush, "{LOG_PREFIX} {}", if hush {
@@ -842,18 +883,33 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                 }
                 if let Some(step) = handoff_step {
                     // a tool started or December spoke: the nudge that waited was for a turn that wasn't over
-                    if matches!(step, HandoffEvent::ToolStarted(_) | HandoffEvent::UserSaid(_)) {
-                        if let Some(dropped) = nudges.drop_waiting() {
+                    let dropped = match step {
+                        HandoffEvent::ToolStarted(name) => nudges.tool_started(name),
+                        HandoffEvent::UserSaid(_) => nudges.drop_waiting(),
+                        _ => None,
+                    };
+                    {
+                        if let Some(dropped) = dropped {
                             tracing::info!(session_id, kind = nudge_kind(dropped), "{LOG_PREFIX} a nudge was not needed (a tool started or December spoke): dropped");
                         }
                     }
                     if let Some(nudge) = checks.on_event(step, std::time::Instant::now()) {
-                        nudges.hold(nudge, std::time::Instant::now());
+                        let now = std::time::Instant::now();
+                        if status_hold.on() || (nudge == super::handoff::STATUS_NUDGE && status_hold.covers(now)) {
+                            tracing::info!(session_id, kind = nudge_kind(nudge), "{LOG_PREFIX} no nudge: the server checked the status itself");
+                        } else {
+                            nudges.hold(nudge, now);
+                        }
                     }
                 }
+                let turn_end = match &event {
+                    LiveAgentEvent::Live(LiveEvent::TurnComplete { .. }) => Some(true),
+                    LiveAgentEvent::Live(LiveEvent::Interrupted) => Some(false),
+                    _ => None,
+                };
                 for outbound in map_event(event, &session_id, &provider, &thread_id) {
                     // a reply to table talk: neither heard on the phone nor kept in the chat
-                    if (table.hush || quiet.on) && matches!(&outbound, Outbound::Audio(_)
+                    if (table.hush || quiet.on || status_hold.on()) && matches!(&outbound, Outbound::Audio(_)
                         | Outbound::Json(ServerFrame::Transcript { role: TranscriptRole::Agent, .. })
                         | Outbound::Persist(TranscriptRole::Agent, _))
                     {
@@ -888,6 +944,9 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         }
                         let _ = sender.close().await;
                     }
+                }
+                if let Some(complete) = turn_end {
+                    status_hold.turn_over(complete);
                 }
                 if closing {
                     break;
