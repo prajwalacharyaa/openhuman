@@ -29,7 +29,7 @@ mod providers;
 pub mod schemas;
 mod session;
 mod table;
-pub(crate) mod truth;
+use super::truth;
 mod turn;
 mod hunt;
 mod nod;

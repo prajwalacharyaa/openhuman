@@ -1134,3 +1134,11 @@ fn asking_what_it_searches_is_about_the_running_work() {
     assert!(asks_new("Search for other posts as well"));
     assert!(!asks_new("okay, thank you"));
 }
+
+#[test]
+fn an_answer_among_several_names_its_task_and_stays_an_answer() {
+    let note = crate::voice::truth::which_task("(Server note: Claude finished the request you handed it.)\n\nNABIL led.", "top shares", 1);
+    assert!(note.contains("top shares") && note.contains("1 more still running"));
+    assert!(is_answer_note(&note));
+    assert_eq!(note.split_once("\n\n").unwrap().1, "NABIL led.");
+}

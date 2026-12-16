@@ -415,7 +415,7 @@ async fn start_chat_inner(
                 .expect("only queueable modes reach an active run queue");
             existing.run_queue.push(lane, queued_msg).await;
             crate::web_chat::tasks::accepted(&request_id, &client_id, &thread_id, &message, crate::web_chat::tasks::Taken::Queued);
-            crate::voice::live::truth::message_seen(&client_id, &thread_id, &message, true, std::time::Instant::now());
+            crate::voice::truth::message_seen(&client_id, &thread_id, &message, true, std::time::Instant::now());
             let status = existing.run_queue.status().await;
             log::info!(
                 "[web-channel] queued {} message thread_id={} request_id={} queue_depth={} item_id={item_id}",
@@ -446,7 +446,7 @@ async fn start_chat_inner(
             parsed_mode,
             thread_id
         );
-        crate::voice::live::truth::message_seen(&client_id, &thread_id, &message, false, std::time::Instant::now());
+        crate::voice::truth::message_seen(&client_id, &thread_id, &message, false, std::time::Instant::now());
     }
 
     crate::web_chat::tasks::accepted(&request_id, &client_id, &thread_id, &message, crate::web_chat::tasks::Taken::Started);
