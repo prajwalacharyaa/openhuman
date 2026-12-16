@@ -163,6 +163,7 @@ impl Board {
                 task.result = event.message.as_deref().unwrap_or_default().chars().take(RESULT_CHARS).collect();
                 if event.error_type.as_deref() == Some("cancelled") { State::Stopped } else { State::Failed }
             }
+            "chat_cancelled" => State::Stopped,
             _ => return false,
         };
         let changed = task.state != state || event.event != "inference_start";
@@ -249,7 +250,7 @@ pub(crate) fn accepted(request_id: &str, client_id: &str, thread_id: &str, messa
 
 pub(crate) fn saw(event: &WebChannelEvent) {
     // most events are streamed words: only these change a task
-    if !matches!(event.event.as_str(), "inference_start" | "chat_done" | "chat_error") {
+    if !matches!(event.event.as_str(), "inference_start" | "chat_done" | "chat_error" | "chat_cancelled") {
         return;
     }
     with(|board| {
@@ -262,6 +263,11 @@ pub(crate) fn saw(event: &WebChannelEvent) {
 /// What the request was, in December's words.
 pub(crate) fn title(request_id: &str) -> Option<String> {
     with(|board| board.title(request_id).map(str::to_string))
+}
+
+/// Runs beside the chat's main turn: it needs a Claude session of its own.
+pub(crate) fn is_parallel(request_id: &str) -> bool {
+    with(|board| board.tasks.iter().any(|t| t.parallel && t.request_id == request_id))
 }
 
 pub(crate) fn running(thread_id: &str) -> usize {

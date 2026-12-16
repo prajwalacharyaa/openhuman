@@ -101,3 +101,11 @@ fn a_yes_goes_to_the_task_that_waits_for_it() {
     assert_eq!(board.title("a2"), Some("one"));
     assert_eq!(board.title("b"), Some("two"));
 }
+
+#[test]
+fn a_side_task_stopped_without_an_error_event_is_stopped() {
+    let mut board = Board::default();
+    board.accepted("b", "mochi-ask", "t", "two", Taken::Parallel, 1);
+    assert!(board.saw(&event("chat_cancelled", "b", ""), 2));
+    assert_eq!((state(&board), board.running("t")), (State::Stopped, 0));
+}

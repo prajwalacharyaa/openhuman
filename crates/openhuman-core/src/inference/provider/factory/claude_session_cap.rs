@@ -222,6 +222,11 @@ impl SessionCap {
                 }
             }
         }
+        // a task running beside the chat's main turn gets its own session: on the chat's, it would wait for that turn
+        let thread = match side_task() {
+            Some(request_id) => format!("{thread}~side-{request_id}"),
+            None => thread,
+        };
         let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let mut fresh = read_json(&self.fresh_file);
         let generation = fresh.get(&thread).and_then(serde_json::Value::as_u64).unwrap_or(0);
@@ -413,6 +418,15 @@ pub(crate) fn keep_recent(messages: &mut Vec<tinyinference_llm::Message>, keep: 
         drop -= 1;
         false
     });
+}
+
+/// The request id of the turn this call belongs to, when it runs beside the chat's main turn.
+fn side_task() -> Option<String> {
+    crate::security::approval::APPROVAL_CHAT_CONTEXT
+        .try_with(|chat| chat.request_id.clone())
+        .ok()
+        .flatten()
+        .filter(|request_id| crate::web_chat::tasks::is_parallel(request_id))
 }
 
 /// The provider's thread key for a chat's `generation`-th session.

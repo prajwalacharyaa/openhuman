@@ -233,3 +233,21 @@ fn openhumans_own_tool_sections_dont_go_to_claude_code() {
     let out = cap.rekey(asked);
     assert_eq!(out.messages[0].text(), kept);
 }
+
+#[tokio::test]
+async fn a_task_beside_the_main_turn_has_its_own_session() {
+    use crate::security::approval::{ApprovalChatContext, APPROVAL_CHAT_CONTEXT};
+    use crate::web_chat::tasks::{accepted, Taken};
+    let (_dir, cap) = setup(&[call(40_000)]);
+    accepted("cap-main", "mochi-ask", "thread-1", "one", Taken::Started);
+    accepted("cap-side", "mochi-ask", "thread-1", "two", Taken::Parallel);
+    for (request_id, expected) in [("cap-main", "thread-1"), ("cap-side", "thread-1~side-cap-side")] {
+        let chat = ApprovalChatContext {
+            thread_id: "thread-1".into(),
+            client_id: "mochi-ask".into(),
+            request_id: Some(request_id.into()),
+        };
+        let out = APPROVAL_CHAT_CONTEXT.scope(chat, async { cap.rekey(request(Some("thread-1"))) }).await;
+        assert_eq!(key(&out), Some(expected));
+    }
+}

@@ -515,7 +515,8 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                             match chat.event.as_str() {
                                 "inference_start" => waiting.handed(std::time::Instant::now()),
                                 "text_delta" => waiting.claude_text(chat.delta.as_deref().unwrap_or_default()),
-                                "chat_done" | "chat_error" => waiting.answered(),
+                                // another task still runs: the wait goes on
+                                "chat_done" | "chat_error" if crate::web_chat::tasks::running(&thread_id) == 0 => waiting.answered(),
                                 _ => {}
                             }
                         }
@@ -527,6 +528,10 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                                 )),
                                 "chat_error" => checks.brain_finished(false),
                                 _ => {}
+                            }
+                            // one of several ended: Claude is still at work in this chat
+                            if matches!(chat.event.as_str(), "chat_done" | "chat_error") && crate::web_chat::tasks::running(&thread_id) > 0 {
+                                checks.brain_started();
                             }
                         }
                         let mut note = if stale_ask { None } else { claude_reply_note(&chat, &thread_id) };
