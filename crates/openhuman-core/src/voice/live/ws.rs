@@ -825,7 +825,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         let (thread, tx) = (thread_id.clone(), status_tx.clone());
                         tokio::spawn(async move {
                             let ran = tokio::time::timeout(Duration::from_secs(4), tokio::process::Command::new("mochi-ask")
-                                .arg("--thread").arg(&thread).arg("--result").kill_on_drop(true).output()).await;
+                                .arg("--thread").arg(&thread).arg("--status").kill_on_drop(true).output()).await;
                             let found = match ran {
                                 Ok(Ok(out)) if out.status.success() => Some(String::from_utf8_lossy(&out.stdout).trim().to_string()),
                                 _ => None,

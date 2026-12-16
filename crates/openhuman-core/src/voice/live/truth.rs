@@ -6,7 +6,7 @@
 //!   call hears at once, and an answer written before the tap ("approve it here…") is never read out after it. The
 //!   old way looked for the approval in the chat when Claude's next turn started, and never fired.
 //! - [`StatusHold`]: when December asks how the work is going, the voice's guess is held back, the server looks
-//!   (`mochi-ask --result`) and the voice answers once, from that.
+//!   (`mochi-ask --status`) and the voice answers once, from that.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
