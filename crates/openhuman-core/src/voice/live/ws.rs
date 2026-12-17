@@ -805,7 +805,11 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     tracing::info!(session_id, ?time_left_ms, "{LOG_PREFIX} the provider will close this connection soon");
                 }
                 if let LiveAgentEvent::Live(LiveEvent::ToolCall(call)) = &event {
-                    let command = call.args.get("command").and_then(serde_json::Value::as_str).unwrap_or_default();
+                    // a helper called as a tool of its own runs in the shell: the checks count it as that
+                    let meant = crate::agent::tinyagents::middleware::meant_command(&call.name, &call.args);
+                    let args = meant.as_ref().map_or_else(|| call.args.clone(), |c| serde_json::json!({ "command": c }));
+                    let name = if meant.is_some() { "shell" } else { call.name.as_str() };
+                    let command = args.get("command").and_then(serde_json::Value::as_str).unwrap_or_default();
                     let query = call.args.get("query").and_then(serde_json::Value::as_str).unwrap_or_default();
                     // a project search: the voice gate hands it to Claude itself (voice_shell), so it is a hand-on
                     if command.trim_start().starts_with("mochi-ask") {
@@ -815,22 +819,22 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                             let _ = crate::voice::spoke::browser_take(&thread_id); // handed on by the voice: the gate won't again
                         }
                     }
-                    let wrong = crate::agent::tinyagents::middleware::wrong_for_browser(&call.name, command);
-                    if wrong && call.name == "shell" {
+                    let wrong = crate::agent::tinyagents::middleware::wrong_for_browser(name, command);
+                    if wrong && name == "shell" {
                         reads.insert(call.call_id.clone());
                     }
                     // the gate hands these two on itself (voice_shell)
                     if (wrong && crate::voice::spoke::browser_open(&thread_id))
-                        || (call.name.contains("web_search") && crate::agent::tinyagents::middleware::finds_a_project(query))
+                        || (name.contains("web_search") && crate::agent::tinyagents::middleware::finds_a_project(query))
                     {
                         forced.handed();
                         handed_searches.insert(call.call_id.clone());
                         checks.tool_call("shell", "mochi-ask", std::time::Instant::now());
                     } else {
-                        checks.tool_call(&call.name, command, std::time::Instant::now());
+                        checks.tool_call(name, command, std::time::Instant::now());
                     }
-                    quiet.tool_call(&call.call_id, &call.name, command);
-                    if reads_phone(&call.name, &call.args) {
+                    quiet.tool_call(&call.call_id, name, command);
+                    if reads_phone(name, &args) {
                         persister.mark_private(); // December's phone data stays out of memory
                     }
                 }

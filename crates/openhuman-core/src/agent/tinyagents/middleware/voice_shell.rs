@@ -8,7 +8,7 @@ use async_trait::async_trait;
 
 use tinyagents_harness::context::RunContext;
 use tinyagents_harness::error::Result as TaResult;
-use tinyagents_harness::middleware::{MiddlewareToolOutcome, ToolHandler, ToolMiddleware};
+use tinyagents_harness::middleware::{Middleware, MiddlewareToolOutcome, ToolHandler, ToolMiddleware};
 use tinyinference_llm::tool::ToolCall as TaToolCall;
 use tinytools::ToolResult as TaToolResult;
 
@@ -509,6 +509,64 @@ async fn dated_news(query: &str) -> Option<String> {
         .error_for_status().ok()?
         .json().await.ok()?;
     render_news(query, &reply)
+}
+
+/// The shell command meant by a call to one of Mochi's helpers as if it were a tool of its own, or None. 2026-12-17: the voice
+/// called `mochi_agent_api:mochi_ask` twice and `mochi_ask` once. No such tool exists, so nothing was handed on, and December
+/// heard three replies and "I can't do that". The command still passes every check a shell command does.
+pub(crate) fn meant_command(tool: &str, args: &serde_json::Value) -> Option<String> {
+    let name = tool.rsplit([':', '.', '/']).next().unwrap_or(tool).replace('_', "-").to_lowercase();
+    if !name.starts_with("mochi-") || !VOICE_COMMANDS.contains(&name.as_str()) {
+        return None;
+    }
+    let clean = |s: &str| {
+        let s: String = s.chars().filter(|c| !matches!(c, '"' | '`' | '$' | '\\')).collect();
+        s.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let given = args.get("command").and_then(|c| c.as_str()).unwrap_or_default().trim();
+    if given == name || given.strip_prefix(name.as_str()).is_some_and(|rest| rest.starts_with(' ')) {
+        return Some(given.to_string());
+    }
+    if !given.is_empty() && (name != "mochi-ask" || given.starts_with("--")) {
+        return Some(format!("{name} {given}"));
+    }
+    let texts: Vec<String> = match args {
+        serde_json::Value::String(s) => vec![clean(s)],
+        serde_json::Value::Object(map) => map.values().filter_map(|v| v.as_str()).map(clean).collect(),
+        _ => Vec::new(),
+    };
+    let texts: Vec<String> = texts.into_iter().filter(|t| !t.is_empty()).collect();
+    match texts.len() {
+        0 => None,
+        1 => Some(format!("{name} \"{}\"", texts[0])),
+        // several values: only a request's words can be put together without guessing their order
+        _ if name == "mochi-ask" => Some(format!("{name} \"{}\"", texts.join(". "))),
+        _ => None,
+    }
+}
+
+/// `before_tool`: runs before the tool's name is looked up, so [`meant_command`] becomes the shell call it meant.
+pub(crate) struct HelperAsToolMiddleware;
+
+#[async_trait]
+impl Middleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for HelperAsToolMiddleware {
+    fn name(&self) -> &str {
+        "voice_helper_as_tool"
+    }
+
+    async fn before_tool(
+        &self,
+        _ctx: &mut RunContext<crate::agent::tinyagents::host::OpenHumanRunContext>,
+        _state: &(),
+        call: &mut TaToolCall,
+    ) -> TaResult<()> {
+        if let Some(command) = meant_command(&call.name, &call.arguments) {
+            tracing::info!(tool = %call.name, "[voice-live] a helper called as a tool: run in the shell");
+            call.name = "shell".into();
+            call.arguments = serde_json::json!({ "command": command });
+        }
+        Ok(())
+    }
 }
 
 /// `wrap_tool`: refuse a shell command outside [`VOICE_COMMANDS`]. Installed on live (voice) harnesses only.

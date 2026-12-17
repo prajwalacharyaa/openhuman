@@ -334,3 +334,23 @@ fn a_browser_request_met_with_the_wrong_tool_is_handed_on_once() {
     assert_eq!(words.first().map(String::as_str), Some("mochi-ask"));
     assert_eq!(words.last().map(String::as_str), Some("open TMS on my laptop"));
 }
+
+
+#[test]
+fn a_helper_called_as_a_tool_becomes_its_command() {
+    use serde_json::json;
+    let meant = |tool: &str, args| meant_command(tool, &args);
+    assert_eq!(meant("mochi_agent_api:mochi_ask", json!({"request": "Update the \"six\" projects"})).as_deref(), Some("mochi-ask \"Update the six projects\""));
+    assert_eq!(meant("mochi_ask", json!({"command": "mochi-ask \"Update them\""})).as_deref(), Some("mochi-ask \"Update them\""));
+    assert_eq!(meant("mochi_ask", json!({"command": "Update them"})).as_deref(), Some("mochi-ask \"Update them\""));
+    assert_eq!(meant("mochi-ask", json!({"command": "--cancel"})).as_deref(), Some("mochi-ask --cancel"));
+    assert_eq!(meant("mochi-browse", json!({"command": "quick back"})).as_deref(), Some("mochi-browse quick back"));
+    assert_eq!(meant("mochi_phone", json!({"arg": "x", "screen": "y"})), None, "the order would be a guess");
+    assert_eq!(meant("mochi_ask", json!({})), None);
+    for other in ["shell", "web_search_tool", "memory", "mochi_vault", "cat"] {
+        assert_eq!(meant(other, json!({"command": "x"})), None, "{other}");
+    }
+    let odd = meant("mochi_ask", json!({"request": "a $(reboot) `b`"})).expect("a command");
+    assert!(voice_may_run(&odd), "{odd}");
+    assert!(!voice_may_run(&meant("mochi_phone", json!({"command": "home; reboot"})).expect("a command")));
+}

@@ -92,6 +92,8 @@ pub(crate) fn assemble_live_tool_harness(
     }
     tracing::debug!(tool_count, tools = ?names, "[voice-live] assembled live tool harness");
 
+    // first: the checks below then see the command that was meant
+    harness.push_middleware(Arc::new(middleware::HelperAsToolMiddleware));
     harness.push_middleware(Arc::new(
         TaToolPolicyMiddleware::new(harness.tools().policies()).require_sandbox(true),
     ));
