@@ -195,10 +195,11 @@ fn every_search_result_carries_the_facts_note() {
     }
 }
 
-/// 2026-11-22: a call may ask whether the repos are current and read LinkedIn drafts, never change either.
+/// 2026-11-22: a call may ask whether the repos are current and read LinkedIn drafts, never change either
+/// (2026-12-17: except bringing main branches up to date, which only moves forward).
 #[test]
 fn a_call_reads_git_and_linkedin_but_never_changes_them() {
-    for ok in ["mochi-git uptodate", "mochi-git repos", "mochi-linkedin list", "mochi-linkedin show 1a56e05e"] {
+    for ok in ["mochi-git uptodate", "mochi-git repos", "mochi-git update", "mochi-git update jigubites_app", "mochi-linkedin list", "mochi-linkedin show 1a56e05e"] {
         assert!(voice_may_run(ok), "{ok}");
     }
     for no in ["mochi-git push mochi/x", "mochi-git sync portfolio-site", "mochi-git clone x", "mochi-git",

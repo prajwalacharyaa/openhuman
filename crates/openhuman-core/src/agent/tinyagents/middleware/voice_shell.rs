@@ -41,7 +41,9 @@ fn browse_only_quick(part: &str) -> bool {
 /// prices, the book, tickets and watches are read here; making tickets or watches stays Claude's (a misheard number
 /// on a call must not set a sell watch), so `mochi-trade watch` is only `watch list` ([`trade_watch_only_list`]).
 const VOICE_READ_ONLY: &[(&str, &[&str])] = &[
-    ("mochi-git", &["uptodate", "repos"]),
+    // `update` (2026-12-17) changes only this: each project's main moves forward to GitHub's (fast-forward, never over unsaved
+    // or unpublished work). "Make them up to date" on a call looped on `uptodate` three times and never got done.
+    ("mochi-git", &["uptodate", "repos", "update"]),
     ("mochi-linkedin", &["list", "show"]),
     ("mochi-market", &["live", "status", "show", "detail"]),
     ("mochi-trade", &["portfolio", "tickets", "cost", "watch"]),
