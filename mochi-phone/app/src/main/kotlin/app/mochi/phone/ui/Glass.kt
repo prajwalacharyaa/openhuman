@@ -185,6 +185,7 @@ fun FloatingNav(selected: String, go: (String) -> Unit, talk: () -> Unit, modifi
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
             if (onCall) NavItem("Back to call", Icons2.Phone, true, Modifier.weight(1f), tint = c.ok) { go("home") }
             else NavItem("Home", Icons2.Home, selected == "today", Modifier.weight(1f)) { go("home") }
+            if (!onCall) NavItem("Control", Icons2.Control, selected == "control", Modifier.weight(1f)) { go("control") }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 val label = if (!onCall) "Talk to Mochi" else if (muted) "Unmute" else "Mute"
                 Box(Modifier.size(58.dp).shadow(14.dp, CircleShape, ambientColor = c.coral, spotColor = c.coral)

@@ -185,6 +185,7 @@ private fun App(tab: String, setTab: (String) -> Unit) {
     val view = tab.substringAfter(':', "")
     when (screen) {
         "chats" -> ChatsScreen { back() }
+        "control" -> ControlScreen { back() }
         "memory" -> MemoryScreen { back() }
         "inbox" -> InboxScreen { back() }
         "reminders" -> RemindersScreen { back() }

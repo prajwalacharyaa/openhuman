@@ -16,7 +16,7 @@ import org.json.JSONObject
 object AppNav {
     /** Screen names the server may send, with what each is (mochi-phone screen lists these). */
     val SCREENS = linkedMapOf(
-        "home" to "Home", "chats" to "all chats", "chat" to "the latest chat (arg new: a new chat)",
+        "home" to "Home", "control" to "the control page (rooms, browser, jobs, graphs)", "chats" to "all chats", "chat" to "the latest chat (arg new: a new chat)",
         "memory" to "Memory", "inbox" to "Inbox", "reminders" to "Reminders", "maps" to "Maps (arg: work, memory, agents, server or projects)",
         "settings" to "Settings (arg: a page: laptop, calls, chat, security, claude, trading, server, about)",
         "doing" to "Home (what Mochi is doing: tap Mochi for the log)", "agents" to "the agents (arg: an agent's name)",
@@ -29,7 +29,7 @@ object AppNav {
         val s = screen.trim().lowercase().let { if (it == "research" || it == "portfolio") "trading" else it }
         val a = arg.trim()
         val intent = when (s) {
-            "home", "chats", "memory", "inbox", "reminders", "maps", "settings" -> {
+            "home", "control", "chats", "memory", "inbox", "reminders", "maps", "settings" -> {
                 if (s == "settings" && a.isNotEmpty()) {
                     SettingsNav.PAGES[a.lowercase().split(" ").last()]?.let(SettingsNav::ask)
                         ?: return fail("no settings page called $a; pages: ${SettingsNav.PAGES.keys.joinToString()}")

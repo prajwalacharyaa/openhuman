@@ -117,6 +117,12 @@ object Icons2 {
         moveTo(3f, 14f); curveTo(3f, 12f, 7f, 9f, 12f, 9f); curveTo(17f, 9f, 21f, 12f, 21f, 14f); lineTo(20f, 16f)
         lineTo(16f, 15f); lineTo(15.5f, 12.5f); curveTo(13.5f, 12f, 10.5f, 12f, 8.5f, 12.5f); lineTo(8f, 15f); lineTo(4f, 16f); close()
     }
+    val Control = line("control") {
+        moveTo(4f, 4f); horizontalLineTo(10f); verticalLineTo(10f); horizontalLineTo(4f); close()
+        moveTo(14f, 4f); horizontalLineTo(20f); verticalLineTo(10f); horizontalLineTo(14f); close()
+        moveTo(4f, 14f); horizontalLineTo(10f); verticalLineTo(20f); horizontalLineTo(4f); close()
+        moveTo(14f, 14f); horizontalLineTo(20f); verticalLineTo(20f); horizontalLineTo(14f); close()
+    }
     val Map = line("map") {
         moveTo(6f, 6f); lineTo(12f, 12f); lineTo(18f, 7f); moveTo(12f, 12f); lineTo(16f, 18f); moveTo(12f, 12f); lineTo(6f, 17f)
         moveTo(8f, 6f); arcTo(2f, 2f, 0f, true, true, 4f, 6f); arcTo(2f, 2f, 0f, true, true, 8f, 6f)
