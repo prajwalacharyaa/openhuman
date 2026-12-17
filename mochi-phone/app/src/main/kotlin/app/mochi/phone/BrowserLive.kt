@@ -93,6 +93,13 @@ object LiveBrowser {
             if (!r.isSuccessful) null else r.body?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
         }
 
+    /** A screenshot Mochi put in a chat, or null (kept 7 days on the server). Blocking. */
+    fun picture(c: Context, id: String): ByteArray? =
+        Mochi.http.newCall(Request.Builder().url(base(c) + "/live/shot/$id")
+            .header("Authorization", "Bearer ${Mochi.token(c)}").build()).execute().use { r ->
+            if (r.isSuccessful) r.body?.bytes() else if (r.code == 404) null else throw IllegalStateException("HTTP ${r.code}")
+        }
+
     /** The live page: the same one `mochi-phone show-browser` opens (the server's approval listener, :8449). */
     fun pageUrl(c: Context) = base(c) + "/live"
 

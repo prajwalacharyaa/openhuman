@@ -533,7 +533,8 @@ private fun Bubble(m: JSONObject) {
     val voice = m.optJSONObject("extraMetadata")?.optString("source") == "voice"
     val raw = m.optString("content").trim().replace(ChatActivity.VOICE_ASK_NOTE, "")
     val attached = ChatActivity.ATTACHMENT.findAll(raw).count()
-    val text = raw.replace(ChatActivity.ATTACHMENT, "").trim()
+    val picture = if (user) null else pictureId(raw)
+    val text = withoutPicture(raw.replace(ChatActivity.ATTACHMENT, "")).trim()
     val note = if (user) c.onUserBubble.copy(alpha = 0.7f) else c.muted
     val ctx = LocalContext.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -569,6 +570,7 @@ private fun Bubble(m: JSONObject) {
             if (text.isNotEmpty()) {
                 if (user) Text(text, style = Type.body, color = Color.White) else MarkdownText(text, c.ink)
             }
+            if (picture != null) ChatPicture(picture)
         }
         DropdownMenu(menu, { menu = false }) {
             DropdownMenuItem({ Text("Copy") }, {
