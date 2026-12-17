@@ -290,6 +290,22 @@ impl OpenHumanSessionHost {
         };
     }
 
+    /// Give a turn that runs beside the thread's main turn a transcript of its own. The turn lock is held per
+    /// transcript for a whole turn, so on the thread's transcript the second task waited for the first (tiny.109,
+    /// 2026-12-17: 50 s). The thread id itself stays: tools and the answer still belong to the chat. Call after
+    /// [`Self::set_thread_id`].
+    pub(crate) fn bind_side_session(&mut self, request_id: &str) {
+        if self.runtime_session.is_some() || self.session.is_none() {
+            return;
+        }
+        if let Some(thread_id) = &self.thread_id {
+            self.session = Some(tinyagents_session::transcript::SessionRef::scoped(
+                format!("{thread_id}~side-{request_id}"),
+                self.agent_definition_id.clone(),
+            ));
+        }
+    }
+
     pub(crate) fn thread_id(&self) -> Option<&str> {
         self.thread_id.as_deref()
     }

@@ -594,3 +594,18 @@ fn regenerate_session_compat() {
     }
     run_async(capture_all());
 }
+
+/// Two tasks in one chat: the second has its own transcript, so it doesn't wait for the first one's turn lock, and two
+/// side tasks don't wait for each other. The chat they belong to stays the same.
+#[test]
+fn a_side_task_has_its_own_transcript_in_the_same_chat() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let host = || build_host(root.path(), model(Vec::new(), true), true, "thread-side");
+    let (main, mut one, mut two) = (host(), host(), host());
+    one.bind_side_session("r1");
+    two.bind_side_session("r2");
+    let ids = [main.session_id(), one.session_id(), two.session_id()];
+    assert!(ids.iter().all(Option::is_some));
+    assert!(ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2], "{ids:?}");
+    assert_eq!((one.thread_id(), two.thread_id()), (Some("thread-side"), Some("thread-side")));
+}

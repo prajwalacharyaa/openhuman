@@ -155,6 +155,9 @@ pub(crate) async fn run_chat_task(
     agent.set_on_progress(Some(progress_tx));
     agent.set_run_queue(Some(run_queue));
     agent.set_thread_id(Some(thread_id));
+    if fork {
+        agent.bind_side_session(request_id);
+    }
     let turn_state_store = TurnStateStore::new(config.workspace_dir.clone());
     // Stamp the resolved agent onto the bridge metadata so the trace exporter
     // can attribute the run (`agent.id` attr / `agent.turn:<id>` trace name).
