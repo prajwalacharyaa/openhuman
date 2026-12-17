@@ -315,3 +315,22 @@ fn voice_reads_shares_but_never_sets_them() {
     }
 }
 
+
+#[test]
+fn a_browser_request_met_with_the_wrong_tool_is_handed_on_once() {
+    use crate::voice::spoke;
+    let chat = "voice-browser-gate-test";
+    assert!(wrong_for_browser("web_search_tool", "") && wrong_for_browser("shell", "cat trading-brief.md"));
+    assert!(!wrong_for_browser("shell", "mochi-ask \"x\"") && !wrong_for_browser("shell", "cat server-status.md"));
+    assert_eq!(spoke::browser_take(chat), None, "nothing asked: the tool runs");
+    spoke::browser_asked(chat, Some(" open ShareSansar on my laptop"));
+    assert_eq!(spoke::browser_take(chat), Some(Some("open ShareSansar on my laptop".to_string())));
+    spoke::browser_asked(chat, Some("open ShareSansar on my laptop, please")); // the rest of the same sentence
+    assert_eq!(spoke::browser_take(chat), Some(None), "never handed on twice");
+    assert!(spoke::browser_open(chat));
+    spoke::browser_asked(chat, None);
+    assert!(!spoke::browser_open(chat), "the turn is over");
+    let words = shell_words(&browser_ask("open \"TMS\" on my $laptop", Some("voice-abc-123")));
+    assert_eq!(words.first().map(String::as_str), Some("mochi-ask"));
+    assert_eq!(words.last().map(String::as_str), Some("open TMS on my laptop"));
+}

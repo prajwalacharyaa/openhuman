@@ -819,6 +819,9 @@ pub(crate) struct CallChecks {
     cant_said: bool,
     /// December asked for something done in Mochi's browser, this turn.
     browser_asked: bool,
+    /// The tool about to start can't do that (a search, a file read); whether one that can ran this turn.
+    next_wrong_for_browser: bool,
+    turn_browser_tool: bool,
     /// The voice said its own search found nothing (or offered to hand it on), this turn.
     not_found_said: bool,
     /// The voice said it's watching or learning this turn, and whether it ran mochi-phone learn.
@@ -1242,6 +1245,17 @@ pub(crate) struct ForcedHandOn {
 }
 
 impl ForcedHandOn {
+    /// A browser request: handed on now, with no nudge first. The voice can't browse, so a nudge only drew another
+    /// reply (2026-12-17: three replies for one request). False when there are no words to hand on.
+    pub(crate) fn now(&mut self, nudge: &str, heard: &str, now: Instant) -> bool {
+        let heard = heard.trim();
+        let browser = nudge == BROWSER_NUDGE && !heard.is_empty();
+        if browser {
+            self.due = Some((now, heard.to_string()));
+        }
+        browser
+    }
+
     /// A nudge went to the voice with December's words of this turn.
     pub(crate) fn nudged(&mut self, nudge: &str, heard: &str, now: Instant) {
         let heard = heard.trim();
@@ -1273,7 +1287,7 @@ impl ForcedHandOn {
 pub(crate) fn forced_note(words: &str) -> String {
     let gist: String = words.chars().take(120).collect();
     format!("(Server, not December speaking: no command ran, so the server handed December's request to Mochi itself: \
-             \"{gist}\". Tell December in a few words that Mochi is on it now. Don't send it again; the answer comes into \
+             \"{gist}\". Tell December in a few words that Mochi is on it now (if you just said it can't be done, that was wrong). Don't send it again; the answer comes into \
              this call by itself.)")
 }
 
@@ -1528,6 +1542,7 @@ impl CallChecks {
     pub(crate) fn tool_call(&mut self, name: &str, command: &str, now: Instant) {
         let command = command.trim();
         self.handoff.next_only_reads = name == "shell" && shell_only_reads(command);
+        self.next_wrong_for_browser = crate::agent::tinyagents::middleware::wrong_for_browser(name, command);
         if name == "shell" && command.starts_with("mochi-phone learn") {
             self.turn_learned = true;
         }
@@ -1670,7 +1685,9 @@ impl CallChecks {
             }
             HandoffEvent::ToolStarted(name) => {
                 self.last_tool = Some(now);
+                let wrong = std::mem::take(&mut self.next_wrong_for_browser);
                 if name == "shell" {
+                    self.turn_browser_tool |= !wrong;
                     self.last_shell = Some(now);
                     self.answer_due = false;
                     self.book_asked = false;
@@ -1700,7 +1717,8 @@ impl CallChecks {
                 let work = std::mem::take(&mut self.work_asked) && !ran;
                 let project = std::mem::take(&mut self.project_asked) && !ran && !answering;
                 let cant = std::mem::take(&mut self.cant_said) && !ran && !answering;
-                let browser = std::mem::take(&mut self.browser_asked) && !ran && !answering;
+                let browser = std::mem::take(&mut self.browser_asked)
+                    && !std::mem::take(&mut self.turn_browser_tool) && !answering;
                 let not_found = std::mem::take(&mut self.not_found_said) && !ran && !answering;
                 let learn = (std::mem::take(&mut self.learn_said) | std::mem::take(&mut self.learn_asked))
                     && !std::mem::take(&mut self.turn_learned);

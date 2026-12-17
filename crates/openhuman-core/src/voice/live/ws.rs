@@ -342,6 +342,8 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     let (mut heard, mut heard_ended) = (String::new(), false);
     // project searches the voice gate hands to Claude itself: their start counts as a hand-on (handoff checks)
     let mut handed_searches: std::collections::HashSet<String> = std::collections::HashSet::new();
+    // file reads: a shell command, but no hand-on
+    let mut reads: std::collections::HashSet<String> = std::collections::HashSet::new();
     // the wait while Claude works: a short line at 15 s and at 40 s (waiting.rs)
     let mut waiting = super::waiting::Waiting::default();
     // has December finished talking: Smart Turn's verdict ends the turn sooner than Gemini's timer (turn.rs)
@@ -649,7 +651,9 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         let _ = sender.send_text(now).await;
                     }
                 }
-                if let Some(nudge) = nudges.due(std::time::Instant::now()) {
+                if let Some(nudge) = nudges.due(std::time::Instant::now())
+                    .filter(|nudge| !forced.now(nudge, &heard, std::time::Instant::now()))
+                {
                     if nudge == NUDGE {
                         tracing::info!(session_id, "{LOG_PREFIX} said it's on it without a handoff call: nudging");
                     } else {
@@ -659,7 +663,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     forced.nudged(nudge, &heard, std::time::Instant::now());
                 }
                 if let Some(words) = forced.due(std::time::Instant::now()) {
-                    tracing::info!(session_id, "{LOG_PREFIX} the voice ignored the hand-on nudge: the server handed the request to Mochi itself");
+                    tracing::info!(session_id, "{LOG_PREFIX} the voice handed nothing on: the server handed the request to Mochi itself");
                     crate::voice::words_log::write(&format!("[voice-live] tool shell: mochi-ask \"{}\" (handed on by the server)",
                         words.chars().take(300).collect::<String>()));
                     checks.tool_call("shell", "mochi-ask", std::time::Instant::now());
@@ -807,8 +811,18 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     if command.trim_start().starts_with("mochi-ask") {
                         forced.handed();
                         status_hold.voice_checks();
+                        if !command.trim_start().starts_with("mochi-ask --") {
+                            let _ = crate::voice::spoke::browser_take(&thread_id); // handed on by the voice: the gate won't again
+                        }
                     }
-                    if call.name.contains("web_search") && crate::agent::tinyagents::middleware::finds_a_project(query) {
+                    let wrong = crate::agent::tinyagents::middleware::wrong_for_browser(&call.name, command);
+                    if wrong && call.name == "shell" {
+                        reads.insert(call.call_id.clone());
+                    }
+                    // the gate hands these two on itself (voice_shell)
+                    if (wrong && crate::voice::spoke::browser_open(&thread_id))
+                        || (call.name.contains("web_search") && crate::agent::tinyagents::middleware::finds_a_project(query))
+                    {
                         forced.handed();
                         handed_searches.insert(call.call_id.clone());
                         checks.tool_call("shell", "mochi-ask", std::time::Instant::now());
@@ -877,6 +891,8 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         });
                     }
                 }
+                let read = matches!(&event, LiveAgentEvent::ToolStarted { call_id, .. }
+                    if reads.remove(call_id.as_str()) && !handed_searches.contains(call_id.as_str()));
                 let handoff_step = match &event {
                     LiveAgentEvent::ToolStarted { call_id, .. } if handed_searches.remove(call_id.as_str()) => {
                         Some(HandoffEvent::ToolStarted("shell"))
@@ -899,14 +915,19 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         heard.push(' ');
                         heard.push_str(text);
                         forced.december_said(text);
+                        crate::voice::spoke::browser_asked(&thread_id,
+                            super::handoff::asks_browser(&heard).then_some(heard.as_str()));
                     }
-                    Some(HandoffEvent::TurnComplete) => heard_ended = true,
+                    Some(HandoffEvent::TurnComplete) => {
+                        heard_ended = true;
+                        crate::voice::spoke::browser_asked(&thread_id, None);
+                    }
                     _ => {}
                 }
                 if let Some(step) = handoff_step {
                     // a tool started or December spoke: the nudge that waited was for a turn that wasn't over
                     let dropped = match step {
-                        HandoffEvent::ToolStarted(name) => nudges.tool_started(name),
+                        HandoffEvent::ToolStarted(name) => nudges.tool_started(if read { "read" } else { name }),
                         HandoffEvent::UserSaid(_) => nudges.drop_waiting(),
                         _ => None,
                     };
@@ -978,6 +999,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     }
     tracing::info!(session_id, provider = %provider, reason = %ended_because, "{LOG_PREFIX} session ended");
     crate::voice::spoke::reset(&thread_id);
+    crate::voice::spoke::browser_asked(&thread_id, None);
     if let Some(summary) = line.summary() {
         tracing::info!(session_id, "{LOG_PREFIX} {summary}");
     }

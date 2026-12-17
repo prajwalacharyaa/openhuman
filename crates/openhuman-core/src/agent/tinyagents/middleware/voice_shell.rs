@@ -351,6 +351,24 @@ pub(crate) fn project_ask(query: &str, thread: Option<&str>) -> String {
     with_call_thread(&ask, thread).unwrap_or(ask)
 }
 
+/// A tool that can't do what December asked of their browser: a web search, or reading a file (the server's status
+/// file may be the answer to "check my laptop").
+pub(crate) fn wrong_for_browser(tool: &str, command: &str) -> bool {
+    tool.contains("web_search") || (tool == "shell" && command.trim_start().starts_with("cat ") && !command.contains("server-status"))
+}
+
+/// The hand-on the gate makes itself for a browser request the voice met with the wrong tool: December's own words.
+pub(crate) fn browser_ask(words: &str, thread: Option<&str>) -> String {
+    let words: String = words.chars().filter(|c| !matches!(c, '"' | '\\' | '`' | '$')).take(600).collect();
+    let ask = format!("mochi-ask \"{}\"", words.trim());
+    with_call_thread(&ask, thread).unwrap_or(ask)
+}
+
+/// What the voice gets back for it.
+pub(crate) const BROWSER_HANDED_NOTE: &str = "Not run: December asked for their browser, so the server handed the \
+request to Mochi, who can open it. Say only that you're getting it opened, in a few words. Don't search, don't hand it \
+on again, never say it can't be done. The answer comes on this call.";
+
 /// What the voice gets back once the gate has handed a project search on.
 pub(crate) fn project_handed_note(sent: &str) -> String {
     format!("Handed to Claude already (it searches GitHub and the web far deeper than this search): {sent}. Don't \
@@ -545,6 +563,29 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
                 let spoke = ctx.data.thread_id.as_deref().is_some_and(crate::voice::spoke::since_december);
                 let named = if spoke { with_said(&named).unwrap_or(named) } else { named };
                 call.arguments["command"] = serde_json::Value::String(named);
+            }
+        }
+        let command = call.arguments.get("command").and_then(|c| c.as_str()).unwrap_or_default();
+        if wrong_for_browser(&call.name, command) {
+            let thread = ctx.data.thread_id.as_deref();
+            match thread.and_then(crate::voice::spoke::browser_take) {
+                None => {}
+                Some(None) => return Ok(MiddlewareToolOutcome::Result(TaToolResult::success(BROWSER_HANDED_NOTE.to_string()))),
+                Some(Some(words)) => {
+                    let ask = browser_ask(&words, thread);
+                    tracing::info!("[voice-live] the wrong tool for a browser request: sent to Mochi instead");
+                    crate::voice::words_log::write(&format!("[voice-live] tool shell: {}", step_detail("shell", &serde_json::json!({"command": ask}))));
+                    let args = shell_words(&ask);
+                    let sent = self.dry_run || matches!(tokio::time::timeout(std::time::Duration::from_secs(30),
+                        tokio::process::Command::new(&args[0]).args(&args[1..]).kill_on_drop(true).output()).await,
+                        Ok(Ok(out)) if out.status.success());
+                    return Ok(MiddlewareToolOutcome::Result(if sent {
+                        TaToolResult::success(BROWSER_HANDED_NOTE.to_string())
+                    } else {
+                        tracing::warn!("[voice-live] the browser request couldn't be handed on: the voice is told to");
+                        TaToolResult::error("Not run: December asked for their browser. Hand it on now with mochi-ask, in December's words.".to_string())
+                    }));
+                }
             }
         }
         // before the test-call stop, so a replayed call meets the same redirect as a real one (2026-12-01)

@@ -5,6 +5,33 @@
 
 static SPOKE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+/// What December asked for in their laptop or browser this turn, by chat, and whether the gate handed it on already.
+/// The voice can't browse, so a search or a file read is the wrong tool for it (2026-12-17: the trading brief, then a
+/// web search, then "I'm not able to search the laptop browser from here", before the server handed it on).
+static BROWSER_ASKED: std::sync::Mutex<Vec<(String, String, bool)>> = std::sync::Mutex::new(Vec::new());
+
+/// December's words of this turn ask for the browser (`Some`), or the turn is over or about something else (`None`).
+pub(crate) fn browser_asked(thread_id: &str, words: Option<&str>) {
+    let mut asked = BROWSER_ASKED.lock().unwrap_or_else(|e| e.into_inner());
+    let handed = asked.iter().any(|(t, _, handed)| t == thread_id && *handed);
+    asked.retain(|(t, _, _)| t != thread_id);
+    if let Some(words) = words {
+        asked.push((thread_id.to_string(), words.trim().to_string(), handed));
+    }
+}
+
+/// Is a browser request open in this chat's turn?
+pub(crate) fn browser_open(thread_id: &str) -> bool {
+    BROWSER_ASKED.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(t, _, _)| t == thread_id)
+}
+
+/// The open browser request: December's words the first time, `Some(None)` once they were taken (handed on).
+pub(crate) fn browser_take(thread_id: &str) -> Option<Option<String>> {
+    let mut asked = BROWSER_ASKED.lock().unwrap_or_else(|e| e.into_inner());
+    let (_, words, handed) = asked.iter_mut().find(|(t, _, _)| t == thread_id)?;
+    Some((!std::mem::replace(handed, true)).then(|| words.clone()))
+}
+
 /// The voice said something in this chat's call.
 pub(crate) fn mark(thread_id: &str) {
     let mut spoke = SPOKE.lock().unwrap_or_else(|e| e.into_inner());

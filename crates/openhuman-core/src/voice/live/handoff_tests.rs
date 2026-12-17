@@ -1142,3 +1142,35 @@ fn an_answer_among_several_names_its_task_and_stays_an_answer() {
     assert!(is_answer_note(&note));
     assert_eq!(note.split_once("\n\n").unwrap().1, "NABIL led.");
 }
+
+// 2026-12-17 09:51: "open ShareSansar ... on my laptop" got the trading brief, then a web search, then "I'm not able to
+// search the laptop browser from here": three replies before anything was handed on.
+#[test]
+fn a_file_read_is_no_answer_to_a_browser_request() {
+    let t = Instant::now();
+    let turn = |command: &str| {
+        let mut checks = CallChecks::default();
+        checks.on_event(HandoffEvent::UserSaid("Open ShareSansar on my laptop and find today's top share."), t);
+        checks.tool_call("shell", command, t);
+        checks.on_event(HandoffEvent::ToolStarted("shell"), t);
+        checks.on_event(HandoffEvent::AgentSaid("The market hasn't opened yet today; it opens at eleven."), t);
+        checks.on_event(HandoffEvent::TurnComplete, t)
+    };
+    assert_eq!(turn("cat /home/openhuman/OpenHuman/workspace/trading-brief.md"), Some(BROWSER_NUDGE));
+    assert_eq!(turn("mochi-ask \"open ShareSansar on the laptop\""), None);
+    assert_eq!(turn("mochi-phone screen settings laptop"), None);
+    assert_eq!(turn("cat server-status.md"), None, "is the laptop online");
+    let mut nudges = NudgeDelay::default();
+    nudges.hold(BROWSER_NUDGE, t);
+    assert_eq!(nudges.tool_started("read"), None, "a read keeps the hand-on due");
+}
+
+#[test]
+fn a_browser_request_is_handed_on_at_once_others_get_the_nudge_first() {
+    let t = Instant::now();
+    let mut f = ForcedHandOn::default();
+    assert!(f.now(BROWSER_NUDGE, " open ShareSansar on my laptop ", t));
+    assert_eq!(f.due(t).as_deref(), Some("open ShareSansar on my laptop"));
+    assert_eq!(f.due(t + FORCE_AFTER), None, "once");
+    assert!(!f.now(WORK_NUDGE, "find me ideas", t) && !f.now(BROWSER_NUDGE, " ", t));
+}
