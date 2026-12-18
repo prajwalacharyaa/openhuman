@@ -56,7 +56,7 @@ object Link {
     private fun emit(kind: String, json: String) { listener?.invoke(kind, json) }
 
     fun status(): String = JSONObject().put("online", online).put("queued", Outbox.count()).toString()
-    private fun setOnline(v: Boolean) { if (online != v) { online = v; emit("status", status()) } }
+    private fun markOnline(v: Boolean) { if (online != v) { online = v; emit("status", status()) } }
 
     @Synchronized fun start(ctx: Context) {
         Cfg.init(ctx)
@@ -65,7 +65,7 @@ object Link {
         val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(n: Network) { kick() }
-            override fun onLost(n: Network) { setOnline(false) }
+            override fun onLost(n: Network) { markOnline(false) }
         })
         Thread({ sendLoop() }, "mochi-send").apply { isDaemon = true }.start()
         Thread({ eventLoop() }, "mochi-events").apply { isDaemon = true }.start()
@@ -83,7 +83,7 @@ object Link {
                 Net.client.newCall(rq).execute().use { r ->
                     val code = r.code
                     val text = r.body?.string().orEmpty()
-                    setOnline(true)
+                    markOnline(true)
                     // 5xx, 408, 429 and 409 (the server is still working on this key): try again. Anything else is final.
                     if (code >= 500 || code == 408 || code == 429 || code == 409) throw IOException("retry $code")
                     Outbox.done(row.seq)
@@ -92,7 +92,7 @@ object Link {
                     emit("status", status())
                 }
             } catch (e: IOException) {
-                setOnline(false)
+                markOnline(false)
                 emit("status", status())
                 pause(delays[minOf(tries++, delays.size - 1)])
             }
@@ -107,7 +107,7 @@ object Link {
                 val rq: Request = Net.req("/events?ping=20&steps=0").header("Accept", "text/event-stream").build()
                 Net.stream.newCall(rq).execute().use { r ->
                     if (!r.isSuccessful) throw IOException("events ${r.code}")
-                    setOnline(true); tries = 0
+                    markOnline(true); tries = 0
                     kick()   // back online: send what is waiting now
                     val src = r.body!!.source()
                     while (true) {
@@ -116,7 +116,7 @@ object Link {
                     }
                 }
             } catch (e: Exception) {
-                setOnline(false)
+                markOnline(false)
                 pause(delays[minOf(tries++, delays.size - 1)])
             }
         }
