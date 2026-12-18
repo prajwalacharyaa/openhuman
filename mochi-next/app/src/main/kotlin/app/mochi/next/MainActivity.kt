@@ -107,6 +107,7 @@ class MainActivity : Activity() {
         super.onResume()
         sendAccess()
         applyKeepOn()
+        if (uiLoaded && Cfg.signedIn) refreshUi()
         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!Cfg.appLock)
         if (Cfg.appLock && Cfg.signedIn && Gate.locked) { cover.visibility = android.view.View.VISIBLE; askUnlock() }
         else cover.visibility = android.view.View.GONE
@@ -137,7 +138,7 @@ class MainActivity : Activity() {
         val cached = Ui.cached()
         if (cached != null) {
             showUi(cached)
-            Ui.refresh { ok, changed, _ -> if (ok && changed) js("window.onMochi&&onMochi('ui','{}')") }
+            refreshUi()
         } else {
             web.loadUrl("file:///android_asset/shell.html#loading")
             Ui.refresh { ok, _, code ->
@@ -151,6 +152,18 @@ class MainActivity : Activity() {
             }
         }
         checkUpdate(false)
+    }
+
+    /** New screens from the server are put on at once, unless a call is on or a message is half typed (then the page is told). */
+    private fun refreshUi() {
+        Ui.refresh { ok, changed, _ ->
+            if (ok && changed) runOnUiThread {
+                web.evaluateJavascript("(function(){try{return !(typeof C!=='undefined'&&C.on)&&!((document.getElementById('msg')||{}).value)}catch(e){return true}})()") { r ->
+                    if (r == "true" && !Voice.active) Ui.cached()?.let { showUi(it) }
+                    else js("window.onMochi&&onMochi('ui','{}')")
+                }
+            }
+        }
     }
 
     private fun showUi(html: String) {
@@ -301,6 +314,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun callSpeaker(on: Boolean) { Voice.speaker(on) }
         @JavascriptInterface fun callHold() { Voice.holdOn() }
         @JavascriptInterface fun callActive(): Boolean = Voice.active
+        /** Throw away the kept screens and fetch them again. */
+        @JavascriptInterface fun reloadUi() { Ui.file().delete(); java.io.File(filesDir, "ui.etag").delete(); runOnUiThread { openUi() } }
         @JavascriptInterface fun keepOn(): Boolean = Cfg.keepOn
         @JavascriptInterface fun setKeepOn(on: Boolean): Boolean { Cfg.keepOn = on; runOnUiThread { applyKeepOn() }; return on }
         @JavascriptInterface fun appLockOn(): Boolean = Cfg.appLock
