@@ -1202,12 +1202,12 @@ fn a_no_with_a_long_sentence_is_not_a_correction_of_the_request() {
 #[test]
 fn a_second_copy_of_an_answer_is_not_passed_to_the_voice_again() {
     let now = Instant::now();
-    let answer = "(Claude's answer to what December asked: In short: the plan is to hold and review on Friday.)";
+    let answer = "(Server note, not December speaking: Claude finished the request you handed it. In short: the plan is to hold and review on Friday.)";
     assert!(!answer_given_before("t-dup", answer, now));
     assert!(answer_given_before("t-dup", answer, now + Duration::from_secs(20)));
     assert!(answer_given_before("t-dup", &answer.replace("hold", "hold,"), now + Duration::from_secs(30)));
     assert!(!answer_given_before("t-other", answer, now + Duration::from_secs(20)), "another chat's answer is its own");
-    let other = "(Claude's answer to what December asked: In short: the Daraz search found nine smartwatches under 5000.)";
+    let other = "(Server note, not December speaking: Claude finished the request you handed it. In short: the Daraz search found nine smartwatches under 5000.)";
     assert!(!answer_given_before("t-dup", other, now + Duration::from_secs(40)), "a different answer is said");
     assert!(!answer_given_before("t-dup", answer, now + Duration::from_secs(400)), "after a while the same words may be a new answer");
     assert!(!answer_given_before("t-dup", "not an answer note", now));
