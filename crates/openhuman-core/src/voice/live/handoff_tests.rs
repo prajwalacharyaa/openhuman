@@ -1174,3 +1174,18 @@ fn a_browser_request_is_handed_on_at_once_others_get_the_nudge_first() {
     assert_eq!(f.due(t + FORCE_AFTER), None, "once");
     assert!(!f.now(WORK_NUDGE, "find me ideas", t) && !f.now(BROWSER_NUDGE, " ", t));
 }
+
+/// 2026-12-18: the voice ran `mochi-browse start --show` (refused), then said "handed to Claude". The refused command
+/// counted as the hand-on, so no nudge; only mochi-ask covers the claim.
+#[test]
+fn a_command_that_is_not_mochi_ask_does_not_cover_a_handoff_claim() {
+    let t0 = Instant::now();
+    let later = |s: u64| t0 + Duration::from_secs(s);
+    let mut checks = CallChecks::default();
+    checks.on_event(HandoffEvent::UserSaid("Open the browser on my laptop and fill in the form."), t0);
+    checks.tool_call("shell", "mochi-browse start --show", later(1));
+    checks.on_event(HandoffEvent::ToolStarted("shell"), later(1));
+    checks.on_event(HandoffEvent::AgentSaid("I've handed that request to Claude, and he is working on it now."), later(3));
+    assert!(checks.on_event(HandoffEvent::TurnComplete, later(4)).is_some());
+    assert!(is_ask_command("mochi-ask \"open it\"") && !is_ask_command("mochi-ask --result") && !is_ask_command("mochi-browse start"));
+}

@@ -548,6 +548,12 @@ pub(crate) fn shell_only_reads(command: &str) -> bool {
     matches!(program.rsplit('/').next().unwrap_or(program), "cat" | "date" | "mochi-date")
 }
 
+/// Whether a shell command is `mochi-ask` handing a request on (not the `--result` / `--` status reads).
+pub(crate) fn is_ask_command(command: &str) -> bool {
+    let command = command.trim();
+    command.starts_with("mochi-ask") && !command.starts_with("mochi-ask --")
+}
+
 /// How long after a handoff the model may talk about it without a new one.
 const HANDOFF_COVERS: Duration = Duration::from_secs(90);
 
@@ -1541,7 +1547,10 @@ impl CallChecks {
     /// The model called a tool (before it starts): what kind of shell command it is.
     pub(crate) fn tool_call(&mut self, name: &str, command: &str, now: Instant) {
         let command = command.trim();
-        self.handoff.next_only_reads = name == "shell" && shell_only_reads(command);
+        // only `mochi-ask` (not its `--result` status read) is a hand-on: any other shell command, a refused
+        // `mochi-browse start --show` included, must not cover a claim of "handed to Claude" (2026-12-18: it did, so no
+        // nudge came and nothing was sent)
+        self.handoff.next_only_reads = name == "shell" && (shell_only_reads(command) || !is_ask_command(command));
         self.next_wrong_for_browser = crate::agent::tinyagents::middleware::wrong_for_browser(name, command);
         if name == "shell" && command.starts_with("mochi-phone learn") {
             self.turn_learned = true;
