@@ -989,7 +989,7 @@ pub(crate) fn asks_work(text: &str) -> bool {
 
 /// Sent when December asked for Mochi's browser and the turn handed nothing on (2026-12-12: "search it in my laptop's
 /// browser" got two web searches, "I can't directly search your laptop's browser", and a minute and a half lost).
-pub(crate) const BROWSER_NUDGE: &str = "(Server check, not December speaking: December asked for Mochi's browser (their laptop or the browser) and you handed nothing on. You can't browse on a call; your own chat can, on their laptop when they say laptop. Hand it on now with mochi-ask, in December's words with what they want found, and say in a few words what you're doing. Never say it can't be done.)";
+pub(crate) const BROWSER_NUDGE: &str = "(Server check, not December speaking: December asked for Mochi's browser (their laptop or the browser) and you handed nothing on. You can't browse on a call; your own chat can, on their laptop when they say laptop. Hand it on now with mochi-ask, in December's words with what they want found, and say only \"On it.\". Never say it can't be done.)";
 
 /// Whether December asks for something done in a browser ("search it in my laptop's browser", "open Daraz on my
 /// laptop").
