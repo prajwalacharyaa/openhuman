@@ -1189,3 +1189,11 @@ fn a_command_that_is_not_mochi_ask_does_not_cover_a_handoff_claim() {
     assert!(checks.on_event(HandoffEvent::TurnComplete, later(4)).is_some());
     assert!(is_ask_command("mochi-ask \"open it\"") && !is_ask_command("mochi-ask --result") && !is_ask_command("mochi-browse start"));
 }
+
+/// 2026-12-18 08:47: "No, you are already inside the TMS login." was taken for "wrong request" and the running job was cancelled.
+#[test]
+fn a_no_with_a_long_sentence_is_not_a_correction_of_the_request() {
+    assert!(corrects("No") && corrects("No, it's not that.") && corrects("No, the other one") && corrects("Not that one"));
+    assert!(!corrects("No, you are already inside the TMS login.") && !corrects("No, no, it's fine. It's fine. You are already logged in."));
+    assert!(CORRECTION_NUDGE.contains("don't cancel anything"));
+}

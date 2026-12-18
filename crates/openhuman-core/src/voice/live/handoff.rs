@@ -938,9 +938,11 @@ pub(crate) fn gives_verdict(text: &str) -> bool {
 /// Sent when December says "no, not that" while the request handed on is being worked on (2026-11-19: a misheard
 /// "budget" went to Claude; "No, it's not that" stopped nothing, and the answer about map fees came a minute later).
 pub(crate) const CORRECTION_NUDGE: &str = "(Server check, not December speaking: December said that's not what they \
-meant, and the request you handed on is still being worked on, so it's the wrong request. Run mochi-ask --cancel \
-now, then hand on what December does want (ask them in a few words if it isn't clear). If December's words were \
-about something else, ignore this note.)";
+meant, and the request you handed on is still being worked on, so it may be the wrong request. If they said it's not \
+what they meant, run mochi-ask --cancel now, then hand on what they do want (ask in a few words if it isn't clear). \
+If they only told you where things stand (\"you're already logged in\", \"it's fine\"), don't cancel anything: hand \
+their words on with mochi-ask so the work carries on from there. Cancel only for stop, cancel, never mind or a wrong \
+request. If their words were about something else, ignore this note.)";
 
 /// How December says the request was misheard (lowercased).
 const CORRECTION_SAID: &[&str] = &[
@@ -951,7 +953,11 @@ const CORRECTION_SAID: &[&str] = &[
 /// Whether December's words say the request was the wrong one ("No, it's not that.").
 pub(crate) fn corrects(text: &str) -> bool {
     let text = text.trim().to_lowercase().replace('\u{2019}', "'");
-    text == "no" || text.starts_with("no,") || text.starts_with("no.") || CORRECTION_SAID.iter().any(|w| text.contains(w))
+    // "No, it's not that" / "No, the other one" are short; a long sentence after "no" says where things stand ("No, you are
+    // already inside the TMS login": 2026-12-18 it stopped the running job)
+    let short = text.split_whitespace().count() <= 5;
+    text == "no" || ((text.starts_with("no,") || text.starts_with("no.")) && short)
+        || CORRECTION_SAID.iter().any(|w| text.contains(w))
 }
 
 /// Whether a session ended because the call was hung up (not dropped by the provider or the network, which
