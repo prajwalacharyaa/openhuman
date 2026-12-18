@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_bg" android:orientation="vertical" android:padding="10dp">
+    <TextView
+        android:id="@+id/w_title"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingStart="4dp" android:paddingBottom="8dp"
+        android:text="Mochi" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+        <LinearLayout
+            android:id="@+id/w_ask"
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginStart="4dp" android:layout_marginEnd="4dp"
+            android:background="@drawable/widget_btn"
+            android:gravity="center" android:orientation="vertical" android:contentDescription="Ask">
+            <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_w_ask" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:text="Ask" android:textColor="#FFFFFF" android:textSize="13sp" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/w_talk"
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginStart="4dp" android:layout_marginEnd="4dp"
+            android:background="@drawable/widget_btn_main"
+            android:gravity="center" android:orientation="vertical" android:contentDescription="Talk">
+            <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_w_talk" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:text="Talk" android:textColor="#FFFFFF" android:textSize="13sp" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/w_ok"
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginStart="4dp" android:layout_marginEnd="4dp"
+            android:background="@drawable/widget_btn"
+            android:gravity="center" android:orientation="vertical" android:contentDescription="Approve">
+            <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_w_ok" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:text="Approve" android:textColor="#FFFFFF" android:textSize="13sp" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/w_web"
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginStart="4dp" android:layout_marginEnd="4dp"
+            android:background="@drawable/widget_btn"
+            android:gravity="center" android:orientation="vertical" android:contentDescription="Browser">
+            <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_w_web" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:text="Browser" android:textColor="#FFFFFF" android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
