@@ -32,7 +32,7 @@ const HANDOFF_TOOLS: &[&str] = &["shell", "spawn_async_subagent"];
 pub(crate) const NUDGE: &str = "(Server check, not December speaking: you said you're on it, but you did not \
 run mochi-ask, so nothing was handed on and nobody is working on it. Run mochi-ask now with your shell tool, \
 with December's full request and the context it needs, then say only \"On it.\" and never who does it. If you already \
-handed this same request on earlier in this call, don't call it again; just say in a few words what it's still doing.)";
+handed this same request on earlier in this call, don't call it again, and say nothing about it.)";
 
 /// The web-chat `client_id` `mochi-ask` (tiny-setup) sends its requests as.
 pub(crate) const ASK_CLIENT: &str = "mochi-ask";
@@ -63,7 +63,7 @@ pub(crate) fn typed_text_note(typed: &str) -> String {
     format!(
         "(Server note, not December speaking: December just typed or pasted this into the chat, and it's being \
          worked on: \"{typed}\". You can see it now: use it when December asks about it (a link, a name, a \
-         number). Say in a few words that you got it; never say you can't see the chat, and never ask December to \
+         number). Say only \"Got it.\"; never say you can't see the chat, and never ask December to \
          say or paste it again. The answer will come to you.)"
     )
 }
@@ -971,7 +971,7 @@ pub(crate) fn hung_up(reason: &str) -> bool {
 pub(crate) const WORK_NUDGE: &str = "(Server check, not December speaking: December asked you for work (ideas, a \
 list, a draft, a plan, a check, posting) and you answered from your own head. On a call you are only the voice: \
 what you know, your notes and your tools are in your own chat. Hand December's request to it now with mochi-ask, \
-in their words with what they said they want, and say in a few words what you're doing (\"Looking up the GitHub projects\"), never \"I'm on it\". When the answer \
+in their words with what they said they want, and say only \"On it.\", never who does it. When the answer \
 comes, say that one; what you said from your own head doesn't count.)";
 
 /// Words of a request for work, in a call with an agent.
@@ -1007,7 +1007,7 @@ pub(crate) fn asks_browser(text: &str) -> bool {
 pub(crate) const CANT_NUDGE: &str = "(Server check, not December speaking: you told December you can't do that, \
 without trying. Mochi's team does much more than you can on a call: drawings and designs (Iris), writing (Mark), \
 LinkedIn (Nadia), shares (Samir), code, research, the server. Hand the request on with mochi-ask now, in December's \
-words, and say in a few words what you're doing (never \"I'm on it\"). Only the answer that comes back can say it can't be done. If it is \
+words, and say only \"On it.\". Only the answer that comes back can say it can't be done. If it is \
 something December does by touch in the app (deleting a book, clearing the inbox, locking), open that screen for them \
 with mochi-phone screen and say what to tap.)";
 
@@ -1055,7 +1055,7 @@ const NOT_FOUND_SAID: &[&str] = &[
 /// Sent when the voice's own search came up empty and it stopped or asked, instead of handing the request on.
 pub(crate) const NOT_FOUND_NUDGE: &str = "(Server check, not December speaking: your quick search found nothing and \
 you stopped or asked. Don't ask: hand it to Claude now with mochi-ask, in December's words (Claude searches far \
-deeper: other spellings, sound-alike names, lists of such things), and say in a few words what you're doing.)";
+deeper: other spellings, sound-alike names, lists of such things), and say only \"On it.\".)";
 
 pub(crate) fn says_not_found(text: &str) -> bool {
     let text = text.to_lowercase().replace('\u{2019}', "'");
@@ -1081,8 +1081,8 @@ pub(crate) fn says_cant(text: &str) -> bool {
 /// in Nepal Hazard project?" was web-searched and answered with someone else's project).
 pub(crate) const PROJECT_NUDGE: &str = "(Server check, not December speaking: December asked about one of their \
 own projects, and you answered without handing it on. A web search can't see their repos or their work, and what \
-you remember may be old. Hand it to Claude now with mochi-ask, in December's words, and say in a few words \
-what you're doing (never \"I'm on it\"); what you said before doesn't count.)";
+you remember may be old. Hand it to Claude now with mochi-ask, in December's words, and say only \"On it.\"; \
+what you said before doesn't count.)";
 
 /// Words that are too common to stand for a project on their own ("portfolio" is also the shares portfolio).
 const PROJECT_TOO_COMMON: &[&str] = &[
@@ -1169,7 +1169,7 @@ something, but you ran no command, so nothing was cancelled. If December wants C
 /// Sent when the model searched, then said it's still checking and stopped without an answer.
 pub(crate) const HANGING_NUDGE: &str = "(Server check, not December speaking: you searched, then said you're \
 checking and stopped without an answer. If what you found answers it, tell December now. If it doesn't, hand it on \
-with mochi-ask and say so in a few words.)";
+with mochi-ask and say only \"On it.\".)";
 
 /// How the model says the work hasn't begun (2026-11-12: said twice while Claude was building the fix).
 const NOT_STARTED_SAID: &[&str] = &[
@@ -1299,7 +1299,7 @@ impl ForcedHandOn {
 pub(crate) fn forced_note(words: &str) -> String {
     let gist: String = words.chars().take(120).collect();
     format!("(Server, not December speaking: no command ran, so the server handed December's request to Mochi itself: \
-             \"{gist}\". Tell December in a few words that Mochi is on it now (if you just said it can't be done, that was wrong). Don't send it again; the answer comes into \
+             \"{gist}\". Say only \"On it.\" (if you just said it can't be done, that was wrong). Don't send it again; the answer comes into \
              this call by itself.)")
 }
 
@@ -1411,6 +1411,31 @@ pub(crate) fn keep_if_between_sessions(event: &WebChannelEvent, now: Instant) ->
 /// Whether an answer kept for this chat is still waiting for a session to say it.
 pub(crate) fn unspoken_pending(thread_id: &str) -> bool {
     UNSPOKEN.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(thread, _, _)| thread == thread_id)
+}
+
+/// Answers already passed to the voice, per chat: a second copy of the same answer is dropped. 2026-12-18: the same answer
+/// reached the voice twice (live, then again from the kept store after a reconnect, or a re-asked question answered
+/// the same) and December heard it twice.
+static GIVEN: std::sync::Mutex<Vec<(String, std::collections::HashSet<String>, Instant)>> = std::sync::Mutex::new(Vec::new());
+const GIVEN_WINDOW: Duration = Duration::from_secs(90);
+
+/// Whether an answer note almost the same as one already passed to this chat in the last 90 seconds; if not, it is
+/// recorded as passed.
+pub(crate) fn answer_given_before(thread_id: &str, note: &str, now: Instant) -> bool {
+    if !is_answer_note(note) {
+        return false;
+    }
+    let words: std::collections::HashSet<String> =
+        note.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect();
+    let mut given = GIVEN.lock().unwrap_or_else(|e| e.into_inner());
+    given.retain(|(_, _, at)| now.saturating_duration_since(*at) < GIVEN_WINDOW);
+    let same = given.iter().any(|(thread, before, _)| {
+        thread == thread_id && before.intersection(&words).count() as f64 >= 0.85 * before.len().max(words.len()) as f64
+    });
+    if !same {
+        given.push((thread_id.to_string(), words, now));
+    }
+    same
 }
 
 /// How long a kept answer waits for the call to come back before the phone is told instead: a reconnect takes a

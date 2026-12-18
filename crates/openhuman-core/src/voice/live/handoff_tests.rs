@@ -1197,3 +1197,25 @@ fn a_no_with_a_long_sentence_is_not_a_correction_of_the_request() {
     assert!(!corrects("No, you are already inside the TMS login.") && !corrects("No, no, it's fine. It's fine. You are already logged in."));
     assert!(CORRECTION_NUDGE.contains("don't cancel anything"));
 }
+
+/// 2026-12-18: the same answer reached the voice twice and was said twice.
+#[test]
+fn a_second_copy_of_an_answer_is_not_passed_to_the_voice_again() {
+    let now = Instant::now();
+    let answer = "(Claude's answer to what December asked: In short: the plan is to hold and review on Friday.)";
+    assert!(!answer_given_before("t-dup", answer, now));
+    assert!(answer_given_before("t-dup", answer, now + Duration::from_secs(20)));
+    assert!(answer_given_before("t-dup", &answer.replace("hold", "hold,"), now + Duration::from_secs(30)));
+    assert!(!answer_given_before("t-other", answer, now + Duration::from_secs(20)), "another chat's answer is its own");
+    let other = "(Claude's answer to what December asked: In short: the Daraz search found nine smartwatches under 5000.)";
+    assert!(!answer_given_before("t-dup", other, now + Duration::from_secs(40)), "a different answer is said");
+    assert!(!answer_given_before("t-dup", answer, now + Duration::from_secs(400)), "after a while the same words may be a new answer");
+    assert!(!answer_given_before("t-dup", "not an answer note", now));
+}
+
+#[test]
+fn the_nudges_never_ask_the_voice_to_say_what_it_is_doing() {
+    for nudge in [WORK_NUDGE, BROWSER_NUDGE, NOT_FOUND_NUDGE, PROJECT_NUDGE, HANGING_NUDGE] {
+        assert!(!nudge.contains("in a few words what you're doing") && !nudge.contains("so in a few words"), "{nudge}");
+    }
+}

@@ -307,7 +307,9 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     // an answer the last session on this chat never got to say (the call dropped in between, or it arrived
     // while the call was reconnecting)
     if !dry_run {
-        if let Some(note) = unspoken_take(&thread_id, std::time::Instant::now()) {
+        if let Some(note) = unspoken_take(&thread_id, std::time::Instant::now())
+            .filter(|note| !super::handoff::answer_given_before(&thread_id, note, std::time::Instant::now()))
+        {
             tracing::info!(session_id, "{LOG_PREFIX} an answer the dropped call never said: passing it to this one");
             unspoken_set(&thread_id, &note, std::time::Instant::now());
             if let Some(now) = notes.offer(note, std::time::Instant::now()) {
@@ -580,6 +582,13 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                                 tracing::info!(session_id, "{LOG_PREFIX} an answer from earlier in this call arrived (another speaker's chat)");
                             }
                             note
+                        });
+                        let note = note.filter(|note| {
+                            let twice = super::handoff::answer_given_before(&thread_id, note, std::time::Instant::now());
+                            if twice {
+                                tracing::info!(session_id, "{LOG_PREFIX} the same answer was just passed to the call: not said twice");
+                            }
+                            !twice
                         });
                         if let Some(note) = note {
                             tracing::info!(session_id, "{LOG_PREFIX} Claude's answer arrived: passing it to the call");
