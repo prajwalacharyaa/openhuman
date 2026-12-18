@@ -355,3 +355,14 @@ fn a_helper_called_as_a_tool_becomes_its_command() {
     assert!(voice_may_run(&odd), "{odd}");
     assert!(!voice_may_run(&meant("mochi_phone", json!({"command": "home; reboot"})).expect("a command")));
 }
+
+/// 2026-12-18: `mochi-browse start --show` by voice was refused with "tell December Claude is on it", nothing was sent.
+#[test]
+fn a_browse_task_by_voice_is_a_browser_request_to_hand_on() {
+    assert!(is_browse_task("mochi-browse start --show") && is_browse_task("/usr/local/bin/mochi-browse open daraz.com.np"));
+    assert!(!is_browse_task("mochi-browse quick press \"Login\"") && !is_browse_task("mochi-browse status"));
+    assert!(!is_browse_task("mochi-ask \"open my browser\"") && !is_browse_task("cat x"));
+    assert!(wrong_for_browser("shell", "mochi-browse start --show") && !wrong_for_browser("shell", "mochi-browse quick back"));
+    // not on the allowed list, so without a browser request in this call it is still refused
+    assert!(!voice_may_run("mochi-browse start --show"));
+}

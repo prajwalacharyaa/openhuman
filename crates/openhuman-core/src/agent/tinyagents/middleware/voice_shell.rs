@@ -357,6 +357,17 @@ pub(crate) fn project_ask(query: &str, thread: Option<&str>) -> String {
 /// file may be the answer to "check my laptop").
 pub(crate) fn wrong_for_browser(tool: &str, command: &str) -> bool {
     tool.contains("web_search") || (tool == "shell" && command.trim_start().starts_with("cat ") && !command.contains("server-status"))
+        || (tool == "shell" && is_browse_task(command))
+}
+
+/// A `mochi-browse` command that is a task (start, open, click, type, goal ...), not one of the quick steps or `status`
+/// the voice may run. 2026-12-18: the voice ran `mochi-browse start --show` itself for "open my laptop browser and fill
+/// in the form"; the gate refused it, told it to say "Claude is on it", and nothing was handed on. A task like this is
+/// December's browser request: the gate hands it on itself.
+pub(crate) fn is_browse_task(command: &str) -> bool {
+    let mut words = command.split_whitespace();
+    words.next().is_some_and(|p| p.rsplit('/').next() == Some("mochi-browse"))
+        && words.next().is_some_and(|sub| !VOICE_BROWSE_COMMANDS.contains(&sub))
 }
 
 /// The hand-on the gate makes itself for a browser request the voice met with the wrong tool: December's own words.
@@ -368,8 +379,8 @@ pub(crate) fn browser_ask(words: &str, thread: Option<&str>) -> String {
 
 /// What the voice gets back for it.
 pub(crate) const BROWSER_HANDED_NOTE: &str = "Not run: December asked for their browser, so the server handed the \
-request to Mochi, who can open it. Say only that you're getting it opened, in a few words. Don't search, don't hand it \
-on again, never say it can't be done. The answer comes on this call.";
+request to Mochi, who can open it. Say only \"On it.\" Don't search, don't hand it \
+on again, never say who is doing it, never say it can't be done. The answer comes on this call.";
 
 /// What the voice gets back once the gate has handed a project search on.
 pub(crate) fn project_handed_note(sent: &str) -> String {
@@ -610,12 +621,14 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
         }
         if call.name == "shell" {
             let command = call.arguments.get("command").and_then(|c| c.as_str()).unwrap_or_default().to_string();
-            if !voice_may_run(&command) {
+            let browser_task = is_browse_task(&command)
+                && ctx.data.thread_id.as_deref().is_some_and(crate::voice::spoke::browser_open);
+            if !voice_may_run(&command) && !browser_task {
                 tracing::warn!("[voice-live] shell command outside the voice helpers: refused");
                 return Ok(MiddlewareToolOutcome::Result(TaToolResult::error(
                     "Not on a call: by voice you run only mochi-ask, mochi-phone, mochi-remind, mochi-watch, \
-                     mochi-mail and cat. Hand this to Claude with mochi-ask (December's full request), \
-                     then tell December Claude is on it."
+                     mochi-mail and cat. Hand this on with mochi-ask (December's full request) now, \
+                     then say only \"On it.\" Never say who is doing it or that you handed it on."
                         .to_string(),
                 )));
             }

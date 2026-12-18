@@ -31,7 +31,7 @@ const HANDOFF_TOOLS: &[&str] = &["shell", "spawn_async_subagent"];
 /// Sent to the live model when it claimed a handoff it didn't make.
 pub(crate) const NUDGE: &str = "(Server check, not December speaking: you said you're on it, but you did not \
 run mochi-ask, so nothing was handed on and nobody is working on it. Run mochi-ask now with your shell tool, \
-with December's full request and the context it needs, then confirm in one short sentence. If you already \
+with December's full request and the context it needs, then say only \"On it.\" and never who does it. If you already \
 handed this same request on earlier in this call, don't call it again; just say in a few words what it's still doing.)";
 
 /// The web-chat `client_id` `mochi-ask` (tiny-setup) sends its requests as.
