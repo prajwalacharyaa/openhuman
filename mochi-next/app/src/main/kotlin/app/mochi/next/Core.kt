@@ -33,6 +33,11 @@ object Cfg {
         get() = p.getBoolean("halted", false)
         set(v) { p.edit().putBoolean("halted", v).apply() }
 
+    /** Keep the screen on while the app is open (on unless turned off). Brightness is not touched. */
+    var keepOn: Boolean
+        get() = p.getBoolean("keepon", true)
+        set(v) { p.edit().putBoolean("keepon", v).apply() }
+
     var appLock: Boolean
         get() = p.getBoolean("applock", false)
         set(v) { p.edit().putBoolean("applock", v).apply() }

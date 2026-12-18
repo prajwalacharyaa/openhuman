@@ -94,6 +94,10 @@ class MainActivity : Activity() {
         }
         return JSONObject().put("items", arr).toString()
     }
+    private fun applyKeepOn() {
+        if (Cfg.keepOn) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
     private fun sendAccess() = js("window.onMochi&&onMochi('perms'," + JSONObject.quote(accessJson()) + ")")
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) { sendAccess() }
@@ -101,6 +105,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         sendAccess()
+        applyKeepOn()
         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!Cfg.appLock)
         if (Cfg.appLock && Cfg.signedIn && Gate.locked) { cover.visibility = android.view.View.VISIBLE; askUnlock() }
         else cover.visibility = android.view.View.GONE
@@ -280,6 +285,8 @@ class MainActivity : Activity() {
             }
         }
 
+        @JavascriptInterface fun keepOn(): Boolean = Cfg.keepOn
+        @JavascriptInterface fun setKeepOn(on: Boolean): Boolean { Cfg.keepOn = on; runOnUiThread { applyKeepOn() }; return on }
         @JavascriptInterface fun appLockOn(): Boolean = Cfg.appLock
         /** Turning it on needs a screen lock or fingerprint on the phone; returns whether it is on now. */
         @JavascriptInterface fun setAppLock(on: Boolean): Boolean {
