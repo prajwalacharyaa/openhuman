@@ -1,0 +1,124 @@
+package app.mochi.next
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.net.ConnectivityManager
+import android.net.Network
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.io.IOException
+import java.util.UUID
+
+/** Everything the user sends is written here first, so it survives a dropped link, a closed app, a restart. */
+object Outbox {
+    class Row(val seq: Long, val id: String, val path: String, val body: String)
+
+    private class Db(c: Context) : SQLiteOpenHelper(c, "outbox.db", null, 1) {
+        override fun onCreate(d: SQLiteDatabase) {
+            d.execSQL("CREATE TABLE o(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, path TEXT, body TEXT, created INTEGER)")
+        }
+        override fun onUpgrade(d: SQLiteDatabase, a: Int, b: Int) {}
+    }
+    private val db by lazy { Db(Cfg.app).writableDatabase }
+
+    @Synchronized fun add(path: String, body: String): String {
+        val id = UUID.randomUUID().toString()
+        db.insert("o", null, ContentValues().apply {
+            put("id", id); put("path", path); put("body", body); put("created", System.currentTimeMillis())
+        })
+        return id
+    }
+    @Synchronized fun peek(): Row? = db.rawQuery("SELECT seq,id,path,body FROM o ORDER BY seq LIMIT 1", null).use {
+        if (it.moveToFirst()) Row(it.getLong(0), it.getString(1), it.getString(2), it.getString(3)) else null
+    }
+    @Synchronized fun done(seq: Long) { db.delete("o", "seq=?", arrayOf(seq.toString())) }
+    @Synchronized fun count(): Int = db.rawQuery("SELECT COUNT(*) FROM o", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+    @Synchronized fun clear() { db.delete("o", null, null) }
+}
+
+/**
+ * The live link to the server: one sender (in order, never two at once, each item with its own key so the server
+ * can replay it safely), one live-events reader, and an instant retry when the network comes back.
+ */
+object Link {
+    @Volatile var online = false
+    @Volatile var listener: ((String, String) -> Unit)? = null   // (kind, json) -> the page
+    private val lock = Object()
+    private var started = false
+    private val delays = longArrayOf(300, 700, 1500, 3000, 5000)   // never a long wait
+
+    fun kick() { synchronized(lock) { lock.notifyAll() } }
+    private fun pause(ms: Long) { synchronized(lock) { try { lock.wait(ms) } catch (_: InterruptedException) {} } }
+    private fun emit(kind: String, json: String) { listener?.invoke(kind, json) }
+
+    fun status(): String = JSONObject().put("online", online).put("queued", Outbox.count()).toString()
+    private fun setOnline(v: Boolean) { if (online != v) { online = v; emit("status", status()) } }
+
+    @Synchronized fun start(ctx: Context) {
+        Cfg.init(ctx)
+        if (started) return
+        started = true
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(n: Network) { kick() }
+            override fun onLost(n: Network) { setOnline(false) }
+        })
+        Thread({ sendLoop() }, "mochi-send").apply { isDaemon = true }.start()
+        Thread({ eventLoop() }, "mochi-events").apply { isDaemon = true }.start()
+    }
+
+    private fun sendLoop() {
+        var tries = 0
+        while (true) {
+            if (!Cfg.signedIn) { pause(30000); continue }
+            val row = Outbox.peek()
+            if (row == null) { pause(30000); tries = 0; continue }
+            try {
+                val rq = Net.req(row.path).header("Idempotency-Key", row.id)
+                    .post(row.body.toRequestBody("application/json".toMediaType())).build()
+                Net.client.newCall(rq).execute().use { r ->
+                    val code = r.code
+                    val text = r.body?.string().orEmpty()
+                    setOnline(true)
+                    // 5xx, 408, 429 and 409 (the server is still working on this key): try again. Anything else is final.
+                    if (code >= 500 || code == 408 || code == 429 || code == 409) throw IOException("retry $code")
+                    Outbox.done(row.seq)
+                    tries = 0
+                    emit("sent", JSONObject().put("id", row.id).put("status", code).put("body", text.take(20000)).toString())
+                    emit("status", status())
+                }
+            } catch (e: IOException) {
+                setOnline(false)
+                emit("status", status())
+                pause(delays[minOf(tries++, delays.size - 1)])
+            }
+        }
+    }
+
+    private fun eventLoop() {
+        var tries = 0
+        while (true) {
+            if (!Cfg.signedIn) { pause(30000); continue }
+            try {
+                val rq: Request = Net.req("/events?ping=20&steps=0").header("Accept", "text/event-stream").build()
+                Net.stream.newCall(rq).execute().use { r ->
+                    if (!r.isSuccessful) throw IOException("events ${r.code}")
+                    setOnline(true); tries = 0
+                    kick()   // back online: send what is waiting now
+                    val src = r.body!!.source()
+                    while (true) {
+                        val line = src.readUtf8Line() ?: throw IOException("closed")
+                        if (line.startsWith("data:")) emit("event", line.substring(5).trim())
+                    }
+                }
+            } catch (e: Exception) {
+                setOnline(false)
+                pause(delays[minOf(tries++, delays.size - 1)])
+            }
+        }
+    }
+}

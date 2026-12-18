@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Mochi Next</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#1a0f1f;color:#fff;font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{min-height:100%;display:flex;flex-direction:column;justify-content:center;padding:28px}
+h1{margin:0;font-size:26px}p{margin:0;color:#cdbfd3;font-size:15px}
+label{display:block;font-size:13px;color:#cdbfd3}
+input{display:block;width:100%;height:48px;margin-top:4px;border-radius:14px;border:1px solid #3c2c48;background:#140b18;color:#fff;font:inherit;font-size:16px;padding:0 12px}
+input:focus-visible,button:focus-visible{outline:2px solid #ffd166;outline-offset:2px}
+button{height:48px;border-radius:24px;border:1.5px solid #5a4868;background:none;color:#fff;font:inherit;font-weight:500;font-size:16px}
+button.main{background:#fff;color:#2a1420;border-color:#fff;font-weight:600}
+#err{color:#ff9a92;font-size:14px;min-height:20px;margin:8px 0}
+.dots{display:flex;gap:8px}.dots i{width:10px;height:10px;border-radius:50%;background:#ff8a3d;animation:p 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes p{50%{opacity:.25}}@media (prefers-reduced-motion:reduce){.dots i{animation:none}}
+[hidden]{display:none!important}
+</style></head><body><main>
+<section id="signin" hidden>
+ <h1>Sign in to Mochi</h1><p style="margin:8px 0 18px">Use your server's Tailscale address and your token. They stay on this phone. Keep Tailscale connected.</p>
+ <label>Server address<input id="s" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" placeholder="https://your-server.your-tailnet.ts.net:8448"></label>
+ <label style="margin-top:12px">Token<input id="t" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your token"></label>
+ <div id="err" role="alert"></div>
+ <button id="go" class="main" style="width:100%">Sign in</button>
+</section>
+<section id="loading" hidden>
+ <h1>Loading your screens</h1><p style="margin:8px 0 18px">First start: fetching them from your server. After this the app opens at once.</p><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+</section>
+<section id="error" hidden>
+ <h1>Could not load</h1><p id="emsg" style="margin:8px 0 18px"></p>
+ <button id="retry" class="main" style="width:100%">Try again</button>
+ <button id="out" style="width:100%;margin-top:10px">Sign out</button>
+</section>
+</main>
+<script>
+const N=window.MochiNative,$=i=>document.getElementById(i);
+function show(id){["signin","loading","error"].forEach(x=>$(x).hidden=x!==id)}
+function shellState(s,m){if(s==="error"){$("emsg").textContent=m||"";show("error")}else show(s)}
+$("go").onclick=()=>{if(N.save($("s").value,$("t").value)){$("err").textContent="";show("loading")}else $("err").textContent="Check the address (it must start with https://) and paste the full token."};
+$("retry").onclick=()=>{show("loading");N.retry()};
+$("out").onclick=()=>{N.signOut();show("signin")};
+show(N&&N.signedIn()?"loading":"signin");
+</script></body></html>
