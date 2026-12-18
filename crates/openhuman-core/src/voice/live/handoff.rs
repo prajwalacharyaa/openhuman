@@ -43,14 +43,14 @@ const MAX_ANSWER_CHARS: usize = 12000;
 /// Sent when December starts a typed turn in this call's chat.
 pub(crate) const TYPED_NOTE: &str = "(Server note, not December speaking: December just typed or pasted a \
 message into this chat, and it's being worked on. Its text didn't reach you: if December asks about it, hand \
-that question on with mochi-ask (Claude sees the chat). Say in a few words that you got it; never say you can't \
+that question on with mochi-ask (Claude sees the chat). Say only \"Got it.\"; never say you can't \
 see the chat, and never ask December to say or paste it again. The answer will come to you.)";
 
 /// Told to the call when Claude starts on something December just approved on their phone (a browser task): the
 /// voice had no way to know and said "I'm still waiting for your approval" after the tap (2026-12-12 22:12).
 pub(crate) const APPROVED_NOTE: &str = "(Server note, not December speaking: December just approved it on their \
-phone and it's being done now. Never say you're still waiting for their approval; if they ask, say it's under way \
-and the answer will come.)";
+phone and it's being done now. Say nothing about it now (no \"it's underway\", no \"I'll update you\"): the \
+result comes by itself. Never say you're still waiting for their approval; if they ask, say it's under way.)";
 
 /// The most of a typed message passed into the call.
 const MAX_TYPED_CHARS: usize = 600;
