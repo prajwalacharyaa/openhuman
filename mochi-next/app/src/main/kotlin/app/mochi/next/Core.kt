@@ -28,6 +28,15 @@ object Cfg {
         Outbox.clear()
     }
 
+    /** Set by Force stop: the app stays off (no boot start, no service) until the user opens it by hand. */
+    var halted: Boolean
+        get() = p.getBoolean("halted", false)
+        set(v) { p.edit().putBoolean("halted", v).apply() }
+
+    var appLock: Boolean
+        get() = p.getBoolean("applock", false)
+        set(v) { p.edit().putBoolean("applock", v).apply() }
+
     var lastUpdateCheck: Long
         get() = p.getLong("upd_at", 0)
         set(v) { p.edit().putLong("upd_at", v).apply() }
@@ -45,6 +54,24 @@ object Net {
 
     /** Only plain paths on the user's own server: never another address. */
     fun okPath(p: String) = p.startsWith("/") && !p.startsWith("//") && !p.contains("://") && p.length < 300 && !p.contains("\n")
+
+    private fun host(): String = try { java.net.URI(Cfg.server).host ?: "" } catch (e: Exception) { "" }
+
+    /**
+     * Where a request may go: "/path" (the server's app address), "core:/path" (Mochi's core, port 8446, same host) or a
+     * full https address on the same host (approval pages: they trust the tailnet itself, so no token goes there).
+     */
+    fun okTarget(p: String): Boolean = when {
+        p.startsWith("core:/") -> okPath(p.substring(5))
+        p.startsWith("https://") -> try { java.net.URI(p).host == host() && p.length < 400 && !p.contains("\n") } catch (e: Exception) { false }
+        else -> okPath(p)
+    }
+
+    fun build(p: String): Request.Builder = when {
+        p.startsWith("core:/") -> Request.Builder().url("https://" + host() + ":8446" + p.substring(5)).header("Authorization", "Bearer " + Cfg.token)
+        p.startsWith("https://") -> Request.Builder().url(p)
+        else -> req(p)
+    }
 }
 
 /** The screens come from the user's server, not from this app: cached on the phone so the app opens at once. */

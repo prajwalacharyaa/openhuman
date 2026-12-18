@@ -78,7 +78,7 @@ object Link {
             val row = Outbox.peek()
             if (row == null) { pause(30000); tries = 0; continue }
             try {
-                val rq = Net.req(row.path).header("Idempotency-Key", row.id)
+                val rq = Net.build(row.path).header("Idempotency-Key", row.id)
                     .post(row.body.toRequestBody("application/json".toMediaType())).build()
                 Net.client.newCall(rq).execute().use { r ->
                     val code = r.code

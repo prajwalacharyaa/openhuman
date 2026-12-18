@@ -44,6 +44,6 @@ class LinkService : Service() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         Cfg.init(ctx)
-        if (Cfg.signedIn) try { ctx.startForegroundService(Intent(ctx, LinkService::class.java)) } catch (_: Exception) {}
+        if (Cfg.signedIn && !Cfg.halted) try { ctx.startForegroundService(Intent(ctx, LinkService::class.java)) } catch (_: Exception) {}
     }
 }
