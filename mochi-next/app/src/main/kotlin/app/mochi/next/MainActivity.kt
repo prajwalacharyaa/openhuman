@@ -67,6 +67,7 @@ class MainActivity : Activity() {
             }
             override fun onPageFinished(v: WebView, url: String?) { pending?.let { js("window.nativeGo&&nativeGo('${it.first}','${it.second}')"); pending = null } }
         }
+        Voice.listener = { kind, o -> js("window.onMochi&&onMochi('call',${JSONObject.quote(o.put("ev", kind).toString())})") }
         Link.listener = { kind, json -> js("window.onMochi&&onMochi('$kind',${JSONObject.quote(json)})") }
         pending = intent.getStringExtra("room")?.let { it to (intent.getStringExtra("act") ?: "") }
         if (Cfg.signedIn) { startLink(); openUi() } else web.loadUrl("file:///android_asset/shell.html")
@@ -285,6 +286,21 @@ class MainActivity : Activity() {
             }
         }
 
+        // ---- voice call ----
+        @JavascriptInterface fun callStart(thread: String) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 8) }
+                js("window.onMochi&&onMochi('call'," + JSONObject.quote(JSONObject().put("ev", "ended").put("why", "Allow the microphone, then tap Talk again.").toString()) + ")")
+                return
+            }
+            io.execute { Voice.start(this@MainActivity, thread) }
+        }
+        @JavascriptInterface fun callEnd() { io.execute { Voice.end() } }
+        @JavascriptInterface fun callMute(on: Boolean) { Voice.mute(on) }
+        @JavascriptInterface fun callQuiet(on: Boolean) { Voice.quietText(on) }
+        @JavascriptInterface fun callSpeaker(on: Boolean) { Voice.speaker(on) }
+        @JavascriptInterface fun callHold() { Voice.holdOn() }
+        @JavascriptInterface fun callActive(): Boolean = Voice.active
         @JavascriptInterface fun keepOn(): Boolean = Cfg.keepOn
         @JavascriptInterface fun setKeepOn(on: Boolean): Boolean { Cfg.keepOn = on; runOnUiThread { applyKeepOn() }; return on }
         @JavascriptInterface fun appLockOn(): Boolean = Cfg.appLock
