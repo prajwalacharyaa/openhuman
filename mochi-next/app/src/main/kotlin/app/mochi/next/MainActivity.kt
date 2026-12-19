@@ -179,8 +179,29 @@ class MainActivity : Activity() {
     }
 
 
+    override fun onPause() { super.onPause(); Link.cameraHook = null; CallCamera.close() }
+
+    /** What Mochi asks of the call camera (runs on the screen's thread; the link waits up to 3 s for the answer). */
+    private fun camera(action: String): String {
+        var why = "The phone did not answer in time."
+        val done = java.util.concurrent.CountDownLatch(1)
+        runOnUiThread {
+            why = when {
+                action == "camera.close" -> { CallCamera.close(); "" }
+                !Voice.active -> "The camera opens only during a call."
+                checkSelfPermission(Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED -> {
+                    requestPermissions(arrayOf(Manifest.permission.CAMERA), 9); "Allow the camera on the phone, then ask again." }
+                else -> rootView?.let { r -> CallCamera.show(this, r).also { if (it.isEmpty() && action == "camera.look") CallCamera.look(true) } } ?: "The screen is not ready."
+            }
+            done.countDown()
+        }
+        done.await(3, java.util.concurrent.TimeUnit.SECONDS)
+        return why
+    }
+
     override fun onResume() {
         super.onResume()
+        Link.cameraHook = { camera(it) }
         sendAccess()
         applyKeepOn()
         if (uiLoaded && Cfg.signedIn) refreshUi()

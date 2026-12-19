@@ -99,10 +99,17 @@ object Voice {
     fun quietText(on: Boolean) { silent = on; if (on) { playback.clear(); flush = true } }
     fun holdOn() { val s = ws ?: return; if (!active) return; cut = true; s.send("""{"type":"interrupt"}"""); playback.clear(); flush = true; status("Stopped. Go ahead.") }
     fun say(text: String) { ws?.send(JSONObject().put("type", "text").put("text", text).toString()) }
+    /** A camera frame for the voice (CallCamera, only while Mochi may look); skipped when the line is slow. */
+    fun sendFrame(jpegB64: String) {
+        val s = ws ?: return
+        if (!active || s.queueSize() > 200_000L) return
+        s.send(JSONObject().put("type", "video").put("mime", "image/jpeg").put("data", jpegB64).toString())
+    }
 
     @Synchronized fun end(why: String = "You hung up") {
         if (!active) return
         active = false
+        main.post { CallCamera.close() }   // the camera never stays on after a call
         ws?.let { runCatching { it.send("""{"type":"stop"}"""); it.close(1000, "hang up") } }
         ws = null
         val am = app.getSystemService(AudioManager::class.java)

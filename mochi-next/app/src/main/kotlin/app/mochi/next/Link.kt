@@ -100,6 +100,9 @@ object Link {
     }
 
     private val done = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+    /** Set while Mochi Next is on screen: opens, lets look or closes the call camera; "" when done, else why not. */
+    @Volatile var cameraHook: ((String) -> String)? = null
+    private val NEXT_ACTIONS = setOf("location.get", "camera.open", "camera.look", "camera.close")
 
     /**
      * What Mochi asks of this phone (mochi-ring "phone" events). Only what the old Mochi app can't do is answered here
@@ -108,10 +111,14 @@ object Link {
     private fun phoneJob(data: String) {
         val job = runCatching { JSONObject(data) }.getOrNull() ?: return
         val id = job.optString("id")
-        if (job.optString("action") != "location.get" || !id.matches(Regex("[0-9a-f]{32}")) || !done.add(id)) return
+        val action = job.optString("action")
+        if (action !in NEXT_ACTIONS || !id.matches(Regex("[0-9a-f]{32}")) || !done.add(id)) return
         if (done.size > 100) done.remove(done.first())
         Thread({
-            val o = try { Place.get(Cfg.app) } catch (e: Exception) { JSONObject().put("ok", false).put("error", "could not read the location") }
+            val o = if (action.startsWith("camera.")) {
+                val why = cameraHook?.invoke(action) ?: "Mochi Next is not open on the phone, so the camera can't open."
+                if (why.isEmpty()) JSONObject().put("ok", true).put("done", action) else JSONObject().put("ok", false).put("error", why)
+            } else try { Place.get(Cfg.app) } catch (e: Exception) { JSONObject().put("ok", false).put("error", "could not read the location") }
             val answer = if (o.optBoolean("ok")) JSONObject().put("ok", true).put("result", JSONObject(o.toString()).apply { remove("ok") })
                          else JSONObject().put("ok", false).put("error", o.optString("error"))
             try {
