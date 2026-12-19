@@ -444,6 +444,8 @@ class MainActivity : Activity() {
                 else { pendingLoc = true; requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOC) }
             }
         }
+        /** The Camera button on the call screen: opens the camera sheet ("" if it opened, else why not); Mochi sees only after "Let Mochi look". */
+        @JavascriptInterface fun callCamera(): String = camera("camera.open")
         @JavascriptInterface fun callEnd() { io.execute { Voice.end() } }
         @JavascriptInterface fun callMute(on: Boolean) { Voice.mute(on) }
         @JavascriptInterface fun callQuiet(on: Boolean) { Voice.quietText(on) }
