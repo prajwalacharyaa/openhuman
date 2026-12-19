@@ -36,7 +36,6 @@ class MainActivity : Activity() {
         // the bars take the colour of the page's theme: the page tells us (setBars) and we keep it for the next start
         val ui = getSharedPreferences("ui", MODE_PRIVATE)
         val bg = ui.getInt("bar", Color.parseColor("#09090B"))
-        paintBars(bg, ui.getBoolean("barlight", false))
         val root = FrameLayout(this).apply { setBackgroundColor(bg) }
         rootView = root
         // targetSdk 35 draws behind the status and navigation bars: keep the page below the status bar and above the keyboard
@@ -54,6 +53,7 @@ class MainActivity : Activity() {
         root.addView(cover, FrameLayout.LayoutParams(-1, -1))
         Gate.watch(this)
         setContentView(root)
+        paintBars(bg, ui.getBoolean("barlight", false))
         with(web.settings) {
             javaScriptEnabled = true; domStorageEnabled = true
             allowFileAccess = true; allowContentAccess = false
