@@ -99,6 +99,27 @@ object Link {
         }
     }
 
+    private val done = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
+    /**
+     * What Mochi asks of this phone (mochi-ring "phone" events). Only what the old Mochi app can't do is answered here
+     * (where the phone is); everything else is left to that app.
+     */
+    private fun phoneJob(data: String) {
+        val job = runCatching { JSONObject(data) }.getOrNull() ?: return
+        val id = job.optString("id")
+        if (job.optString("action") != "location.get" || !id.matches(Regex("[0-9a-f]{32}")) || !done.add(id)) return
+        if (done.size > 100) done.remove(done.first())
+        Thread({
+            val o = try { Place.get(Cfg.app) } catch (e: Exception) { JSONObject().put("ok", false).put("error", "could not read the location") }
+            val answer = if (o.optBoolean("ok")) JSONObject().put("ok", true).put("result", JSONObject(o.toString()).apply { remove("ok") })
+                         else JSONObject().put("ok", false).put("error", o.optString("error"))
+            try {
+                Net.client.newCall(Net.req("/phone/$id/result").post(answer.toString().toRequestBody("application/json".toMediaType())).build()).execute().close()
+            } catch (_: Exception) {}
+        }, "mochi-place").apply { isDaemon = true }.start()
+    }
+
     private fun eventLoop() {
         var tries = 0
         while (true) {
@@ -110,9 +131,14 @@ object Link {
                     markOnline(true); tries = 0
                     kick()   // back online: send what is waiting now
                     val src = r.body!!.source()
+                    var event = ""
                     while (true) {
                         val line = src.readUtf8Line() ?: throw IOException("closed")
-                        if (line.startsWith("data:")) emit("event", line.substring(5).trim())
+                        when {
+                            line.startsWith("event:") -> event = line.substring(6).trim()
+                            line.startsWith("data:") -> { val d = line.substring(5).trim(); if (event == "phone") phoneJob(d); emit("event", d) }
+                            line.isEmpty() -> event = ""
+                        }
                     }
                 }
             } catch (e: Exception) {

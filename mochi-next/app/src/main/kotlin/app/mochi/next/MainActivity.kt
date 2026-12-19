@@ -28,10 +28,14 @@ class MainActivity : Activity() {
     private var rel: Updater.Rel? = null
     private lateinit var cover: android.widget.TextView
     private var asking = false
+    private var captureUri: android.net.Uri? = null   // where the camera app writes (kept across a restart of this screen)
+    private var pendingPick: String? = null
+    private var pendingLoc = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Cfg.init(this)
+        captureUri = savedInstanceState?.getString("capture")?.let { android.net.Uri.parse(it) }
         Cfg.halted = false   // opened by hand: background running is on again
         // the bars take the colour of the page's theme: the page tells us (setBars) and we keep it for the next start
         val ui = getSharedPreferences("ui", MODE_PRIVATE)
@@ -73,10 +77,13 @@ class MainActivity : Activity() {
         Voice.listener = { kind, o -> js("window.onMochi&&onMochi('call',${JSONObject.quote(o.put("ev", kind).toString())})") }
         Link.listener = { kind, json -> js("window.onMochi&&onMochi('$kind',${JSONObject.quote(json)})") }
         pending = intent.getStringExtra("room")?.let { it to (intent.getStringExtra("act") ?: "") }
+        io.execute { Attach.tidy(this) }
         if (Cfg.signedIn) { startLink(); openUi() } else web.loadUrl("file:///android_asset/shell.html")
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
     }
+
+    companion object { const val REQ_CAMERA = 21; const val REQ_LOC = 22; const val REQ_CAPTURE = 31; const val REQ_PICK = 32 }
 
     private val access = listOf(
         // id, label, what it is for, kind, permission
@@ -87,13 +94,16 @@ class MainActivity : Activity() {
         arrayOf("call", "Make calls", "Mochi calls people for you.", "perm", android.Manifest.permission.CALL_PHONE),
         arrayOf("sms", "Read messages", "Mochi reads your text messages.", "perm", android.Manifest.permission.READ_SMS),
         arrayOf("sendsms", "Send messages", "Mochi sends text messages for you.", "perm", android.Manifest.permission.SEND_SMS),
-        arrayOf("contacts", "Contacts", "Find a person by name.", "perm", android.Manifest.permission.READ_CONTACTS))
+        arrayOf("contacts", "Contacts", "Find a person by name.", "perm", android.Manifest.permission.READ_CONTACTS),
+        arrayOf("camera", "Camera", "Photos and short videos you send in the chat.", "perm", android.Manifest.permission.CAMERA),
+        arrayOf("location", "Location", "Only when you or Mochi ask, in a chat or a call. Never in the background.", "perm", android.Manifest.permission.ACCESS_FINE_LOCATION))
 
     private fun accessJson(): String {
         val pm = getSystemService(android.os.PowerManager::class.java)
         val arr = org.json.JSONArray()
         access.forEach { a ->
-            val ok = if (a[3] == "battery") pm.isIgnoringBatteryOptimizations(packageName) else checkSelfPermission(a[4]) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val ok = if (a[3] == "battery") pm.isIgnoringBatteryOptimizations(packageName) else if (a[0] == "location") Place.granted(this)
+                else checkSelfPermission(a[4]) == android.content.pm.PackageManager.PERMISSION_GRANTED
             arr.put(JSONObject().put("id", a[0]).put("label", a[1]).put("why", a[2]).put("ok", ok))
         }
         return JSONObject().put("items", arr).toString()
@@ -104,7 +114,70 @@ class MainActivity : Activity() {
     }
     private fun sendAccess() = js("window.onMochi&&onMochi('perms'," + JSONObject.quote(accessJson()) + ")")
 
-    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) { sendAccess() }
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        sendAccess()
+        val yes = res.isNotEmpty() && res.any { it == android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (code == REQ_CAMERA) { val k = pendingPick; pendingPick = null; if (k != null) { if (yes) startPick(k) else picked(org.json.JSONArray(), "Allow the camera to take photos and videos.") } }
+        if (code == REQ_LOC && pendingLoc) { pendingLoc = false; if (yes) findPlace() else say("loc", JSONObject().put("ok", false).put("error", "Allow Location to share where you are.")) }
+    }
+
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); captureUri?.let { out.putString("capture", it.toString()) } }
+
+    private fun say(kind: String, o: JSONObject) = js("window.onMochi&&onMochi('$kind'," + JSONObject.quote(o.toString()) + ")")
+    private fun picked(items: org.json.JSONArray, error: String) = say("picked", JSONObject().put("items", items).put("error", error))
+    private fun findPlace() = Place.fetch(this) { say("loc", it) }
+
+    /** The + menu: the camera (photo, or video up to 10 s), the photo picker, or any file. Results: onActivityResult. */
+    private fun startPick(kind: String) {
+        try {
+            when (kind) {
+                "camera", "video" -> {
+                    if (checkSelfPermission(Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        pendingPick = kind; requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_CAMERA); return
+                    }
+                    val video = kind == "video"
+                    val uri = Attach.captureUri(this, video) ?: return picked(org.json.JSONArray(), "The phone has no room for a new photo.")
+                    captureUri = uri
+                    val i = Intent(if (video) android.provider.MediaStore.ACTION_VIDEO_CAPTURE else android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+                        .putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+                        .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (video) i.putExtra(android.provider.MediaStore.EXTRA_DURATION_LIMIT, 10).putExtra(android.provider.MediaStore.EXTRA_VIDEO_QUALITY, 1)
+                        .putExtra(android.provider.MediaStore.EXTRA_SIZE_LIMIT, Attach.MAX_FILE)
+                    startActivityForResult(i, REQ_CAPTURE)
+                }
+                "photos" -> startActivityForResult(
+                    if (android.os.Build.VERSION.SDK_INT >= 33) Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, 4)
+                    else Intent(Intent.ACTION_GET_CONTENT).setType("image/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true).addCategory(Intent.CATEGORY_OPENABLE), REQ_PICK)
+                else -> startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_PICK)
+            }
+        } catch (e: android.content.ActivityNotFoundException) {
+            captureUri?.let { runCatching { contentResolver.delete(it, null, null) } }; captureUri = null
+            picked(org.json.JSONArray(), "The phone has no app for that.")
+        }
+    }
+
+    @Deprecated("kept: the plain Activity result")
+    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(req, res, data)
+        if (req != REQ_CAPTURE && req != REQ_PICK) return
+        val made = if (req == REQ_CAPTURE) captureUri else null
+        if (req == REQ_CAPTURE) captureUri = null
+        val uris = mutableListOf<android.net.Uri>()
+        if (res == RESULT_OK) {
+            data?.clipData?.let { c -> for (n in 0 until c.itemCount) uris.add(c.getItemAt(n).uri) }
+            if (uris.isEmpty()) (data?.data ?: made)?.let { uris.add(it) }
+        }
+        io.execute {
+            val items = org.json.JSONArray(); var error = ""
+            uris.take(4).forEach { u -> try { items.put(Attach.take(this, u)) } catch (e: Exception) { error = e.message ?: "One item could not be read." } }
+            if (uris.size > 4) error = "Only the first 4 were added."
+            made?.let { runCatching { contentResolver.delete(it, null, null) } }   // the camera's copy stays out of the gallery
+            picked(items, error)
+        }
+    }
+
 
     override fun onResume() {
         super.onResume()
@@ -291,7 +364,9 @@ class MainActivity : Activity() {
                 if (a[3] == "battery") {
                     try { startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) }
                     catch (_: Exception) { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                } else if (checkSelfPermission(a[4]) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                } else if (a[0] == "location" && !Place.granted(this@MainActivity)) {
+                    requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 7)
+                } else if (a[0] != "location" && checkSelfPermission(a[4]) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     // a permission refused twice cannot be asked again: the app's own settings page is where it is turned on
                     if (shouldShowRequestPermissionRationale(a[4]) || getSharedPreferences("asked", MODE_PRIVATE).getBoolean(a[4], false) == false) {
                         getSharedPreferences("asked", MODE_PRIVATE).edit().putBoolean(a[4], true).apply()
@@ -321,6 +396,27 @@ class MainActivity : Activity() {
                 return
             }
             io.execute { Voice.start(this@MainActivity, thread) }
+            if (Place.granted(this@MainActivity)) Place.fetch(this@MainActivity) {}   // Mochi knows where you are for this call
+        }
+
+        // ---- the + menu ----
+        @JavascriptInterface fun pick(kind: String) { if (kind in setOf("camera", "video", "photos", "files")) runOnUiThread { startPick(kind) } }
+        /** Sends the picked files with the words; the answer comes back as onMochi('sent', {id, status, body}). */
+        @JavascriptInterface fun sendFiles(thread: String, text: String, files: String): String {
+            val list = try { org.json.JSONArray(files) } catch (e: Exception) { return "" }
+            if (thread.isEmpty() || thread.length > 120 || text.length > 8000) return ""
+            val id = java.util.UUID.randomUUID().toString()
+            io.execute {
+                val (code, body) = Attach.send(this@MainActivity, id, thread, text, list)
+                say("sent", JSONObject().put("id", id).put("status", if (code == 0) 599 else code).put("body", body))
+            }
+            return id
+        }
+        @JavascriptInterface fun location() {
+            runOnUiThread {
+                if (Place.granted(this@MainActivity)) findPlace()
+                else { pendingLoc = true; requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOC) }
+            }
         }
         @JavascriptInterface fun callEnd() { io.execute { Voice.end() } }
         @JavascriptInterface fun callMute(on: Boolean) { Voice.mute(on) }

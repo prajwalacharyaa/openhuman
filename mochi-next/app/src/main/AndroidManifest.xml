@@ -12,6 +12,12 @@
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- the chat's + menu: photos and 10 s videos; where you are, only when you or Mochi ask (never in the background) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -40,7 +46,7 @@
         </activity>
 
         <!-- keeps the link to the server alive (Link.kt) -->
-        <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone" />
+        <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone|location" />
         <service android:name=".LinkService" android:exported="false" android:foregroundServiceType="remoteMessaging" />
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>

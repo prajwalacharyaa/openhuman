@@ -233,7 +233,11 @@ class CallService : Service() {
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, "call").setSmallIcon(R.drawable.ic_w_talk).setContentTitle("Call with Mochi")
             .setContentText("Tap to open").setOngoing(true).setShowWhen(true).setContentIntent(open).build()
-        startForeground(2, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        // with Location allowed, the call may also read where the phone is (`mochi-phone location`) with the screen off
+        try {
+            startForeground(2, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                if (Place.granted(this)) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+        } catch (e: Exception) { startForeground(2, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) }
     }
     override fun onBind(i: Intent?): IBinder? = null
 }
