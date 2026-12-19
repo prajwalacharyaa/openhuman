@@ -18,6 +18,8 @@ name: Tiny build
 on:
   push:
     tags: ["v*-tiny.*"]
+    # a feature branch (voice-camera): the unit tests only, nothing built or released
+    branches: ["voice-camera"]
   workflow_dispatch:
     inputs:
       version:
@@ -86,6 +88,8 @@ jobs:
           # one retry: a driver test can hit "Text file busy" running the fake claude it just wrote (a race, not a bug)
           cargo test --manifest-path vendor/tinyagents/Cargo.toml -p tinyagents-harness --lib -- providers::claude_code 2>&1 | tee -a test.log \
             || cargo test --manifest-path vendor/tinyagents/Cargo.toml -p tinyagents-harness --lib -- providers::claude_code 2>&1 | tee -a test.log
+          # tinyliveagents comes from our fork too (camera frames, ClientCommand::Image): its Gemini wire tests
+          cargo test --manifest-path vendor/tinyagents/vendor/tinyliveagents/Cargo.toml -p tinyliveagents --lib -- gemini::wire 2>&1 | tee -a test.log
           grep -q '^test voice::live' <(sed 's/\x1b\[[0-9;]*m//g' test.log) || { echo "::error::no voice::live test ran"; exit 1; }
       # job logs need admin rights to download; annotations are public, so a failure can be read from the API
       - name: Report test failures as annotations
@@ -99,6 +103,7 @@ jobs:
   build:
     name: Build ${{ matrix.settings.name }}
     needs: test
+    if: ${{ github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' }}
     runs-on: ${{ matrix.settings.platform }}
     timeout-minutes: 120
     strategy:
