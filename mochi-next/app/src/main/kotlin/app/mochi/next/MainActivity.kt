@@ -33,9 +33,12 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Cfg.init(this)
         Cfg.halted = false   // opened by hand: background running is on again
-        val bg = Color.parseColor("#1A0F1F")
-        window.statusBarColor = bg; window.navigationBarColor = bg
+        // the bars take the colour of the page's theme: the page tells us (setBars) and we keep it for the next start
+        val ui = getSharedPreferences("ui", MODE_PRIVATE)
+        val bg = ui.getInt("bar", Color.parseColor("#09090B"))
+        paintBars(bg, ui.getBoolean("barlight", false))
         val root = FrameLayout(this).apply { setBackgroundColor(bg) }
+        rootView = root
         // targetSdk 35 draws behind the status and navigation bars: keep the page below the status bar and above the keyboard
         root.setOnApplyWindowInsetsListener { v, ins ->
             val b = ins.getInsets(WindowInsets.Type.systemBars()); val k = ins.getInsets(WindowInsets.Type.ime())
@@ -131,6 +134,17 @@ class MainActivity : Activity() {
     private fun openAppSettings() = startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
 
     private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
+
+    private var rootView: FrameLayout? = null
+    /** Status bar, navigation bar and the strip behind the page all wear the page's colour; light pages get dark icons. */
+    private fun paintBars(bg: Int, light: Boolean) {
+        window.statusBarColor = bg; window.navigationBarColor = bg
+        val m = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (light) m else 0, m)
+        rootView?.setBackgroundColor(bg)
+        if (::web.isInitialized) web.setBackgroundColor(bg)
+        if (::cover.isInitialized) cover.setBackgroundColor(bg)
+    }
     private fun startLink() { try { startForegroundService(Intent(this, LinkService::class.java)) } catch (_: Exception) { Link.start(this) } }
 
     /** Cached screens first (instant), then ask the server if they changed; a first run waits for the server once. */
@@ -316,6 +330,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun callActive(): Boolean = Voice.active
         /** Throw away the kept screens and fetch them again. */
         @JavascriptInterface fun reloadUi() { Ui.file().delete(); java.io.File(filesDir, "ui.etag").delete(); runOnUiThread { openUi() } }
+        @JavascriptInterface fun setBars(hex: String, light: Boolean) {
+            val c = try { Color.parseColor(hex) } catch (_: Exception) { return }
+            getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("bar", c).putBoolean("barlight", light).apply()
+            runOnUiThread { paintBars(c, light) }
+        }
         @JavascriptInterface fun keepOn(): Boolean = Cfg.keepOn
         @JavascriptInterface fun setKeepOn(on: Boolean): Boolean { Cfg.keepOn = on; runOnUiThread { applyKeepOn() }; return on }
         @JavascriptInterface fun appLockOn(): Boolean = Cfg.appLock
