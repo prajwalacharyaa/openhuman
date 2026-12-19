@@ -70,7 +70,9 @@ class MainActivity : Activity() {
             // nothing outside the app's own files or the user's own server is ever opened in this page
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val u = r.url.toString()
-                return !(u.startsWith("file:///android_asset/") || (Cfg.server.isNotEmpty() && u.startsWith(Cfg.server)))
+                if (u.startsWith("file:///android_asset/") || (Cfg.server.isNotEmpty() && u.startsWith(Cfg.server))) return false
+                if (r.hasGesture()) Links.openNow(this@MainActivity, u)   // a link you tapped opens in its own app (Maps, the browser)
+                return true
             }
             override fun onPageFinished(v: WebView, url: String?) { pending?.let { js("window.nativeGo&&nativeGo('${it.first}','${it.second}')"); pending = null } }
         }
@@ -179,7 +181,7 @@ class MainActivity : Activity() {
     }
 
 
-    override fun onPause() { super.onPause(); Link.cameraHook = null; CallCamera.close() }
+    override fun onPause() { super.onPause(); Link.onScreen = false; Link.cameraHook = null; CallCamera.close() }
 
     /** What Mochi asks of the call camera (runs on the screen's thread; the link waits up to 3 s for the answer). */
     private fun camera(action: String): String {
@@ -201,6 +203,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Link.onScreen = true
         Link.cameraHook = { camera(it) }
         sendAccess()
         applyKeepOn()
@@ -433,6 +436,8 @@ class MainActivity : Activity() {
             }
             return id
         }
+        /** A link you tapped in the chat (or Open results): opens in Maps or the browser; false if nothing can open it. */
+        @JavascriptInterface fun openLink(url: String): Boolean = Links.openNow(this@MainActivity, url)
         @JavascriptInterface fun location() {
             runOnUiThread {
                 if (Place.granted(this@MainActivity)) findPlace()
