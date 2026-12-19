@@ -101,6 +101,23 @@ pub struct LiveTestResult {
     pub error: Option<String>,
 }
 
+fn default_image_mime() -> String {
+    "image/jpeg".to_string()
+}
+
+/// The most a camera frame may be (decoded): the phone sends 640 px JPEGs of ~30-60 KB.
+pub const MAX_FRAME_BYTES: usize = 400 * 1024;
+
+/// A camera frame's picture, if it is one Gemini can take: (mime, bytes).
+pub fn camera_frame(mime: &str, data: &str) -> Option<(String, Vec<u8>)> {
+    use base64::Engine as _;
+    if !matches!(mime, "image/jpeg" | "image/png") || data.len() > MAX_FRAME_BYTES * 4 / 3 + 4 {
+        return None;
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).ok()?;
+    (!bytes.is_empty() && bytes.len() <= MAX_FRAME_BYTES).then(|| (mime.to_string(), bytes))
+}
+
 /// A JSON frame the client sends on `/ws/live-voice`. Audio travels as binary
 /// frames (PCM16 little-endian mono at `input_sample_rate`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,6 +156,13 @@ pub enum ClientFrame {
     Table { on: bool },
     /// End the session.
     Stop,
+    /// A camera frame December is showing Mochi (base64 JPEG, about one a second). The phone sends these only while
+    /// its camera sheet is open and Mochi was asked to look; nothing is stored.
+    Video {
+        #[serde(default = "default_image_mime")]
+        mime: String,
+        data: String,
+    },
 }
 
 fn default_input_rate() -> u32 {

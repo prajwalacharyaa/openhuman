@@ -24,6 +24,19 @@ fn client_frames_use_snake_case_tags_and_defaults() {
         ClientFrame::Interrupt
     );
     assert!(serde_json::from_value::<ClientFrame>(json!({"type": "nope"})).is_err());
+    assert_eq!(
+        serde_json::from_value::<ClientFrame>(json!({"type": "video", "data": "AQID"})).unwrap(),
+        ClientFrame::Video { mime: "image/jpeg".into(), data: "AQID".into() }
+    );
+}
+
+#[test]
+fn camera_frames_are_checked_before_they_reach_the_voice() {
+    assert_eq!(camera_frame("image/jpeg", "AQID"), Some(("image/jpeg".into(), vec![1, 2, 3])));
+    assert_eq!(camera_frame("image/gif", "AQID"), None);
+    assert_eq!(camera_frame("image/jpeg", "not base64!"), None);
+    assert_eq!(camera_frame("image/jpeg", ""), None);
+    assert_eq!(camera_frame("image/png", &"A".repeat(MAX_FRAME_BYTES * 2)), None);
 }
 
 #[test]

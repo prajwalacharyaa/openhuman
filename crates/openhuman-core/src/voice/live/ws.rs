@@ -337,6 +337,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
 
     // why the call ended, for the log (calls that "just ended" are diagnosed from this)
     let mut ended_because = String::from("unknown");
+    let mut camera_seen = false; // the first camera frame of the call is logged (call-review), the rest are not
     // the phone's line: pinged over this connection and timed, so a slow or lossy path shows in the log
     let mut line = super::link::Line::default();
     let mut last_ping = std::time::Instant::now();
@@ -456,6 +457,16 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                             let _ = sender.close().await;
                             Ok(())
                         }
+                        Ok(ClientFrame::Video { mime, data }) => match super::types::camera_frame(&mime, &data) {
+                            Some((mime, bytes)) => {
+                                if !camera_seen {
+                                    camera_seen = true;
+                                    tracing::info!(session_id, "{LOG_PREFIX} camera: December is showing Mochi the camera");
+                                }
+                                sender.send_image(mime, bytes).await
+                            }
+                            None => Ok(()),
+                        },
                         Ok(ClientFrame::Start { .. }) | Err(_) => {
                             tracing::debug!(session_id, "{LOG_PREFIX} ignoring unexpected client frame");
                             Ok(())
