@@ -99,10 +99,10 @@ object Voice {
     fun quietText(on: Boolean) { silent = on; if (on) { playback.clear(); flush = true } }
     fun holdOn() { val s = ws ?: return; if (!active) return; cut = true; s.send("""{"type":"interrupt"}"""); playback.clear(); flush = true; status("Stopped. Go ahead.") }
     fun say(text: String) { ws?.send(JSONObject().put("type", "text").put("text", text).toString()) }
-    /** A camera frame for the voice (CallCamera, only while Mochi may look); skipped when the line is slow. */
+    /** A camera frame for the voice (CallCamera, only while Mochi may look); skipped while the line is still sending. */
     fun sendFrame(jpegB64: String) {
         val s = ws ?: return
-        if (!active || s.queueSize() > 200_000L) return
+        if (!active || s.queueSize() > 16_000L) return   // the voice first: a picture waits for an empty line
         s.send(JSONObject().put("type", "video").put("mime", "image/jpeg").put("data", jpegB64).toString())
     }
 

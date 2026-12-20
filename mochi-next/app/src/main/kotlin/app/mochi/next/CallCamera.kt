@@ -72,8 +72,10 @@ object CallCamera {
         val t = object : Runnable {
             override fun run() {
                 if (sheet == null) return
-                if (seeing && Voice.active) tex.getBitmap(640, 640 * tex.height / maxOf(1, tex.width))?.let { b ->
-                    val jpg = ByteArrayOutputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 60, it); it.toByteArray() }
+                // 2026-12-20 14:27: only the first picture reached Mochi. Pictures are kept small (512 px, ~25-50 KB) so
+                // the voice on the same line never waits behind them (Voice.sendFrame skips one when the line is busy)
+                if (seeing && Voice.active) tex.getBitmap(512, 512 * tex.height / maxOf(1, tex.width))?.let { b ->
+                    val jpg = ByteArrayOutputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 50, it); it.toByteArray() }
                     b.recycle()
                     Voice.sendFrame(Base64.encodeToString(jpg, Base64.NO_WRAP))
                 }
