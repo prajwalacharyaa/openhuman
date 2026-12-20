@@ -580,6 +580,16 @@ fn the_2026_11_18_call_is_caught() {
     assert_eq!(turn(&mut mochi, "If there is any update in Nepal Hazard project?", Some("web_search_tool"),
         "I found active hazard mapping initiatives in Nepal, including the METEOR Explorer."), Some(PROJECT_NUDGE));
     assert_eq!(turn(&mut mochi, "Any update in Nepal Hazard project?", Some("shell"), "Looking into it."), None);
+    // a follow-up on Claude's answer, just read out in this call, is answered from it: no second hand-on
+    // (2026-12-20 14:25, "Is it in the JiguBites backend?" was heard twice)
+    let mut follow = CallChecks::default().with_projects(projects.clone());
+    follow.brain_finished(false);
+    follow.on_event(HandoffEvent::AgentSaid("Your GitHub projects are up to date."), t0);
+    follow.on_event(HandoffEvent::TurnComplete, t0);
+    let later = std::time::Instant::now();
+    follow.on_event(HandoffEvent::UserSaid("Is it in the JiguBites backend?"), later);
+    follow.on_event(HandoffEvent::AgentSaid("Yes, the JiguBites backend has two branches not in main."), later);
+    assert_eq!(follow.on_event(HandoffEvent::TurnComplete, later), None);
     // the shares portfolio is not the portfolio site
     assert!(!names_project("What are today's portfolio holdings?", &projects));
     assert!(names_project("check my portfolio site please", &projects));

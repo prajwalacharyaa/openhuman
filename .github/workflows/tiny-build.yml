@@ -18,8 +18,8 @@ name: Tiny build
 on:
   push:
     tags: ["v*-tiny.*"]
-    # a feature branch (voice-camera): the unit tests only, nothing built or released
-    branches: ["voice-camera"]
+    # a feature branch (voice-...): the unit tests only, nothing built or released
+    branches: ["voice-*"]
   workflow_dispatch:
     inputs:
       version:

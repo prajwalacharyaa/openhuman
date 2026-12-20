@@ -836,6 +836,8 @@ pub(crate) struct CallChecks {
     turn_learned: bool,
     /// The turn is the voice passing on Claude's answer (whose "I can't" is Claude's verdict, not a refusal).
     reading_answer: bool,
+    /// When Claude's last answer reached this call (a follow-up on it is answered from it).
+    answered_at: Option<Instant>,
     /// December named one of their own projects this turn.
     project_asked: bool,
     /// December's project names, as they say them ("nepal hazard explorer", "jigubites").
@@ -1083,6 +1085,9 @@ pub(crate) const PROJECT_NUDGE: &str = "(Server check, not December speaking: De
 own projects, and you answered without handing it on. A web search can't see their repos or their work, and what \
 you remember may be old. Hand it to Claude now with mochi-ask, in December's words, and say only \"On it.\"; \
 what you said before doesn't count.)";
+
+/// How long after Claude's answer reached the call a question about the same project is a follow-up on it.
+const FOLLOW_UP: Duration = Duration::from_secs(180);
 
 /// Words that are too common to stand for a project on their own ("portfolio" is also the shares portfolio).
 const PROJECT_TOO_COMMON: &[&str] = &[
@@ -1621,6 +1626,7 @@ impl CallChecks {
     /// An answer from another speaker's chat is being passed to the call.
     pub(crate) fn answer_passed(&mut self) {
         self.reading_answer = true;
+        self.answered_at = Some(Instant::now());
     }
 
     /// Claude is working on something this call handed on.
@@ -1638,6 +1644,7 @@ impl CallChecks {
         self.brain_busy = false;
         self.claude_asked = asked;
         self.reading_answer = true;
+        self.answered_at = Some(Instant::now());
     }
 
     /// The one nudge this event calls for, if any.
@@ -1755,7 +1762,10 @@ impl CallChecks {
                 let answering = std::mem::take(&mut self.reading_answer);
                 let book = std::mem::take(&mut self.book_asked) && !ran;
                 let work = std::mem::take(&mut self.work_asked) && !ran;
-                let project = std::mem::take(&mut self.project_asked) && !ran && !answering;
+                // a follow-up on Claude's answer, just given in this call, is answered from it (2026-12-20 14:25: "Is it
+                // in the JiguBites backend?" was answered right, then nudged to Claude, and December heard it twice)
+                let follow_up = self.answered_at.is_some_and(|at| now.saturating_duration_since(at) < FOLLOW_UP);
+                let project = std::mem::take(&mut self.project_asked) && !ran && !answering && !follow_up;
                 let cant = std::mem::take(&mut self.cant_said) && !ran && !answering;
                 let browser = std::mem::take(&mut self.browser_asked)
                     && !std::mem::take(&mut self.turn_browser_tool) && !answering;
