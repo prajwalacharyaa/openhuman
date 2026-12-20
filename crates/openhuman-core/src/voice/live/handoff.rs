@@ -1764,7 +1764,9 @@ impl CallChecks {
                 let work = std::mem::take(&mut self.work_asked) && !ran;
                 // a follow-up on Claude's answer, just given in this call, is answered from it (2026-12-20 14:25: "Is it
                 // in the JiguBites backend?" was answered right, then nudged to Claude, and December heard it twice)
-                let follow_up = self.answered_at.is_some_and(|at| now.saturating_duration_since(at) < FOLLOW_UP);
+                // Not when it searched instead (a web search can't see their repos: that is what the check is for).
+                let searched = self.last_tool.zip(self.asked_at).is_some_and(|(tool, asked)| tool >= asked);
+                let follow_up = !searched && self.answered_at.is_some_and(|at| now.saturating_duration_since(at) < FOLLOW_UP);
                 let project = std::mem::take(&mut self.project_asked) && !ran && !answering && !follow_up;
                 let cant = std::mem::take(&mut self.cant_said) && !ran && !answering;
                 let browser = std::mem::take(&mut self.browser_asked)
