@@ -195,6 +195,8 @@ object Voice {
         val echo = if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(rec.audioSessionId)?.also { it.enabled = true } else null
         val noise = if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(rec.audioSessionId)?.also { it.enabled = true } else null
         val buf = ByteArray(FRAME); val silence = ByteArray(FRAME); var quietSent = 0; var failed = 0
+        // 2026-12-20 13:28: a slow line dropped the voice for minutes and nothing said so: say it, and when it is back
+        var skipped = 0; var deafSaid = false
         try {
             while (active && ws === socket) {
                 var n = 0
@@ -204,8 +206,16 @@ object Voice {
                     if (muted) {
                         quietSent++   // one second of silence tells the voice you stopped; then one frame every 20 s keeps the call open
                         if (quietSent <= QUIET_FRAMES || (quietSent - QUIET_FRAMES) % KEEPALIVE_FRAMES == 0) socket.send(silence.toByteString())
-                    } else if (socket.queueSize() > 64_000L) { quietSent = 0 }   // a slow line: skip rather than fall behind
-                    else { quietSent = 0; socket.send(buf.toByteString()) }
+                        // muted a minute: say it again, in case the tap was by accident
+                        if (quietSent % 600 == 0) status("Still muted. Mochi can't hear you: tap Mute to talk.")
+                    } else if (socket.queueSize() > 64_000L) {   // a slow line: skip rather than fall behind
+                        quietSent = 0; skipped++
+                        if (skipped == 30 && !deafSaid) { deafSaid = true; status("Your connection is too slow: Mochi can't hear you right now.") }
+                    } else {
+                        quietSent = 0; skipped = 0
+                        if (deafSaid) { deafSaid = false; status("Connection is back. Listening.") }
+                        socket.send(buf.toByteString())
+                    }
                 } else if (active) {
                     Thread.sleep(100); failed++
                     if (failed > 30) throw IllegalStateException("the microphone gives no sound (another app may be using it)")
