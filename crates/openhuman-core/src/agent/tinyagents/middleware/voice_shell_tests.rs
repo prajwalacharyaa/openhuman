@@ -208,6 +208,19 @@ fn a_call_reads_git_and_linkedin_but_never_changes_them() {
     }
 }
 
+/// 2026-12-20: "add thermocoat to my to-do list" on a call: the voice answered "saved in your notes" and ran only
+/// `mochi-remind`, because `mochi-notes` was not one of its commands.
+#[test]
+fn a_call_keeps_notes_and_lists_but_never_removes_them() {
+    for ok in ["mochi-notes todo \"Shopping list\" \"buy thermocoat\"", "mochi-notes list", "mochi-notes show bike", "mochi-notes done shopping milk",
+               "mochi-notes add bike \"oil the chain\"", "mochi-notes find thermocoat", "mochi-keep find passport", "mochi-keep list"] {
+        assert!(voice_may_run(ok), "{ok}");
+    }
+    for no in ["mochi-notes delete bike", "mochi-notes remove shopping milk", "mochi-notes", "mochi-keep /x/y.jpg Passport", "mochi-keep note a b"] {
+        assert!(!voice_may_run(no), "{no}");
+    }
+}
+
 #[test]
 fn a_project_search_goes_to_claude() {
     // the voice's own queries on 2026-12-01

@@ -17,7 +17,7 @@ use tinytools::ToolResult as TaToolResult;
 pub(crate) const VOICE_COMMANDS: &[&str] = &[
     "cat", "date", "mochi-date", "mochi-ask", "mochi-phone", "mochi-remind", "mochi-watch", "mochi-mail", "mochi-notify",
     "mochi-call", "mochi-books", "mochi-guest", "mochi-room", "mochi-git", "mochi-linkedin", "mochi-browse",
-    "mochi-market", "mochi-trade",
+    "mochi-market", "mochi-trade", "mochi-notes", "mochi-keep",
 ];
 
 /// What a call may do with `mochi-browse` (2026-12-12, December: "open daraz, click this or that, like on my
@@ -47,6 +47,11 @@ const VOICE_READ_ONLY: &[(&str, &[&str])] = &[
     ("mochi-linkedin", &["list", "show"]),
     ("mochi-market", &["live", "status", "show", "detail"]),
     ("mochi-trade", &["portfolio", "tickets", "cost", "watch"]),
+    // 2026-12-20: December's notes and lists by voice ("add thermocoat to my to-do"; the voice said "saved in your notes" with
+    // no command, because the call's shell didn't have mochi-notes). A misheard line only adds a line; removing a line
+    // or a note, and keeping a file (which needs a path the voice doesn't have), stay Claude's.
+    ("mochi-notes", &["list", "show", "find", "add", "todo", "done", "undone"]),
+    ("mochi-keep", &["find", "list"]),
 ];
 
 fn trade_watch_only_list(part: &str) -> bool {
