@@ -338,6 +338,10 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     // why the call ended, for the log (calls that "just ended" are diagnosed from this)
     let mut ended_because = String::from("unknown");
     let mut camera_seen = false; // the first camera frame of the call is logged (call-review), the rest are not
+    // how many pictures came and how big (sizes only, never the pictures): a black or blank camera sends tiny JPEGs
+    // (2026-12-20 14:27: "having trouble seeing your camera" after the first frame, and nothing showed why)
+    let (mut camera_frames, mut camera_min, mut camera_max) = (0u32, usize::MAX, 0usize);
+    let mut camera_last: Option<std::time::Instant> = None;
     // the phone's line: pinged over this connection and timed, so a slow or lossy path shows in the log
     let mut line = super::link::Line::default();
     let mut last_ping = std::time::Instant::now();
@@ -459,6 +463,10 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         }
                         Ok(ClientFrame::Video { mime, data }) => match super::types::camera_frame(&mime, &data) {
                             Some((mime, bytes)) => {
+                                camera_frames += 1;
+                                camera_min = camera_min.min(bytes.len());
+                                camera_max = camera_max.max(bytes.len());
+                                camera_last = Some(std::time::Instant::now());
                                 if !camera_seen {
                                     camera_seen = true;
                                     tracing::info!(session_id, "{LOG_PREFIX} camera: December is showing Mochi the camera");
@@ -1026,6 +1034,10 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     crate::voice::spoke::browser_asked(&thread_id, None);
     if let Some(summary) = line.summary() {
         tracing::info!(session_id, "{LOG_PREFIX} {summary}");
+    }
+    if let Some(last) = camera_last {
+        tracing::info!(session_id, "{LOG_PREFIX} camera: {camera_frames} pictures (smallest {} KB, largest {} KB), the last {} s before the end",
+            camera_min / 1024, camera_max / 1024, last.elapsed().as_secs());
     }
     // a guest had the phone only for this call; a dropped session reconnects, so only hanging up ends it
     if !dry_run && hung_up(&ended_because) {
