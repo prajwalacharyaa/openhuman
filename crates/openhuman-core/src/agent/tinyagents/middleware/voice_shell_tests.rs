@@ -221,6 +221,17 @@ fn a_call_keeps_notes_and_lists_but_never_removes_them() {
     }
 }
 
+/// 2026-12-21: routines by voice ("add gym every Monday at six", "I did my gym"); pausing and removing stay Claude's.
+#[test]
+fn a_call_keeps_routines_but_never_removes_them() {
+    for ok in ["mochi-routine add Gym --days mon,wed,fri --at 06:00", "mochi-routine today", "mochi-routine list", "mochi-routine done gym", "mochi-routine undone gym"] {
+        assert!(voice_may_run(ok), "{ok}");
+    }
+    for no in ["mochi-routine remove gym", "mochi-routine pause gym", "mochi-routine rename gym x", "mochi-routine", "mochi-routine nudge abcd1234"] {
+        assert!(!voice_may_run(no), "{no}");
+    }
+}
+
 #[test]
 fn a_project_search_goes_to_claude() {
     // the voice's own queries on 2026-12-01

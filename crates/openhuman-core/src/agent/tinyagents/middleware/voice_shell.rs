@@ -17,7 +17,7 @@ use tinytools::ToolResult as TaToolResult;
 pub(crate) const VOICE_COMMANDS: &[&str] = &[
     "cat", "date", "mochi-date", "mochi-ask", "mochi-phone", "mochi-remind", "mochi-watch", "mochi-mail", "mochi-notify",
     "mochi-call", "mochi-books", "mochi-guest", "mochi-room", "mochi-git", "mochi-linkedin", "mochi-browse",
-    "mochi-market", "mochi-trade", "mochi-notes", "mochi-keep",
+    "mochi-market", "mochi-trade", "mochi-notes", "mochi-keep", "mochi-routine",
 ];
 
 /// What a call may do with `mochi-browse` (2026-12-12, December: "open daraz, click this or that, like on my
@@ -52,6 +52,9 @@ const VOICE_READ_ONLY: &[(&str, &[&str])] = &[
     // or a note, and keeping a file (which needs a path the voice doesn't have), stay Claude's.
     ("mochi-notes", &["list", "show", "find", "add", "todo", "done", "undone"]),
     ("mochi-keep", &["find", "list"]),
+    // 2026-12-21: routines (gym every Monday, ticks that reset by themselves). A misheard one is easy to take back; pausing,
+    // renaming and removing one stay Claude's.
+    ("mochi-routine", &["add", "today", "list", "done", "undone"]),
 ];
 
 fn trade_watch_only_list(part: &str) -> bool {
