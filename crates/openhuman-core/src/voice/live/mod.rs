@@ -32,6 +32,7 @@ mod table;
 use super::truth;
 mod turn;
 mod hunt;
+mod mute;
 mod nod;
 mod quiet;
 #[cfg(feature = "http-server")]

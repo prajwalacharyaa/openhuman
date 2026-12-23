@@ -35,6 +35,18 @@ fn one_record_from_the_request_through_the_approval_to_the_answer() {
 }
 
 #[test]
+fn a_yes_goes_on_with_its_task_when_the_answer_had_no_link() {
+    let mut board = Board::default();
+    board.accepted("r1", "mochi-ask", "t", "Find the best heater", Taken::Started, 1);
+    board.saw(&event("chat_done", "r1", "I need your okay: it waits on your phone's Approvals screen."), 2);
+    board.accepted("r2", "mochi-ask", "t", ALLOWED, Taken::Started, 3);
+    assert_eq!((state(&board), board.tasks.len()), (State::Working, 1));
+    assert_eq!(board.title("r2"), Some("Find the best heater"));
+    board.accepted("r3", "mochi-ask", "other", ALLOWED, Taken::Started, 4);
+    assert_eq!(board.tasks.len(), 1, "never another chat's task");
+}
+
+#[test]
 fn a_yes_during_the_asking_turn_ends_as_working() {
     let mut board = Board::default();
     board.accepted("r1", "mochi-ask", "t", ASKED, Taken::Started, 1);

@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use super::WebChannelEvent;
 
 const KEEP: usize = 80;
+/// A yes this long after the answer still belongs to that task (an approval waits 12 hours).
+const YES_WITHIN_MS: u64 = 12 * 3600 * 1000;
 const RESULT_CHARS: usize = 400;
 const TITLE_CHARS: usize = 160;
 
@@ -106,6 +108,10 @@ impl Board {
         let last = |fits: &dyn Fn(&Task) -> bool| self.tasks.iter().rposition(|t| t.thread_id == thread_id && fits(t));
         let known = if reply {
             last(&|t| t.state == State::WaitingForDecember).or_else(|| last(&|t| t.state.open()))
+                // the answer said "an approval is waiting" without its link, so it counted as done, and the work after
+                // the yes was on no list (2026-12-23 20:51, the heaters): the newest task of this chat goes on
+                .or_else(|| last(&|t| t.state == State::Done && now.saturating_sub(t.updated_at) < YES_WITHIN_MS)
+                    .filter(|_| message.trim_start().starts_with("(December allowed")))
         } else {
             last(&|t| t.key == key && matches!(t.state, State::Queued | State::Interrupted))
         };
@@ -115,6 +121,7 @@ impl Board {
             if !(reply && taken == Taken::Queued) {
                 task.request_id = request_id.to_string();
                 task.state = state;
+                task.result.clear();
             }
             task.updated_at = now;
             return;

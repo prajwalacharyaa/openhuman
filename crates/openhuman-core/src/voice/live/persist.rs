@@ -114,14 +114,7 @@ impl VoiceTurns {
 /// muted call), or markup alone such as "<!-- silence -->", which the voice model wrote as its line 21 times on
 /// 2026-11-22 and which was kept in the chat as if Mochi had said it.
 pub(crate) fn is_speech(content: &str) -> bool {
-    let mut rest = content.trim().to_string();
-    while let (Some(open), Some(close)) = (rest.find('<'), rest.find('>')) {
-        if close < open {
-            break;
-        }
-        rest.replace_range(open..=close, " ");
-    }
-    rest.chars().any(char::is_alphanumeric)
+    super::mute::words(content) == super::mute::Words::Speech
 }
 
 pub(crate) fn reads_phone(tool: &str, args: &serde_json::Value) -> bool {

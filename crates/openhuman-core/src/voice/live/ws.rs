@@ -268,6 +268,9 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     let mut table = super::table::Table::default();
     // a phone step that worked needs no words (quiet.rs): its reply is held back
     let mut quiet = super::quiet::Quiet::default();
+    // the voice's own "<no speech>{pause}" is neither heard nor shown (mute.rs)
+    let mut mute = super::mute::Mute::default();
+    let mut handing: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut notes = NoteGate::default();
     let mut status_hold = super::truth::StatusHold::default();
     let (update_tx, mut update_rx) = tokio::sync::mpsc::channel::<(String, u64)>(2);
@@ -676,6 +679,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     tracing::info!(session_id, "{LOG_PREFIX} December approved on the phone: the call is told");
                     notes.approved();
                     if let Some(now) = notes.offer(super::handoff::APPROVED_NOTE.to_string(), now) {
+                        mute.expect_silence(std::time::Instant::now());
                         let _ = sender.send_text(now).await;
                     }
                 }
@@ -841,6 +845,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     let query = call.args.get("query").and_then(serde_json::Value::as_str).unwrap_or_default();
                     // a project search: the voice gate hands it to Claude itself (voice_shell), so it is a hand-on
                     if command.trim_start().starts_with("mochi-ask") {
+                        handing.insert(call.call_id.clone());
                         forced.handed();
                         status_hold.voice_checks();
                         if !command.trim_start().starts_with("mochi-ask --") {
@@ -876,6 +881,10 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                 }
                 match &event {
                     LiveAgentEvent::ToolFinished { call_id, is_error, .. } => {
+                        // handed on: often told to say nothing now, so what it sounds waits for its words
+                        if handing.remove(call_id) && !*is_error {
+                            mute.expect_silence(std::time::Instant::now());
+                        }
                         if quiet.tool_finished(call_id, *is_error) {
                             tracing::info!(session_id, "{LOG_PREFIX} a phone step worked: its spoken reply is held back");
                         }
@@ -888,7 +897,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     LiveAgentEvent::Live(LiveEvent::InputTranscript { text, .. }) if !text.trim().is_empty() => {
                         crate::voice::spoke::reset(&thread_id)
                     }
-                    LiveAgentEvent::Live(LiveEvent::OutputTranscript { text, .. }) if !text.trim().is_empty() => {
+                    LiveAgentEvent::Live(LiveEvent::OutputTranscript { text, .. }) if super::persist::is_speech(text) => {
                         crate::voice::spoke::mark(&thread_id)
                     }
                     _ => {}
@@ -982,7 +991,24 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     LiveAgentEvent::Live(LiveEvent::Interrupted) => Some(false),
                     _ => None,
                 };
+                if let LiveAgentEvent::Live(LiveEvent::OutputTranscript { text, .. }) = &event {
+                    let verdict = mute.transcript(text);
+                    if verdict.clear {
+                        tracing::info!(session_id, "{LOG_PREFIX} the voice's silence marker: its sound is cut");
+                        let _ = sink.send(json_message(&ServerFrame::Interrupted)).await;
+                    }
+                    if !(table.hush || quiet.on || status_hold.on()) {
+                        for pcm in verdict.release {
+                            let _ = sink.send(Message::Binary(pcm)).await;
+                        }
+                    }
+                }
                 for outbound in map_event(event, &session_id, &provider, &thread_id) {
+                    if mute.dropping() && matches!(&outbound, Outbound::Json(ServerFrame::Transcript { role: TranscriptRole::Agent, .. })
+                        | Outbound::Persist(TranscriptRole::Agent, _))
+                    {
+                        continue;
+                    }
                     // a reply to table talk: neither heard on the phone nor kept in the chat
                     if (table.hush || quiet.on || status_hold.on()) && matches!(&outbound, Outbound::Audio(_)
                         | Outbound::Json(ServerFrame::Transcript { role: TranscriptRole::Agent, .. })
@@ -995,7 +1021,13 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     }
                     let sent = match outbound {
                         Outbound::Json(frame) => sink.send(json_message(&frame)).await,
-                        Outbound::Audio(pcm) => sink.send(Message::Binary(pcm)).await,
+                        Outbound::Audio(pcm) => {
+                            let mut sent = Ok(());
+                            for pcm in mute.audio(pcm, std::time::Instant::now()) {
+                                sent = sink.send(Message::Binary(pcm)).await;
+                            }
+                            sent
+                        }
                         // a retelling of Claude's answer: the answer itself is in the chat already
                         // logged (its words in the vault's call-words.log), so "I got two replies" can be checked later
                         Outbound::Persist(TranscriptRole::Agent, text) if retell.skips_agent_line() => {
@@ -1021,6 +1053,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     }
                 }
                 if let Some(complete) = turn_end {
+                    mute.end();
                     status_hold.turn_over(complete);
                 }
                 if closing {
