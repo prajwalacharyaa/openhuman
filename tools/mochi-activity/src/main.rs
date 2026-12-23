@@ -45,6 +45,7 @@ const PROJECTS: &str = "/home/openhuman/.claude/projects";
 const REPOS: &str = "/home/openhuman/OpenHuman/projects/github/";
 const CORE_AUTH: &str = "/home/openhuman/OpenHuman/core-auth.conf";
 const RING: &str = "127.0.0.1:3160";
+const TASKS: &str = "/home/openhuman/OpenHuman/logs/tasks.json";
 const SESSIONS: &str = "/home/openhuman/OpenHuman/.openhuman/claude-code-sessions.json";
 const DONE_NOTICE_S: f64 = 60.0; // a task that ran this long (or used this many steps) gets a "Mochi finished" notice
 const DONE_NOTICE_STEPS: u32 = 5;
@@ -1072,10 +1073,18 @@ impl Tail {
         self.buf.extend_from_slice(&data);
         let Some(nl) = self.buf.iter().rposition(|&b| b == b'\n') else { return };
         let done: Vec<u8> = self.buf.drain(..=nl).collect();
+        if self.thread.is_empty() {
+            // the chat wasn't known when this transcript appeared (the Python version's fix of 22 Dec, here since 23 Dec: every first
+            // request of a new chat came without its chat, so nothing could be shown or kept for it)
+            self.thread = session_thread(&self.path);
+        }
         for line in ulines(&done) {
             let Ok(entry) = serde_json::from_str::<Value>(&String::from_utf8_lossy(line)) else { continue };
             if !entry.is_object() {
                 continue;
+            }
+            if self.thread.is_empty() && !self.sub && is_str(get(&entry, "type"), "user") {
+                self.thread = thread_from_tasks(&user_text(get(&entry, "message").and_then(|m| get(m, "content"))));
             }
             let empty = Value::Object(Map::new());
             let msg = match get(&entry, "message") {
@@ -1302,6 +1311,46 @@ fn agent_setting(path: &str) -> String {
     String::new()
 }
 
+/// The session a transcript belongs to: its own name, or for a helper's file the session that started it.
+fn session_of(path: &str) -> String {
+    if path.contains("/subagents/") {
+        basename(dirname(dirname(path))).to_string()
+    } else {
+        basename(path).split('.').next().unwrap_or("").to_string()
+    }
+}
+
+/// The chat of a transcript, read now (the map is written a moment after a new session's transcript appears).
+fn session_thread(path: &str) -> String {
+    let session = session_of(path);
+    let read = fs::read_to_string(at(SESSIONS)).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let Some(Value::Object(s)) = read.as_ref().and_then(|v| get(v, "sessions")) else { return String::new() };
+    s.iter().find(|(_, sid)| sid.as_str() == Some(session.as_str())).map(|(k, _)| k.split('~').next().unwrap_or("").to_string()).unwrap_or_default()
+}
+
+fn user_text(content: Option<&Value>) -> String {
+    match content {
+        Some(Value::String(t)) => t.clone(),
+        Some(Value::Array(a)) => a.iter().filter(|b| b.is_object()).map(|b| gs(b, "text")).collect::<Vec<_>>().join(" "),
+        _ => String::new(),
+    }
+}
+
+/// A new session's chat from the engine's running tasks: the one whose title (its request's first words) is in this message.
+fn thread_from_tasks(text: &str) -> String {
+    let flat = join_ws(text);
+    let read = fs::read_to_string(at(TASKS)).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let Some(Value::Array(tasks)) = read.as_ref().and_then(|v| get(v, "tasks")) else { return String::new() };
+    for t in tasks.iter().rev().filter(|t| t.is_object()) {
+        let title: String = join_ws(&gs(t, "title")).chars().take(60).collect();
+        let on = matches!(get(t, "state").and_then(|s| s.as_str()), Some("working") | Some("queued"));
+        if on && title.chars().count() >= 8 && flat.contains(&title) {
+            return gs(t, "thread_id");
+        }
+    }
+    String::new()
+}
+
 struct Finder {
     sessions_at: f64,
     sessions: HashMap<String, String>,
@@ -1326,12 +1375,7 @@ impl Finder {
             }
             self.sessions_at = now();
         }
-        let session = if path.contains("/subagents/") {
-            basename(dirname(dirname(path))).to_string()
-        } else {
-            basename(path).split('.').next().unwrap_or("").to_string()
-        };
-        self.sessions.get(&session).cloned().unwrap_or_default()
+        self.sessions.get(&session_of(path)).cloned().unwrap_or_else(|| session_thread(path))
     }
 
     /// The agent a chat runs as (its "agent:<name>" label), looked up once per chat.
@@ -1414,6 +1458,15 @@ fn follow_transcripts() {
     let projects = at(PROJECTS);
     let mut finder = Finder { sessions_at: 0.0, sessions: HashMap::new(), agent_threads: HashMap::new() };
     let mut tails: HashMap<String, Tail> = HashMap::new();
+    // how long each transcript was when this started: one that wakes up later is read from there, a new one from its first line
+    let mut sizes: HashMap<String, u64> = HashMap::new();
+    if !replay {
+        for path in transcripts(&projects) {
+            if let Ok(m) = fs::metadata(&path) {
+                sizes.insert(path, m.len());
+            }
+        }
+    }
     for pass in 0.. {
         let t = now();
         for path in transcripts(&projects) {
@@ -1457,12 +1510,9 @@ fn follow_transcripts() {
             let pos = if replay {
                 0
             } else {
-                match fs::metadata(&path) {
-                    Ok(m) => m.len(),
-                    Err(_) => continue,
-                }
+                sizes.get(&path).copied().unwrap_or(0)
             };
-            tails.insert(path.clone(), Tail::new(path, who, thread, job, pos)); // starts at its end: only new steps
+            tails.insert(path.clone(), Tail::new(path, who, thread, job, pos)); // only new steps
         }
         tails.retain(|p, _| std::path::Path::new(p).exists());
         if replay && pass >= 1 {
