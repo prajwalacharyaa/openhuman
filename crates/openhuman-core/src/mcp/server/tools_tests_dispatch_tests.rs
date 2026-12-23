@@ -61,6 +61,9 @@ async fn call_tool_rejects_v1_memory_tools_as_unknown() {
 
 #[tokio::test]
 async fn call_tool_validates_memory_arguments_before_dispatch() {
+    // a rejected write is written to the audit log of the workspace in the environment: without the lock it landed in
+    // the workspace of the test above (tiny.120's build failed on it)
+    let _env_lock = crate::config::TEST_ENV_LOCK.lock().await;
     let err = call_tool("memory.forget", json!({ "ids": [] }), "mcp:test")
         .await
         .expect_err("empty ids rejected before any RPC");
