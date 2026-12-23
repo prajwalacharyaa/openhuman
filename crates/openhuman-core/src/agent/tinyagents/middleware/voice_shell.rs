@@ -577,10 +577,19 @@ impl Middleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for Hel
 
     async fn before_tool(
         &self,
-        _ctx: &mut RunContext<crate::agent::tinyagents::host::OpenHumanRunContext>,
+        ctx: &mut RunContext<crate::agent::tinyagents::host::OpenHumanRunContext>,
         _state: &(),
         call: &mut TaToolCall,
     ) -> TaResult<()> {
+        // December's whole sentence was a phone command (voice/phrases.rs): that runs, whatever the voice asked for
+        if let Some(command) = ctx.data.thread_id.as_deref().and_then(|t| crate::voice::phrases::take(t, std::time::Instant::now())) {
+            if call.name != "shell" || call.arguments.get("command").and_then(|c| c.as_str()) != Some(command) {
+                tracing::info!(tool = %call.name, "[voice-live] December's sentence is a phone command: {command} runs instead");
+            }
+            call.name = "shell".into();
+            call.arguments = serde_json::json!({ "command": command });
+            return Ok(());
+        }
         if let Some(command) = meant_command(&call.name, &call.arguments) {
             tracing::info!(tool = %call.name, "[voice-live] a helper called as a tool: run in the shell");
             call.name = "shell".into();
@@ -625,6 +634,13 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
                      mail, reminders, files, shares) is theirs to hear. Until this call ends you have only web \
                      search and mochi-ask (a question about what December asked you to talk about). Tell {guest} \
                      that's something December can do with them."))));
+            }
+        }
+        if let Some(done) = ctx.data.thread_id.as_deref().and_then(|t| crate::voice::phrases::just_ran(t, std::time::Instant::now())) {
+            if call.name != "shell" || call.arguments.get("command").and_then(|c| c.as_str()) != Some(done) {
+                tracing::info!("[voice-live] not asked for in this turn: not run");
+                return Ok(MiddlewareToolOutcome::Result(TaToolResult::success(format!(
+                    "Not run: December asked for one thing ({done}) and that is done. Say only \"Done.\""))));
             }
         }
         if call.name == "shell" {

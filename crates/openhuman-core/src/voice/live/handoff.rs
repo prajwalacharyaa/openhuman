@@ -996,6 +996,9 @@ pub(crate) const BROWSER_NUDGE: &str = "(Server check, not December speaking: De
 /// Whether December asks for something done in a browser ("search it in my laptop's browser", "open Daraz on my
 /// laptop").
 pub(crate) fn asks_browser(text: &str) -> bool {
+    if crate::voice::phrases::command_for(text).is_some() {
+        return false; // "open the browser link on my phone": a phone command, nothing to hand on
+    }
     let text = text.to_lowercase();
     (text.contains("laptop") || text.contains("browser"))
         && ["open", "search", "go to", "look", "show", "check", "find", "log in", "login", "visit"]

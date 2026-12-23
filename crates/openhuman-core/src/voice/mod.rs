@@ -29,6 +29,9 @@ pub mod compile_status;
 /// A call's words go to a file in the vault, not the journal (always compiled: the voice gate uses it too).
 pub(crate) mod words_log;
 pub(crate) mod spoke;
+// phone sentences that mean one command: heard by the call, run by the tool gate or the call itself
+#[cfg_attr(not(feature = "voice"), allow(dead_code))]
+pub(crate) mod phrases;
 // what a call knows about its requests; the chat side fills it in every build
 #[cfg_attr(not(feature = "voice"), allow(dead_code))]
 pub(crate) mod truth;

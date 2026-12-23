@@ -79,7 +79,7 @@ jobs:
           set -eo pipefail
           # voice is not a default feature: without it none of the voice::live tests ran, and the job was green (found 2026-12-17)
           cargo test --manifest-path Cargo.toml -p openhuman --features voice --lib -- \
-            voice::live voice::truth voice::words_log live_harness voice_shell voice_recap memory::lifecycle memory::scope memory::company_copy memory::schemas agent::companies agent_notes mcp::server claude_session_cap layout_migration::service \
+            voice::live voice::truth voice::phrases voice::words_log live_harness voice_shell voice_recap memory::lifecycle memory::scope memory::company_copy memory::schemas agent::companies agent_notes mcp::server claude_session_cap layout_migration::service \
             protected_literal literal_credential_paths the_bus_logger_names_events security::pairing \
             memory::sources::sync memory::backfill harness_context_ladder title_and_cancellation_tests shell::tests::timeout_tests \
             web_chat::ops::start_chat web_chat::presentation web_chat::tasks web_chat::event_bus a_side_task_ \
