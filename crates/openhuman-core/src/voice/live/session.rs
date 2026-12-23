@@ -398,7 +398,11 @@ pub(crate) async fn start(
     } else {
         others.first().map_or(recent.as_slice(), |other| other.messages.as_slice())
     };
-    let identity = crate::memory::scope::resolve_current(&config);
+    // a call from a company's page (its chat is labelled) hears and keeps that company's memory only
+    let who = crate::memory::scope::current()
+        .unwrap_or_default()
+        .for_company(crate::agent::companies::of_thread(&config.workspace_dir, &thread_id));
+    let identity = who.resolve(&config);
     let pack = crate::memory::lifecycle::hooks::session_start(
         &config,
         &identity,

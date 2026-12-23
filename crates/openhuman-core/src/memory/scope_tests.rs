@@ -214,3 +214,37 @@ fn a_roots_actor_is_its_user_spelling() {
     // A non-org root is its own actor.
     assert_eq!(actor_of_root("user:local-aa"), "user:local-aa");
 }
+
+#[test]
+fn a_companys_memory_is_its_own_in_both_directions() {
+    use tinymemory_api::Reach;
+    let config = Config::default();
+    let personal = MemoryIdentity::agent("orchestrator").resolve(&config);
+    let jigu = MemoryIdentity::agent("orchestrator").for_company(Some("jigubites".into()));
+    // a sub-agent works for the same company
+    assert_eq!(jigu.child("researcher").company.as_deref(), Some("jigubites"));
+    let jigu = jigu.resolve(&config);
+    let shares = MemoryIdentity::root().for_company(Some("shares".into())).resolve(&config);
+    assert_eq!(jigu.root(), &ns("service:jigubites"));
+    let chats = |who: &ResolvedIdentity| who.layout.conversations(&who.agent_id).unwrap();
+    for (reader, own, others) in [
+        (&personal, &personal, [&jigu, &shares]),
+        (&jigu, &jigu, [&personal, &shares]),
+        (&shares, &shares, [&personal, &jigu]),
+    ] {
+        let reach = Reach::subtree(reader.root().clone());
+        assert!(reach.admits(&chats(own)));
+        for other in others {
+            assert!(!reach.admits(&chats(other)), "{:?} reads {:?}", reader.root(), other.root());
+        }
+    }
+    // everything the layout itself reads stays inside too
+    for filter in [
+        personal.layout.holistic_filter(),
+        personal.layout.learnings_filter(),
+        personal.layout.conversations_filter(None),
+        personal.layout.brain_filter(None),
+    ] {
+        assert!(!filter.reach.unwrap().admits(&chats(&jigu)));
+    }
+}

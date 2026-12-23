@@ -133,11 +133,14 @@ impl VoiceMemoryLog {
     /// Starts the worker; `None` when conversation logging is off. Turns go
     /// under their own memory thread (`voice-<session>`), so their indices
     /// never collide with typed turns of the chat thread the session shares.
-    pub(crate) fn start(config: Arc<Config>, session_id: &str) -> Option<Self> {
+    pub(crate) fn start(config: Arc<Config>, session_id: &str, chat: &str) -> Option<Self> {
         if !config.memory.conversations.enabled {
             return None;
         }
-        let mut identity = crate::memory::scope::resolve_current(&config);
+        let mut identity = crate::memory::scope::current()
+            .unwrap_or_default()
+            .for_company(crate::agent::companies::of_thread(&config.workspace_dir, chat))
+            .resolve(&config);
         identity.recall = false; // log only: the session got its pack at start
         let thread_id = format!("voice-{session_id}");
         let (sender, mut receiver) = mpsc::unbounded_channel::<MemoryEntry>();
@@ -240,7 +243,7 @@ impl TranscriptPersister {
     /// Also logs the session's turns into memory (when conversation logging
     /// is on).
     pub(crate) fn with_memory_log(mut self, config: Arc<Config>) -> Self {
-        self.memory = VoiceMemoryLog::start(config, &self.session_id);
+        self.memory = VoiceMemoryLog::start(config, &self.session_id, &self.thread_id);
         self
     }
 

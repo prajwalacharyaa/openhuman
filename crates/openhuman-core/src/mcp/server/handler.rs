@@ -27,6 +27,9 @@ use super::{resources, subagent_depth, tools};
 /// memory writes are attributed with it.
 const SOURCE_TYPE_PREFIX: &str = "mcp";
 
+/// Which company a tool call works for (`tinyagents_harness::providers::claude_code::driver::HEADER_COMPANY`).
+const HEADER_COMPANY: &str = "X-Mochi-Company";
+
 /// The `instructions` OpenHuman's `initialize` result carries.
 const INSTRUCTIONS: &str = "OpenHuman MCP exposes first-level core integration: inspect the live tool catalog with core.list_tools or core.tool_instructions, inspect subagents with agent.list_subagents, run a standalone subagent with agent.run_subagent, use web_search or web_answer for live web lookups (and searxng_search when self-hosted search is enabled), and use memory.recall (answer with citations), memory.fetch or memory.list to read memory, and memory.learn or memory.forget to change it.";
 
@@ -71,9 +74,11 @@ impl McpServerHandler for OpenHumanMcpHandler {
         );
         // Boxed by the trait: a subagent run is a whole agent turn, and its
         // future must not sit on the transport's stack.
-        Box::pin(subagent_depth::scope(
-            depth,
-            tools::call_tool(name, Value::Object(arguments), ctx.source_type()),
+        // the company of the chat Claude works in (set by the driver, never by the model): its memory, not Personal's
+        let company = crate::agent::companies::named(ctx.header(HEADER_COMPANY));
+        Box::pin(crate::memory::scope::within(
+            crate::memory::scope::current().unwrap_or_default().for_company(company),
+            subagent_depth::scope(depth, tools::call_tool(name, Value::Object(arguments), ctx.source_type())),
         ))
     }
 

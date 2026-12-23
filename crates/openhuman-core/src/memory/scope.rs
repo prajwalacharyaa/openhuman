@@ -21,8 +21,9 @@
 //! | --- | --- | --- |
 //! | 1. host binding | `[memory] agent_id` | `[memory] root` |
 //! | 2. definition pin | `[memory.agents.<definition>] agent_id` | `[memory.agents.<definition>] root` |
-//! | 3. team member | the definition id | `team:<team>` |
-//! | 4. default | the definition id, else [`DEFAULT_AGENT_ID`] | the default root |
+//! | 3. a company's chat | the definition id | `service:<company>` |
+//! | 4. team member | the definition id | `team:<team>` |
+//! | 5. default | the definition id, else [`DEFAULT_AGENT_ID`] | the default root |
 //!
 //! The host binding is how a coordinating host (OpenCompany, an embedder via
 //! `openhuman_embed::AgentSpec::memory`) gives each OpenHuman agent it runs a
@@ -61,6 +62,8 @@ pub struct MemoryIdentity {
     pub agent_id: Option<String>,
     /// The team the agent works in.
     pub team: Option<String>,
+    /// The company of December's the chat is about (`agent::companies`); `None` is Personal, the default root.
+    pub company: Option<String>,
 }
 
 /// An identity resolved against a config: where its memory lives.
@@ -95,6 +98,7 @@ impl MemoryIdentity {
         Self {
             agent_id: non_blank(agent_id),
             team: None,
+            company: None,
         }
     }
 
@@ -104,6 +108,7 @@ impl MemoryIdentity {
         Self {
             agent_id: non_blank(agent_id),
             team: non_blank(team),
+            company: None,
         }
     }
 
@@ -113,7 +118,15 @@ impl MemoryIdentity {
         Self {
             agent_id: non_blank(agent_id),
             team: self.team.clone(),
+            company: self.company.clone(),
         }
+    }
+
+    /// This identity, working for `company`: its memory is that company's own.
+    #[must_use]
+    pub fn for_company(mut self, company: Option<String>) -> Self {
+        self.company = company;
+        self
     }
 
     /// Where this identity's memory lives under `config`. See the module
@@ -131,6 +144,7 @@ impl MemoryIdentity {
             .unwrap_or_else(|| DEFAULT_AGENT_ID.to_string());
         let root = parse_root(memory.root.as_deref())
             .or_else(|| parse_root(pinned.and_then(|pin| pin.root.as_deref())))
+            .or_else(|| self.company.as_deref().map(company_root))
             .or_else(|| self.team.as_deref().map(team_root))
             .unwrap_or(Namespace::ROOT);
         let layout = MemoryLayout::new(root).unwrap_or_else(|error| {
@@ -272,6 +286,14 @@ pub async fn switch_to_v3(config: &Config) -> MemoryResult<()> {
     Ok(())
 }
 
+/// A company's own memory. A `service:` node is a sandbox (`Reach::admits`): a read of everything below the root never
+/// enters it, and a read of it never leaves it, so no company hears another, and Personal hears none of them.
+fn company_root(company: &str) -> Namespace {
+    Namespace::ROOT
+        .child(Segment::sanitized(SegmentKind::Service, company))
+        .unwrap_or(Namespace::ROOT)
+}
+
 /// The layout `team`'s members share.
 fn team_root(team: &str) -> Namespace {
     Namespace::ROOT
@@ -333,6 +355,7 @@ pub async fn within<F: Future>(identity: MemoryIdentity, fut: F) -> F::Output {
     tracing::debug!(
         agent_id = identity.agent_id.as_deref().unwrap_or("-"),
         team = identity.team.as_deref().unwrap_or("-"),
+        company = identity.company.as_deref().unwrap_or("-"),
         "[memory:scope] acting as"
     );
     CURRENT.scope(identity, fut).await

@@ -45,6 +45,7 @@ fn handler_for(function: &str) -> crate::core::all::ControllerHandler {
         "agents_list" => handlers::agents_list,
         "conversations_backfill_status" => handlers::conversations_backfill_status,
         "conversations_backfill_start" => handlers::conversations_backfill_start,
+        "company_copy" => handlers::company_copy,
         "brain_sources" => handlers::brain_sources,
         "brain_search" => handlers::brain_search,
         "brain_ingest" => handlers::brain_ingest,

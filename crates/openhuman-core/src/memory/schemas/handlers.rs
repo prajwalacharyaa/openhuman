@@ -17,7 +17,7 @@ use crate::memory::types::{
     SourceRemovedView, SourcesAddParams, SourcesListView, SourcesRemoveParams, SourcesSyncParams,
     SourcesSyncView,
 };
-use crate::memory::{backfill, brain, confine, engine, import, layout_migration, ops, sources};
+use crate::memory::{backfill, brain, company_copy, confine, engine, import, layout_migration, ops, sources};
 
 fn parse<T: DeserializeOwned>(params: Map<String, Value>) -> Result<T, String> {
     serde_json::from_value(Value::Object(params))
@@ -163,6 +163,13 @@ pub(super) fn conversations_backfill_status(params: Map<String, Value>) -> Contr
     Box::pin(async move {
         parse::<EmptyParams>(params)?;
         finish(backfill::status(&load().await?).await)
+    })
+}
+
+pub(super) fn company_copy(params: Map<String, Value>) -> ControllerFuture {
+    Box::pin(async move {
+        let params = parse::<company_copy::CompanyCopyParams>(params)?;
+        finish(company_copy::copy(&load().await?, params).await)
     })
 }
 

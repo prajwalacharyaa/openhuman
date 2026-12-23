@@ -66,6 +66,23 @@ impl OpenHumanSessionHost {
             }
         }
         let agent_id = self.agent_definition_id.clone();
+        // whose chat this is: a company's chat reads and writes that company's memory only
+        let company = match self.thread_id.as_deref() {
+            Some(thread) => {
+                let first = self
+                    .runtime_session
+                    .as_ref()
+                    .is_some_and(|session| session.history().is_empty());
+                crate::agent::companies::of_turn(&self.workspace_dir, thread, first.then_some(user_message)).await
+            }
+            None => None,
+        };
+        let identity = crate::memory::scope::current()
+            .map_or_else(
+                || crate::memory::scope::MemoryIdentity::agent(&agent_id),
+                |outer| outer.child(&agent_id),
+            )
+            .for_company(company);
         let turn = self
             .runtime_session
             .as_mut()
@@ -74,7 +91,7 @@ impl OpenHumanSessionHost {
                 SessionTurnRequest::new(user_message_from_text(staged.as_str())),
                 options,
             );
-        let outcome = crate::memory::scope::within_agent(&agent_id, Box::pin(turn))
+        let outcome = crate::memory::scope::within(identity, Box::pin(turn))
             .await
             .map_err(|error| anyhow::anyhow!(error.to_string()))?;
         Ok(outcome.output.unwrap_or_default())

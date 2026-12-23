@@ -22,6 +22,7 @@ pub const FUNCTIONS: [&str; 35] = [
     "agents_list",
     "conversations_backfill_status",
     "conversations_backfill_start",
+    "company_copy",
     "brain_sources",
     "brain_search",
     "brain_ingest",
@@ -270,6 +271,17 @@ pub fn schema(function: &str) -> ControllerSchema {
             description: "Store past chats (turns from before turn logging) as the main agent's conversations, in the background. Uploads chat history to the selected engine, so it requires consent: true.",
             inputs: vec![req("consent", TypeSchema::Bool, "The user agreed to upload past chats to the engine.")],
             outputs: out("Same as memory_conversations_backfill_status."),
+        },
+        "company_copy" => ControllerSchema {
+            namespace: "memory",
+            function: "company_copy",
+            description: "Copy what memory holds of one chat to the company it belongs to now. Nothing is deleted.",
+            inputs: vec![
+                req("thread_id", TypeSchema::String, "The chat."),
+                opt("from", TypeSchema::String, "The company its memory is in now; Personal when omitted."),
+                req("to", TypeSchema::String, "The company it belongs to (`personal` for none)."),
+            ],
+            outputs: out("{copied}"),
         },
         "sources_list" => ControllerSchema {
             namespace: "memory",

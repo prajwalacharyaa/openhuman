@@ -140,12 +140,8 @@ impl SessionCap {
         }
     }
 
-    /// The agent a chat runs as, from its `agent:<name>` label, when that agent exists.
-    fn agent_of(&self, thread: &str) -> Option<String> {
-        let mut agents = self.agents.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(known) = agents.get(thread) {
-            return known.clone();
-        }
+    /// A chat's labels as the thread index has them now.
+    fn labels_of(&self, thread: &str) -> Vec<String> {
         let text = std::fs::read_to_string(&self.threads_file).unwrap_or_default();
         let mut labels: Option<Vec<String>> = None;
         for line in text.lines().filter(|line| line.contains(thread)) {
@@ -157,8 +153,17 @@ impl SessionCap {
                 labels = Some(list.iter().filter_map(serde_json::Value::as_str).map(str::to_string).collect());
             }
         }
-        let agent = labels
-            .unwrap_or_default()
+        labels.unwrap_or_default()
+    }
+
+    /// The agent a chat runs as, from its `agent:<name>` label, when that agent exists.
+    fn agent_of(&self, thread: &str) -> Option<String> {
+        let mut agents = self.agents.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(known) = agents.get(thread) {
+            return known.clone();
+        }
+        let agent = self
+            .labels_of(thread)
             .iter()
             .find_map(|label| label.strip_prefix("agent:").map(str::to_string))
             .filter(|name| valid_agent_name(name) && self.agent_files.join(format!("{name}.md")).is_file());
@@ -206,6 +211,20 @@ impl SessionCap {
         let Some(thread) = request.metadata.get("thread_id").and_then(|t| t.as_str()).map(str::to_string) else {
             return request;
         };
+        // which chat, company and kind of run this is, for the commands and tools Claude uses in it. Read each turn:
+        // December can move a chat to another company
+        let labels = self.labels_of(&thread);
+        if request.metadata.is_null() {
+            request.metadata = serde_json::json!({});
+        }
+        if let Some(metadata) = request.metadata.as_object_mut() {
+            metadata.insert("mochi_chat".into(), thread.clone().into());
+            metadata.remove("mochi_company");
+            if let Some(company) = crate::agent::companies::labelled_company(&labels) {
+                metadata.insert("mochi_company".into(), company.into());
+            }
+            metadata.insert("mochi_test_run".into(), labels.iter().any(|label| label == "test-run").into());
+        }
         // a chat that belongs to one of Mochi's agents runs as that agent
         let agent = self.agent_of(&thread);
         if let Some(agent) = agent.as_deref() {

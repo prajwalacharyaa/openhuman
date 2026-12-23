@@ -24,6 +24,7 @@ const SPEC_METHODS: [&str; 35] = [
     "openhuman.memory_agents_list",
     "openhuman.memory_conversations_backfill_status",
     "openhuman.memory_conversations_backfill_start",
+    "openhuman.memory_company_copy",
     "openhuman.memory_brain_sources",
     "openhuman.memory_brain_search",
     "openhuman.memory_brain_ingest",

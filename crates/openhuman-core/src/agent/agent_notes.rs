@@ -26,8 +26,8 @@ fn valid(agent: &str) -> bool {
         && agent.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
 }
 
-/// The agent a chat belongs to (its `agent:<name>` label in the thread index), if it is one of the agents' chats.
-pub(crate) fn thread_agent(workspace_dir: &Path, thread: &str) -> Option<String> {
+/// A chat's labels as the thread index has them now.
+pub(crate) fn thread_labels(workspace_dir: &Path, thread: &str) -> Option<Vec<String>> {
     let text = std::fs::read_to_string(workspace_dir.join("memory/conversations/threads.jsonl")).ok()?;
     let mut labels = None;
     for line in text.lines().filter(|line| line.contains(thread)) {
@@ -39,7 +39,12 @@ pub(crate) fn thread_agent(workspace_dir: &Path, thread: &str) -> Option<String>
             labels = Some(list.iter().filter_map(serde_json::Value::as_str).map(str::to_string).collect::<Vec<_>>());
         }
     }
-    labels?
+    labels
+}
+
+/// The agent a chat belongs to (its `agent:<name>` label in the thread index), if it is one of the agents' chats.
+pub(crate) fn thread_agent(workspace_dir: &Path, thread: &str) -> Option<String> {
+    thread_labels(workspace_dir, thread)?
         .iter()
         .find_map(|label| label.strip_prefix("agent:").map(str::to_string))
         .filter(|name| valid(name))
