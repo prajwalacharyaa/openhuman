@@ -515,8 +515,8 @@ async fn learn_returns_on_accept_and_says_recall_may_lag() {
     assert!(!view["id"].as_str().unwrap().is_empty(), "{view}");
     assert_eq!(view["status"], LEARN_STATUS);
 
-    // The RPC path still reads its own write.
-    crate::memory::ops::learn(
+    // Nor does the RPC path, which Claude Code's memory tool uses over MCP.
+    crate::memory::confine::learn(
         &config,
         LearnParams {
             text: "The user drinks puerh".into(),
@@ -524,13 +524,12 @@ async fn learn_returns_on_accept_and_says_recall_may_lag() {
             confidence: None,
             meta: None,
         },
-        None,
     )
     .await
     .unwrap();
     assert_eq!(
-        engine.waits.lock().unwrap().last(),
-        Some(&tinymemory_api::WaitFor::Visible)
+        *engine.waits.lock().unwrap(),
+        vec![tinymemory_api::WaitFor::Accepted; 2]
     );
 }
 

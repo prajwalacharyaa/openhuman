@@ -128,7 +128,9 @@ pub async fn fetch(config: &Config, mut params: FetchParams) -> MemoryResult<Fet
 /// A namespace outside the caller's root, or what [`ops::learn`] returns.
 pub async fn learn(config: &Config, mut params: LearnParams) -> MemoryResult<LearnView> {
     params.meta = Some(confine_learn_meta(config, params.meta)?);
-    ops::learn(config, params, None).await
+    // Accepted, not visible: the item is safely stored, indexing follows. A
+    // batch of saves over MCP waited in line for the index, up to 36 s each.
+    ops::learn_with(config, params, None, tinymemory_api::WriteOptions::accepted()).await
 }
 
 /// `memory_forget`, confined: an id outside the caller's root is not
