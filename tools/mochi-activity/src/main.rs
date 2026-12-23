@@ -538,7 +538,7 @@ fn mask(text: &str, limit: usize) -> String {
 
 /// The detail line: the actual command, query, address or path, with anything secret-looking masked.
 fn clean_detail(text: &str) -> String {
-    cut(&mask_secrets(&mask_bearer(&join_ws(text))), 300).to_string()
+    cut(&mask_secrets(&mask_bearer(&join_ws(text))), 4000).to_string() // as the Python one since 2026-12-06 (was 300)
 }
 
 fn first_line(text: &str, n: usize) -> String {
@@ -688,7 +688,8 @@ fn emit(lane: &str, who: &str, text: &str, repo: &str, detail: &str, kind: &str,
     }
     let detail = if lane == "phone" { "" } else { detail }; // December's phone data never leaves as a detail
     let eid = new_id();
-    let detail = if detail.is_empty() { String::new() } else { clean_detail(detail) };
+    // a result keeps its lines (it is masked already); a command or a query becomes one line
+    let detail = if detail.is_empty() || kind == "line" { detail.to_string() } else { clean_detail(detail) };
     let mut f = vec![
         ("id", J::S(&eid)),
         ("at", J::I(now() as i64)),
@@ -784,6 +785,19 @@ fn usage_of(msg: &Value) -> Option<Usage> {
 }
 
 /// One short line for a tool's result: what came back, plus its first line (secrets masked).
+/// What a command, search or helper gave back, for the Live Operations page: the first 2000 characters, secrets masked.
+fn result_detail(name: &str, content: Option<&Value>) -> String {
+    if !matches!(name, "Bash" | "Grep" | "WebSearch" | "WebFetch" | "Task" | "Agent") {
+        return String::new();
+    }
+    let text = match content {
+        Some(Value::Array(a)) => a.iter().filter(|b| b.is_object()).map(|b| gs(b, "text")).collect::<Vec<_>>().join("\n"),
+        Some(v) if truthy(v) => py_str(v),
+        _ => String::new(),
+    };
+    mask(strip(&text), 2000)
+}
+
 fn summarize_result(name: &str, content: Option<&Value>) -> String {
     let text = match content {
         Some(Value::Array(a)) => a
@@ -1123,7 +1137,8 @@ impl Tail {
                 if !step.is_empty() && !name.is_empty() {
                     let lane = if py_str(&inp).contains("mochi-phone") { "phone" } else { "brain" };
                     let text = if lane == "phone" { "done".into() } else { summarize_result(&name, get(b, "content")) };
-                    emit(lane, &self.who, &text, "", "", "line", &step, &self.task, &self.thread, None);
+                    let more = if lane == "phone" { String::new() } else { result_detail(&name, get(b, "content")) };
+                    emit(lane, &self.who, &text, "", &more, "line", &step, &self.task, &self.thread, None);
                 }
             } else if is_str(typ, "text") {
                 let text = get(b, "text");
