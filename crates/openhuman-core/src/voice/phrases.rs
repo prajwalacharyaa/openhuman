@@ -106,7 +106,9 @@ fn question_for(said: &str) -> Option<String> {
             | "are there any errors on X" | "are there any errors in X");
         // 24 Dec 11:53: "I'll check JiguBites site and tell me the log. Are there any recent log?" started a watch and heard "nothing new"
         let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
-        let logs = has(&["log", "logs", "error", "errors"]) && has(&["check", "tell", "show", "any", "what", "open", "read", "see", "look", "is", "are"])
+        // "log into JiguBites" is signing in, not its log
+        let sign_in = words.windows(2).any(|w| w[0] == "log" && matches!(w[1], "in" | "into" | "out" | "on" | "onto" | "me"));
+        let logs = !sign_in && has(&["log", "logs", "error", "errors"]) && has(&["check", "tell", "show", "any", "what", "open", "read", "see", "look", "is", "are"])
             && !has(&["fix", "when", "if", "why", "watch", "send", "mail", "delete", "clear", "save", "write", "add", "yesterday"]);
         // "what ideas does Samir have for MNBBL", "open Samir's latest idea"
         let ideas = has(&["idea", "ideas"]) && has(&["what", "which", "any", "open", "show", "tell", "read"]) && !has(&["you", "i", "my", "new", "ask", "give", "think"]);

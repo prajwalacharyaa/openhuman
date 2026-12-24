@@ -110,6 +110,7 @@ fn other_questions_stay_with_the_voice() {
         "What is Bitcoin doing?", "Ask Samir what NABIL is at", "What is he doing?", "Tell Samir to look at MNBBL", "How is the weather?",
         "Next", "Later", "Why?", "How many gigabytes are free?", "Bring me back a coffee", "Restart the server",
         "Any decisions and what is the weather", "What is JiguBites doing to fix the login page?",
+        "Open JiguBites and log into JiguBites in the browser.", "Check that you can log in on JiguBites",
     ] {
         assert_eq!(command_for(said), None, "{said}");
     }

@@ -14,18 +14,18 @@ import org.json.JSONObject
  * notification to tap (as for links).
  */
 object AppNav {
-    /** Screen names the server may send, with what each is (mochi-phone screen lists these). */
+    /** Screen names the server may send, with what each is (mochi-phone screen lists these). "now", "control" and
+     *  "doing", the names of before 2026-12-24, still open Home and Live Operations. */
     val SCREENS = linkedMapOf(
-        "home" to "Home", "now" to "Now", "decisions" to "Decisions", "work" to "Work", "companies" to "Companies (arg: a company's id)",
+        "home" to "Home", "decisions" to "Decisions", "work" to "Work", "companies" to "Companies (arg: a company's id)",
         "life" to "Life (the calendar, habits, to-dos)", "live" to "Live Operations", "chats" to "all chats", "chat" to "the latest chat (arg new: a new chat)",
         "memory" to "Memory", "inbox" to "Inbox", "reminders" to "Reminders", "maps" to "Maps (arg: work, memory, agents, server or projects)",
         "settings" to "Settings (arg: a page: laptop, calls, chat, security, claude, trading, server, about)",
         "files" to "the files you sent Mochi and the conversation log", "drafts" to "Nadia's LinkedIn drafts",
-        "doing" to "Live Operations", "agents" to "the agents (arg: an agent's name)",
+        "agents" to "the agents (arg: an agent's name)",
         "trading" to "Portfolio & market (arg: a tab, or a stock symbol)", "abilities" to "Phone abilities", "books" to "Books (December's library)",
         "room" to "the room (arg: a meeting's id: that meeting)",
-        "call" to "the call screen", "browser" to "Mochi's server browser, live (while it's browsing)",
-        "control" to "Now")
+        "call" to "the call screen", "browser" to "Mochi's server browser, live (while it's browsing)")
     private val TABS = listOf("trades", "holdings", "ipo", "watchlist", "market", "journal", "calendar")
 
     fun open(c: Context, screen: String, arg: String): JSONObject {
@@ -63,7 +63,7 @@ object AppNav {
             "browser" -> Intent(c, BrowserLiveActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             else -> return fail("no screen called $screen; screens: ${SCREENS.keys.joinToString()}")
         }
-        val what = SCREENS[s]!!.substringBefore(" (") + if (a.isNotEmpty()) " ($a)" else ""
+        val what = (SCREENS[s] ?: SCREENS["home"]!!).substringBefore(" (") + if (a.isNotEmpty()) " ($a)" else ""
         return show(c, intent, s.hashCode() xor a.hashCode(), "Mochi opened $what: tap to see it", what)
     }
 
