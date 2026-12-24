@@ -34,6 +34,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // shrunk like the release, so the emulator test tries what December's phone gets
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
         release {
             // R8: drops unused code and resources (smaller APK, faster start). The app uses no reflection;
             // anything that ever needs keeping goes in proguard-rules.pro
