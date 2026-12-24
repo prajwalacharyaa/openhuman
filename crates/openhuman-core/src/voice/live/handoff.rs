@@ -205,7 +205,7 @@ pub(crate) fn asks_plan(text: &str) -> bool {
     const PLAN: &[&str] = &["make a plan", "make me a plan", "make the plan", "make a proper plan", "give me a plan", "create a plan", "need a plan", "want a plan",
         "proper plan", "plan my", "plan our", "plan the", "plan this", "plan it", "plan for me", "make a schedule", "make me a schedule", "make a routine",
         "make me a routine", "योजना बना", "प्लान बना"];
-    const NOT: &[&str] = &["did you", "have you", "did i", "don't", "do not"];
+    const NOT: &[&str] = &["did you", "have you", "did i", "don't make", "don't plan", "don't need", "don't want", "do not"];
     let text = text.to_lowercase().replace('\u{2019}', "'");
     PLAN.iter().any(|w| text.contains(w)) && !NOT.iter().any(|w| text.contains(w))
 }
