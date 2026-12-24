@@ -12,7 +12,7 @@ fn whole_sentences_mean_their_command() {
         ("Okay Mochi, read a little slower", "mochi-phone speed 0.9"),
         ("Read slower.", "mochi-phone speed 0.85"),
     ] {
-        assert_eq!(command_for(said), Some(command), "{said}");
+        assert_eq!(command_for(said).as_deref(), Some(command), "{said}");
     }
 }
 
@@ -33,16 +33,16 @@ fn runs_once_even_when_the_final_words_come_late() {
     heard(call, "Lock the", t);
     assert_eq!(waiting(call), None);
     heard(call, "Lock the browser", t);
-    assert_eq!(waiting(call), Some("mochi-phone lock-browser"));
+    assert_eq!(waiting(call).as_deref(), Some("mochi-phone lock-browser"));
     assert_eq!(just_ran(call, t), None);
-    assert_eq!(take(call, t), Some("mochi-phone lock-browser"));
+    assert_eq!(take(call, t).as_deref(), Some("mochi-phone lock-browser"));
     heard(call, "Lock the browser.", t + Duration::from_secs(1));
     assert_eq!(waiting(call), None, "the late final words are the same request");
     assert_eq!(take(call, t + Duration::from_secs(2)), None, "only once");
-    assert_eq!(just_ran(call, t + Duration::from_secs(2)), Some("mochi-phone lock-browser"));
+    assert_eq!(just_ran(call, t + Duration::from_secs(2)).as_deref(), Some("mochi-phone lock-browser"));
     assert_eq!(just_ran(call, t + Duration::from_secs(20)), None);
     heard(call, "Lock the browser", t + Duration::from_secs(60));
-    assert_eq!(waiting(call), Some("mochi-phone lock-browser"), "asked again later is a new request");
+    assert_eq!(waiting(call).as_deref(), Some("mochi-phone lock-browser"), "asked again later is a new request");
     clear(call);
     assert_eq!(take(call, t), None);
 }
@@ -56,5 +56,101 @@ fn a_sentence_that_goes_on_takes_it_back() {
     assert_eq!(take(call, t), None);
     heard(call, "Read slower", t);
     assert_eq!(waiting("phrases-other"), None, "another call hears nothing of it");
+    clear(call);
+}
+
+fn learned() {
+    let home = std::env::temp_dir().join(format!("phrases-names-{}", std::process::id()));
+    let agents = home.join("workspace/voice-agents");
+    std::fs::create_dir_all(&agents).unwrap();
+    std::fs::create_dir_all(home.join("projects/companies/jigubites")).unwrap();
+    std::fs::write(agents.join("samir.md"), "display: Samir\n\nYou are Samir.").unwrap();
+    std::fs::write(agents.join("linkedin.md"), "display: Nadia\n\nYou are Nadia.").unwrap();
+    learn(&home.join("workspace"));
+}
+
+#[test]
+fn questions_go_to_what_the_server_knows() {
+    learned();
+    for (said, command) in [
+        ("Does anything need my decision?", "mochi-now decisions"),
+        ("Do I have any decisions to make?", "mochi-now decisions"),
+        ("Hey Mochi, do I have any decisions to make right now?", "mochi-now decisions"),
+        ("What do I need to approve?", "mochi-now decisions"),
+        ("What's waiting for me?", "mochi-now decisions"),
+        ("Any decisions for me?", "mochi-now decisions"),
+        ("Is there anything important?", "mochi-now attention"),
+        ("Show me around.", "mochi-now tour"),
+        ("What changed today?", "mochi-now tour"),
+        ("Put me back where I was.", "mochi-now back"),
+        ("Bring the UI back", "mochi-now back"),
+        ("What is Samir doing?", "mochi-now about samir"),
+        ("What's Sameer doing right now?", "mochi-now about samir"),
+        ("What is Nadia working on today?", "mochi-now about linkedin"),
+        ("JiguBites status", "mochi-now about jigubites"),
+        ("What is gigabytes status?", "mochi-now about jigubites"),
+        ("What's the status of Jigu Bites?", "mochi-now about jigubites"),
+        ("How is the server?", "mochi-now server"),
+    ] {
+        assert_eq!(command_for(said).as_deref(), Some(command), "{said}");
+    }
+}
+
+#[test]
+fn other_questions_stay_with_the_voice() {
+    learned();
+    for said in [
+        "What decisions did Samir make?", "Approve it", "I approve", "Yes, approve the decision", "Should I approve the pull request?",
+        "What is Bitcoin doing?", "Ask Samir what NABIL is at", "What is he doing?", "Tell Samir to look at MNBBL", "How is the weather?",
+        "Next", "Later", "Why?", "How many gigabytes are free?", "Bring me back a coffee", "Restart the server",
+        "Any decisions and what is the weather", "What is JiguBites doing to fix the login page?",
+    ] {
+        assert_eq!(command_for(said), None, "{said}");
+    }
+}
+
+#[test]
+fn next_later_and_why_work_only_after_a_decision_was_read() {
+    let (call, t) = ("phrases-walk", Instant::now());
+    heard(call, "Next", t);
+    assert_eq!(waiting(call), None);
+    heard(call, "Do I have any decisions to make?", t);
+    assert_eq!(take(call, t).as_deref(), Some("mochi-now decisions"));
+    for (n, (said, command)) in [("Why?", "mochi-now why"), ("Next one.", "mochi-now next"), ("Not now", "mochi-now later")].into_iter().enumerate() {
+        let at = t + Duration::from_secs(20 * (n as u64 + 1));
+        heard(call, said, at);
+        assert_eq!(take(call, at).as_deref(), Some(command), "{said}");
+    }
+    heard(call, "Next week I am away", t + Duration::from_secs(70));
+    assert_eq!(waiting(call), None);
+    heard(call, "Next", t + Duration::from_secs(500));
+    assert_eq!(waiting(call), None, "long after it, next means something else");
+    ran(call, "mochi-now decisions", t + Duration::from_secs(600));
+    heard("phrases-walk-2", "Next", t + Duration::from_secs(601));
+    assert_eq!(waiting("phrases-walk-2"), None, "another call has its own");
+    clear(call);
+    heard(call, "Next", t + Duration::from_secs(602));
+    assert_eq!(waiting(call), None);
+}
+
+#[test]
+fn an_answer_is_said_and_a_command_is_only_done() {
+    assert!(note("mochi-now decisions", Ok("one thing waits: MNBBL")).contains("one thing waits: MNBBL"));
+    assert!(note("mochi-phone home", Ok("")).contains("Say only \"Done.\""));
+    assert!(note("mochi-now tour", Err("no answer")).contains("didn't work: no answer"));
+}
+
+#[test]
+fn a_long_answer_is_not_asked_for_twice() {
+    let (call, t) = ("phrases-late-final", Instant::now());
+    heard(call, "Show me around", t);
+    assert_eq!(take(call, t).as_deref(), Some("mochi-now tour"));
+    heard_final(call, "Show me around.", t + Duration::from_secs(60));
+    assert_eq!(waiting(call), None, "the final words come after the tour was told");
+    heard(call, "Show me around", t + Duration::from_secs(90));
+    assert_eq!(waiting(call).as_deref(), Some("mochi-now tour"), "asked again is a new request");
+    clear(call);
+    heard_final(call, "Lock the browser", t);
+    assert!(waiting(call).is_some(), "only final words came: they count");
     clear(call);
 }

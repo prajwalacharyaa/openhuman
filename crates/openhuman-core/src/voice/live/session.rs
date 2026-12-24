@@ -113,6 +113,9 @@ pub(crate) fn agent_voice(workspace_dir: &Path, name: &str) -> Option<AgentVoice
 const DEFAULT_RECALL_FOCUS: &str =
     "who the user is, their preferences, routines, schedule and ongoing plans";
 
+/// A test call with this client id hears the opening too (a test call never does otherwise: it would talk over the test's words).
+const TEST_OPENING: &str = "voice-test-opening";
+
 /// What the client asked for.
 #[derive(Debug, Clone)]
 pub(crate) struct LiveStartRequest {
@@ -133,6 +136,8 @@ pub(crate) struct StartedLiveSession {
     pub(crate) session: LiveAgentSession,
     pub(crate) provider: String,
     pub(crate) thread_id: String,
+    /// The prompt has something that matters now (`mochi-now start`): said first when December says nothing.
+    pub(crate) opens: bool,
 }
 
 /// The provider a request resolves to.
@@ -369,6 +374,25 @@ pub(crate) async fn start(
         thread_id = %thread_id,
         "[voice-live] starting session"
     );
+    // what matters now, for Mochi's own calls (not an agent's, a guest's or a reconnected one); asked while the rest is
+    // read, so the call starts no later
+    crate::voice::phrases::learn(&config.workspace_dir);
+    let tests_opening = request.client_id.as_deref() == Some(TEST_OPENING);
+    let asks_matters = request.agent.is_none() && !request.reconnect && (!request.dry_run || tests_opening)
+        && crate::agent::tinyagents::middleware::guest_on().is_none();
+    let matters = tokio::spawn(async move {
+        if !asks_matters {
+            return String::new();
+        }
+        let command = if tests_opening { "mochi-now start peek" } else { "mochi-now start" };
+        match tokio::time::timeout(std::time::Duration::from_secs(4), crate::voice::phrases::run(command)).await {
+            Ok(Ok(found)) => found,
+            _ => {
+                tracing::warn!("[voice-live] what matters now: no answer, the call starts without it");
+                String::new()
+            }
+        }
+    });
 
     let mut host = OpenHumanSessionHost::from_config_for_agent(&config, LIVE_AGENT_ID)
         .map_err(|e| LiveVoiceError::internal(format!("agent build failed: {e}")))?;
@@ -416,7 +440,9 @@ pub(crate) async fn start(
     if let Some(agent) = agent.as_ref() {
         tracing::info!(session_id, agent = %agent.name, "[voice-live] call with an agent");
     }
-    let prompt = prompt_for(
+    let matters = matters.await.unwrap_or_default();
+    let opens = !matters.is_empty();
+    let mut prompt = prompt_for(
         &config.workspace_dir,
         agent.as_ref(),
         Some(zone.as_str()),
@@ -424,6 +450,11 @@ pub(crate) async fn start(
         pack.as_ref().map(|pack| pack.injection()).as_deref(),
         other_conversations_block(&others).as_deref(),
     );
+    if opens {
+        tracing::info!(session_id, lines = matters.lines().count(), "[voice-live] something matters now: the call opens with it");
+        prompt.push_str("\n\n");
+        prompt.push_str(&crate::voice::phrases::opening_block(&matters));
+    }
     let mut live = providers::live_config(&config, &provider, &prompt, request.input_sample_rate);
     if let Some(voice) = agent.as_ref().and_then(|a| a.voice.clone()) {
         live.voice = Some(voice);
@@ -554,6 +585,7 @@ pub(crate) async fn start(
         session,
         provider,
         thread_id,
+        opens,
     })
 }
 

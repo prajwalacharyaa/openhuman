@@ -17,7 +17,7 @@ use tinytools::ToolResult as TaToolResult;
 pub(crate) const VOICE_COMMANDS: &[&str] = &[
     "cat", "date", "mochi-date", "mochi-ask", "mochi-phone", "mochi-remind", "mochi-watch", "mochi-mail", "mochi-notify",
     "mochi-call", "mochi-books", "mochi-guest", "mochi-room", "mochi-git", "mochi-linkedin", "mochi-browse",
-    "mochi-market", "mochi-trade", "mochi-notes", "mochi-keep", "mochi-routine", "mochi-life",
+    "mochi-market", "mochi-trade", "mochi-notes", "mochi-keep", "mochi-routine", "mochi-life", "mochi-now",
 ];
 
 /// What a call may do with `mochi-browse` (2026-12-12, December: "open daraz, click this or that, like on my
@@ -588,7 +588,7 @@ impl Middleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for Hel
     ) -> TaResult<()> {
         // December's whole sentence was a phone command (voice/phrases.rs): that runs, whatever the voice asked for
         if let Some(command) = ctx.data.thread_id.as_deref().and_then(|t| crate::voice::phrases::take(t, std::time::Instant::now())) {
-            if call.name != "shell" || call.arguments.get("command").and_then(|c| c.as_str()) != Some(command) {
+            if call.name != "shell" || call.arguments.get("command").and_then(|c| c.as_str()) != Some(command.as_str()) {
                 tracing::info!(tool = %call.name, "[voice-live] December's sentence is a phone command: {command} runs instead");
             }
             call.name = "shell".into();
@@ -642,8 +642,12 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
             }
         }
         if let Some(done) = ctx.data.thread_id.as_deref().and_then(|t| crate::voice::phrases::just_ran(t, std::time::Instant::now())) {
-            if call.name != "shell" || call.arguments.get("command").and_then(|c| c.as_str()) != Some(done) {
+            if call.name != "shell" || call.arguments.get("command").and_then(|c| c.as_str()) != Some(done.as_str()) {
                 tracing::info!("[voice-live] not asked for in this turn: not run");
+                if crate::voice::phrases::answers(&done) {
+                    return Ok(MiddlewareToolOutcome::Result(TaToolResult::success(format!(
+                        "Not run: December asked one thing ({done}) and the server looked it up: say that answer, once. Look nothing else up for it."))));
+                }
                 return Ok(MiddlewareToolOutcome::Result(TaToolResult::success(format!(
                     "Not run: December asked for one thing ({done}) and that is done. Say only \"Done.\""))));
             }
@@ -660,6 +664,9 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
                      then say only \"On it.\" Never say who is doing it or that you handed it on."
                         .to_string(),
                 )));
+            }
+            if let Some(thread) = ctx.data.thread_id.as_deref() {
+                crate::voice::phrases::ran(thread, command.trim(), std::time::Instant::now());
             }
             if let Some(named) = with_call_thread(&command, ctx.data.thread_id.as_deref()) {
                 let spoke = ctx.data.thread_id.as_deref().is_some_and(crate::voice::spoke::since_december);

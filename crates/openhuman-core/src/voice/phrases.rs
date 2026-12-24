@@ -3,12 +3,117 @@
 //! a request from a call six days old; "Read a little slower" got "I don't have a tool"). Here the sentence decides: the
 //! tool gate runs its command whatever the model asked for, and the call runs it when the model called nothing. Only a
 //! whole sentence counts, so "open the browser and find me a heater" is never taken for one of these. No AI.
+//! 24 Dec 2026: questions about what waits, an agent or a company too ("do I have any decisions to make" read the morning
+//! brief and answered with pull requests). `mochi-now` has the answer, and it is said, not "Done."
 
 use std::time::{Duration, Instant};
 
+/// Names December can ask about ("what is Samir doing", "JiguBites status"): how it is said, and its id for `mochi-now about`.
+static NAMES: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// What speech recognition makes of names it doesn't know.
+const MISHEARD: &[(&str, &str)] = &[
+    ("jigu bites", "jigubites"), ("jiggu bites", "jigubites"), ("jiggy bites", "jigubites"), ("jigo bites", "jigubites"),
+    ("jigubite", "jigubites"), ("jigu bite", "jigubites"), ("gigabytes", "jigubites"), ("giga bites", "jigubites"),
+    ("sameer", "samir"), ("sammir", "samir"),
+];
+
+/// Learns the agents and companies there are, when a call starts (a new one needs no new engine).
+pub(crate) fn learn(workspace_dir: &std::path::Path) {
+    let mut names = Vec::new();
+    for file in std::fs::read_dir(workspace_dir.join("voice-agents")).into_iter().flatten().flatten() {
+        let name = file.file_name().to_string_lossy().to_lowercase();
+        if let Some(id) = name.strip_suffix(".md") {
+            names.push((id.replace(['-', '_'], " "), id.to_string()));
+            let text = std::fs::read_to_string(file.path()).unwrap_or_default();
+            if let Some(display) = text.lines().find_map(|l| l.strip_prefix("display:")) {
+                names.push((display.trim().to_lowercase(), id.to_string()));
+            }
+        }
+    }
+    if let Some(home) = workspace_dir.parent() {
+        for folder in std::fs::read_dir(home.join("projects/companies")).into_iter().flatten().flatten() {
+            let id = folder.file_name().to_string_lossy().to_lowercase();
+            if folder.path().is_dir() && !id.starts_with('.') {
+                names.push((id.replace(['-', '_'], " "), id));
+            }
+        }
+    }
+    for (said, id) in MISHEARD {
+        if names.iter().any(|(_, known)| known == id) {
+            names.push((said.to_string(), id.to_string()));
+        }
+    }
+    *NAMES.lock().unwrap_or_else(|e| e.into_inner()) = names;
+}
+
+/// Whether this command's output is an answer to say, not something that was done.
+pub(crate) fn answers(command: &str) -> bool {
+    command.starts_with("mochi-now ")
+}
+
+/// A question `mochi-now` answers. `said`: the sentence without its politeness, in lower case.
+fn question_for(said: &str) -> Option<String> {
+    let mut s = format!(" {said} ").replace(" what's ", " what is ").replace(" how's ", " how is ").replace(" who's ", " who is ");
+    for tail in [" right now ", " right ", " today ", " at the moment ", " currently "] {
+        if s.ends_with(tail) && s.trim() != "what changed today" && s.trim() != "what is new today" && s.trim() != "what happened today" {
+            s.truncate(s.len() - tail.len() + 1);
+        }
+    }
+    let s = s.trim();
+    match s {
+        "show me around" | "give me a tour" | "take me around" | "give me the tour" | "what changed today" | "what is new today"
+        | "what happened today" | "show me what changed today" | "show me what changed" | "tell me what changed today" => return Some("mochi-now tour".into()),
+        "put me back" | "bring me back" | "take me back" | "put me back where i was" | "bring me back where i was"
+        | "take me back where i was" | "bring me back to where i was" | "put me back to where i was" | "take me back to where i was"
+        | "bring the ui back" | "put the ui back" | "bring the page back" | "put the page back" => return Some("mochi-now back".into()),
+        "what needs me" | "what needs my attention" | "does anything need me" | "does anything need my attention"
+        | "is there anything important" | "anything important" | "is anything important" | "is something important"
+        | "is anything urgent" | "is there anything urgent" | "anything urgent" | "what did i miss" | "did i miss anything" => return Some("mochi-now attention".into()),
+        "what is waiting for me" | "what is waiting on me" | "what waits for me" | "is anything waiting for me" | "anything waiting for me"
+        | "is there anything waiting for me" | "is something waiting for me" => return Some("mochi-now decisions".into()),
+        _ => {}
+    }
+    let words: Vec<&str> = s.split(' ').collect();
+    // "do I have any decisions to make", "does anything need my approval", "what do I have to decide"
+    let about = words.iter().any(|w| matches!(*w, "decision" | "decisions" | "decide" | "approval" | "approvals" | "approve"));
+    let else_ = words.iter().any(|w| matches!(*w, "and" | "then" | "did" | "made" | "github" | "pull" | "if" | "why" | "don't" | "not" | "yes" | "no" | "should" | "yesterday"));
+    let asks = ["do i have", "do we have", "have i got", "does anything need", "is there any", "are there any", "is there a", "any ", "what needs", "what is there", "what decisions",
+        "which decisions", "what do i have to", "what do i need to", "what is waiting", "what are my", "what are the", "tell me my", "tell me the", "tell me about my", "read me my",
+        "read me the", "is anything waiting", "how many", "check my", "check the", "check if i have"].iter().any(|start| s.starts_with(start));
+    if about && !else_ && asks && words.len() <= 12 {
+        return Some("mochi-now decisions".into());
+    }
+    let mut names = NAMES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    names.push(("the server".into(), String::new()));
+    names.push(("server".into(), String::new()));
+    names.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
+    for (name, id) in names {
+        let shape = format!(" {s} ").replace(&format!(" {name}'s "), " X ").replace(&format!(" {name} "), " X ");
+        if !shape.contains(" X ") {
+            continue;
+        }
+        let known = matches!(shape.trim(), "what is X doing" | "what is X working on" | "what is X up to" | "what X is doing" | "show me what X is doing"
+            | "tell me what X is doing" | "X status" | "status of X" | "what is X status" | "what is the X status" | "what is the status of X" | "tell me X status"
+            | "show me X status" | "show me the status of X" | "tell me the status of X" | "how is X" | "how is X doing" | "how is X going"
+            | "what is happening with X" | "what is happening in X" | "what is happening at X" | "what is happening on X" | "what is going on with X"
+            | "what is going on in X" | "what is going on at X" | "is X ok" | "is X okay" | "is X fine" | "is X up" | "is X down" | "is X working" | "is X running"
+            | "X errors" | "X logs" | "show me X errors" | "show me X logs" | "show me the X logs" | "show me the X errors" | "any errors on X" | "any errors in X"
+            | "are there any errors on X" | "are there any errors in X");
+        return known.then(|| if id.is_empty() { "mochi-now server".to_string() } else { format!("mochi-now about {id}") });
+    }
+    None
+}
+
 /// The command a whole sentence means, or `None`.
-pub(crate) fn command_for(words: &str) -> Option<&'static str> {
-    let clean: String = words.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' }).collect();
+pub(crate) fn command_for(words: &str) -> Option<String> {
+    let said = bare(words);
+    phone_command(&said).map(str::to_string).or_else(|| question_for(&said))
+}
+
+/// The sentence in lower case, without "can you", "please", "for me" and the like.
+fn bare(words: &str) -> String {
+    let clean: String = words.to_lowercase().replace('\u{2019}', "'").chars().map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' }).collect();
     let mut w: Vec<&str> = clean.split_whitespace().collect();
     loop {
         let before = w.len();
@@ -26,7 +131,11 @@ pub(crate) fn command_for(words: &str) -> Option<&'static str> {
             break;
         }
     }
-    Some(match w.join(" ").as_str() {
+    w.join(" ")
+}
+
+fn phone_command(said: &str) -> Option<&'static str> {
+    Some(match said {
         "go to the home screen" | "go to home screen" | "go to my home screen" | "go to the home screen on my phone"
         | "go to my phone's home screen" | "close the browser app on my phone" | "close the browser app on the phone" => "mochi-phone home",
         "lock the browser" | "lock my browser" | "lock the browser on my laptop" | "lock the browser on the laptop"
@@ -44,23 +153,57 @@ pub(crate) fn command_for(words: &str) -> Option<&'static str> {
     })
 }
 
+/// Going through the decisions: "next", "later" and "why" mean something only shortly after one was read out.
+static WALK: std::sync::Mutex<Vec<(String, Instant)>> = std::sync::Mutex::new(Vec::new());
+const WALK_FOR: Duration = Duration::from_secs(180);
+
+/// A command ran in this call: reading out a decision opens the walk for the next words.
+pub(crate) fn ran(thread: &str, command: &str, now: Instant) {
+    let step = matches!(command, "mochi-now decisions" | "mochi-now next" | "mochi-now later" | "mochi-now why");
+    let mut walk = WALK.lock().unwrap_or_else(|e| e.into_inner());
+    if step || answers(command) {
+        walk.retain(|(t, _)| t != thread);
+    }
+    if step {
+        walk.push((thread.to_string(), now));
+    }
+}
+
+fn walk_command(thread: &str, words: &str, now: Instant) -> Option<String> {
+    if !WALK.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(t, at)| t == thread && now.duration_since(*at) < WALK_FOR) {
+        return None;
+    }
+    let command = match bare(words).as_str() {
+        "next" | "next one" | "the next one" | "next decision" | "the next decision" | "go to the next one" | "go on" | "what's next" | "what is next"
+        | "and the next one" | "next please" => "mochi-now next",
+        "later" | "leave it for later" | "leave it" | "skip" | "skip it" | "skip this" | "skip this one" | "not now" | "do it later" | "i'll do it later"
+        | "leave that for later" | "remind me later" | "maybe later" => "mochi-now later",
+        "why" | "but why" | "why is that" | "why so" | "tell me why" | "what's the reason" | "what is the reason" | "tell me more" | "explain it"
+        | "explain that" => "mochi-now why",
+        _ => return None,
+    };
+    Some(command.to_string())
+}
+
 struct Asked {
     thread: String,
-    command: &'static str,
+    command: String,
     /// When its command ran.
     ran: Option<Instant>,
 }
 
 static ASKED: std::sync::Mutex<Vec<Asked>> = std::sync::Mutex::new(Vec::new());
 
-/// The final words of a sentence can arrive after its command ran: they are the same request, not a second one.
+/// What else the voice tries this soon after a command ran belongs to the same sentence.
 const SAME: Duration = Duration::from_secs(8);
+/// Words of a sentence still coming in right after its command ran are the same request, not a second one.
+const STILL_COMING: Duration = Duration::from_secs(3);
 
 /// December's words of this turn so far. A sentence that goes on ("lock the browser and ...") takes the command back.
 pub(crate) fn heard(thread: &str, words: &str, now: Instant) {
-    let command = command_for(words);
+    let command = walk_command(thread, words, now).or_else(|| command_for(words));
     let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
-    if asked.iter().any(|a| a.thread == thread && Some(a.command) == command && a.ran.is_none_or(|at| now.duration_since(at) < SAME)) {
+    if asked.iter().any(|a| a.thread == thread && Some(&a.command) == command.as_ref() && a.ran.is_none_or(|at| now.duration_since(at) < STILL_COMING)) {
         return;
     }
     asked.retain(|a| a.thread != thread);
@@ -69,31 +212,59 @@ pub(crate) fn heard(thread: &str, words: &str, now: Instant) {
     }
 }
 
+/// The turn's final words. They come after the voice has answered, a minute later for a tour: never a second request.
+pub(crate) fn heard_final(thread: &str, words: &str, now: Instant) {
+    let command = walk_command(thread, words, now).or_else(|| command_for(words));
+    let known = command.is_some()
+        && ASKED.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|a| a.thread == thread && Some(&a.command) == command.as_ref());
+    if !known {
+        heard(thread, words, now);
+    }
+}
+
 /// The command waiting to run in this call, if any.
-pub(crate) fn waiting(thread: &str) -> Option<&'static str> {
-    ASKED.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|a| a.thread == thread && a.ran.is_none()).map(|a| a.command)
+pub(crate) fn waiting(thread: &str) -> Option<String> {
+    ASKED.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|a| a.thread == thread && a.ran.is_none()).map(|a| a.command.clone())
 }
 
 /// Takes it, for the one who runs it: the command once, then `None`.
-pub(crate) fn take(thread: &str, now: Instant) -> Option<&'static str> {
+pub(crate) fn take(thread: &str, now: Instant) -> Option<String> {
     let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
     let waiting = asked.iter_mut().find(|a| a.thread == thread && a.ran.is_none())?;
     waiting.ran = Some(now);
-    Some(waiting.command)
+    let command = waiting.command.clone();
+    drop(asked);
+    ran(thread, &command, now);
+    Some(command)
 }
 
 /// The command that just ran for December's sentence: anything else the voice tries in that turn wasn't asked for.
-pub(crate) fn just_ran(thread: &str, now: Instant) -> Option<&'static str> {
+pub(crate) fn just_ran(thread: &str, now: Instant) -> Option<String> {
     ASKED.lock().unwrap_or_else(|e| e.into_inner()).iter()
-        .find(|a| a.thread == thread && a.ran.is_some_and(|at| now.duration_since(at) < SAME)).map(|a| a.command)
+        .find(|a| a.thread == thread && a.ran.is_some_and(|at| now.duration_since(at) < SAME)).map(|a| a.command.clone())
+}
+
+/// Runs a phrase's command: what it printed, or why it failed.
+pub(crate) async fn run(command: &str) -> Result<String, String> {
+    let mut words = command.split(' ');
+    let ran = tokio::time::timeout(Duration::from_secs(30), tokio::process::Command::new(words.next().unwrap_or_default())
+        .args(words).kill_on_drop(true).output()).await;
+    match ran {
+        Ok(Ok(out)) if out.status.success() => Ok(String::from_utf8_lossy(&out.stdout).trim().to_string()),
+        Ok(Ok(out)) => Err(String::from_utf8_lossy(&out.stderr).trim().chars().take(200).collect()),
+        _ => Err("no answer".to_string()),
+    }
 }
 
 /// What the voice hears after the server ran the command itself (it called nothing).
-pub(crate) fn note(command: &str, failed: Option<&str>) -> String {
-    match failed {
-        None => format!("(Server, not December speaking: no command ran, so the server ran what December asked for: {command}. It is \
+pub(crate) fn note(command: &str, ran: Result<&str, &str>) -> String {
+    match ran {
+        Ok(found) if answers(command) => format!("(Server, not December speaking: the server looked up what December just asked ({command}). \
+                         Tell them this now in your own short words, the point first; if you said something else, this is right and that was \
+                         wrong:\n{found})"),
+        Ok(_) => format!("(Server, not December speaking: no command ran, so the server ran what December asked for: {command}. It is \
                          done. If you just said you can't, that was wrong. Say only \"Done.\")"),
-        Some(why) => format!("(Server, not December speaking: December's request was tried ({command}) and didn't work: {why}. Tell \
+        Err(why) => format!("(Server, not December speaking: December's request was tried ({command}) and didn't work: {why}. Tell \
                               them that in one short sentence.)"),
     }
 }
@@ -101,6 +272,19 @@ pub(crate) fn note(command: &str, failed: Option<&str>) -> String {
 /// The call ended.
 pub(crate) fn clear(thread: &str) {
     ASKED.lock().unwrap_or_else(|e| e.into_inner()).retain(|a| a.thread != thread);
+    WALK.lock().unwrap_or_else(|e| e.into_inner()).retain(|(t, _)| t != thread);
+}
+
+/// Sent when a call has begun, something matters and December has said nothing yet.
+pub(crate) const OPEN_NOTE: &str = "(Server, not December speaking: the call has just begun and December hasn't said anything yet. Greet \
+them in two or three words, then tell them what matters right now (it is in your instructions), the most urgent first, in one or two \
+short sentences. Then stop and listen.)";
+
+/// The part of the call's instructions with what matters now (`mochi-now start`).
+pub(crate) fn opening_block(found: &str) -> String {
+    format!("What matters right now, from the server's records (not said to December yet):\n{found}\nBring it up once, early in this call, \
+             the most urgent first, in one or two short sentences. If December opens with a request, do that first. For more about a decision: \
+             mochi-now decisions. Only December's own finger answers one: never say it is approved, sent or done.")
 }
 
 #[cfg(test)]
