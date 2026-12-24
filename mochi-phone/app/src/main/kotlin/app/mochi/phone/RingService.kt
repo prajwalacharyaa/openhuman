@@ -225,7 +225,7 @@ class RingService : Service() {
          * Tapping opens the Approvals screen for a request, else the chat.
          */
         fun showNotice(c: Context, notice: JSONObject) {
-            if (notice.has("url")) return approvalNotice(c, notice.optString("body"))
+            if (notice.has("url")) return approvalNotice(c, notice.optString("body"), notice.optString("url"))
             Mochi.addToInbox(c, notice)
             MochiWidget.update(c, force = true) // the red count
             val body = notice.optString("body")
@@ -233,7 +233,7 @@ class RingService : Service() {
             // link opens it in the browser, and has an "Open link" button too; the server's "open" still wins.
             val link = Regex("""https?://[^\s<>"')]+""").find(body)?.value?.trimEnd('.', ',', ';', ':')
             val browse = link?.let {
-                PendingIntent.getActivity(c, 200 + notices % 50, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it))
+                PendingIntent.getActivity(c, 200 + notices % 50, AppNav.link(c, it)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             }
             val open = if (browse != null && notice.optString("open").isBlank()) browse else landing(c, notice, 7 + notices % 50)
@@ -307,9 +307,11 @@ class RingService : Service() {
          * One notification for everything waiting on December (browser requests, missed calls): it counts them
          * and opens the Approvals screen, which clears it.
          */
-        fun approvalNotice(c: Context, latest: String) {
+        fun approvalNotice(c: Context, latest: String, url: String = "") {
             waiting++
-            val open = PendingIntent.getActivity(c, 6, Intent(c, MainActivity::class.java),
+            // the page it is about; without one, the decisions
+            val open = PendingIntent.getActivity(c, 6, Intent(c, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_TAB, AppNav.placeOf(c, url) ?: "decisions"),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val n = Notification.Builder(c, Mochi.CHANNEL_NOTICES)
                 .setSmallIcon(R.drawable.ic_stat_mochi)

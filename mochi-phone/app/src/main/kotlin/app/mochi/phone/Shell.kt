@@ -131,7 +131,8 @@ object Shell {
                     runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, r.url)) }
                 return true
             }
-            override fun onPageStarted(v: WebView, url: String?, icon: android.graphics.Bitmap?) { page = null; sentPhone = ""; sentCall = "" }
+            // nothing on onPageStarted: Android may say it after the page's own "hello", and the phone then forgot the page
+            // (seen on the emulator, 2026-12-24). Each new page says hello and takes the old one's place.
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
                 if (r.isForMainFrame) failed = "The server doesn’t answer"
             }

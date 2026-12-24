@@ -306,7 +306,7 @@ object PhoneActions {
      */
     private fun open(c: Context, url: String): JSONObject {
         if (!url.startsWith("https://")) return fail("only https links")
-        val view = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val view = AppNav.link(c, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (Call.active && runCatching { c.startActivity(view) }.isSuccess) return ok("opened on the phone")
         val tap = PendingIntent.getActivity(c, url.hashCode(), view, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val maps = url.startsWith("https://www.google.com/maps")

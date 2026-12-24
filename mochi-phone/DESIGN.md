@@ -1,5 +1,21 @@
 # Mochi phone: design
 
+## 2026-12-24: Mochi's page is the app (this replaces everything below where they differ)
+December liked Hermes's `argon-mobile` (tall narrow headline, a line for each agent, cards answered on the first screen,
+five places at the bottom) and wanted it with the colours and font of Mochi's web page, and with everything that page has.
+- **One page, two shapes.** The main screen is Mochi's web page in its phone form (tiny-setup `web-ui-src`:
+  `lib/native.js`, `AppShell.js`, `AppNow.js`, `AppSettings.js`, `styles/app.css`, on only when `window.MochiApp` is there).
+  A change to the page reaches the phone at once; an app update is only needed for what the phone itself does.
+- **What the phone does** (`Shell.kt`): calls (they go on with the screen off), fingerprint, vault, updates, the access list
+  (`Access.kt`), back, files, the look. The page asks through one channel that Android opens only to this server's https
+  address and only to the page itself. The token is typed on a native screen and never given to the page.
+- **The phone's own screens** stay for what needs the phone or real drawing: the ringing and call screen, chat with photos
+  and voice typing, books, Samir's charts, the Room, maps, Nadia's drafts, reminders, files, its own settings.
+- **Look** (`ui/Theme.kt`): the page sends its colours when it opens (`Look.fromPage`), so a theme chosen there is worn
+  here. Flat paper, thin lines, 4 dp corners, one red, Instrument Sans (SIL Open Font License 1.1), narrow for headings.
+- **No server** (`Offline` in `MainActivity.kt`): try again, the vault behind the fingerprint, address and token.
+- **Test:** `test/run.sh` on GitHub's emulator opens every screen after each push; pictures on the pre-release `phone-shots`.
+
 ## 2026-12-06: Liquid Glass colours again, Home stays in space
 December asked for the canvas's "Liquid Glass" colours everywhere (they replace the deep-space navy/blue of v112-v130).
 - **Colours** (`ui/Theme.kt` `DarkColors`): plum ground #1A0F1F, glows orange #FF8A3D / violet #8B5CFF / pink #FF4F8B,

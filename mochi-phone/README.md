@@ -76,5 +76,6 @@ Plain Android APIs plus OkHttp; no other libraries.
 | `ConversationsActivity.kt` | past conversations: chat or call in one |
 | `ApprovalsActivity.kt` | browser requests and missed/declined calls waiting for December |
 | `Ui.kt` | shared look, header with back arrow, edge-to-edge padding for the status bar, navigation bar and keyboard |
-| `MainActivity.kt` | home: Call / Chat, Approvals, Conversations, setup, permission shortcuts, server RAM (asked only while open) |
+| `MainActivity.kt`, `Shell.kt` | the main screen: Mochi's web page in its phone form, what the phone does for it, and the screen for when the server can't be reached |
+| `Access.kt` | every access Mochi can use on the phone: on or off, what for, and the Android screen that turns it on |
 | `Receivers.kt` | Decline button, start after reboot |

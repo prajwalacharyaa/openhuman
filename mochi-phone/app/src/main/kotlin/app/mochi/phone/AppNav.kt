@@ -28,6 +28,20 @@ object AppNav {
         "call" to "the call screen", "browser" to "Mochi's server browser, live (while it's browsing)")
     private val TABS = listOf("trades", "holdings", "ipo", "watchlist", "market", "journal", "calendar")
 
+    /** A link to one of Mochi's own pages ("https://<server>/life/") is a place in this app; null for any other link. */
+    fun placeOf(c: Context, url: String): String? {
+        val u = android.net.Uri.parse(url)
+        if (u.scheme != "https" || u.host != Mochi.host(c) || u.port > 0) return null
+        val parts = u.pathSegments.filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return "now"
+        if (parts[0] !in setOf("decisions", "work", "companies", "life", "memory", "chats", "live", "agents", "browser", "settings")) return null
+        return if (parts.size == 1) parts[0] else parts[0] + ":" + parts.drop(1).joinToString("/")
+    }
+
+    /** What opens [url]: this app for Mochi's own pages, else the phone's browser. */
+    fun link(c: Context, url: String): Intent = placeOf(c, url)?.let { Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, it) }
+        ?: Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+
     fun open(c: Context, screen: String, arg: String): JSONObject {
         val s = screen.trim().lowercase().let { if (it == "research" || it == "portfolio") "trading" else it }
         val a = arg.trim()

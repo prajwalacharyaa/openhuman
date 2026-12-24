@@ -20,6 +20,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
@@ -268,7 +269,7 @@ internal fun SetupCard(framed: Boolean = true, onSaved: () -> Unit) {
         if (framed) Text("Connect to your server", style = Type.title, color = c.ink)
         Text("Over Tailscale only: keep the Tailscale app connected.", style = Type.small, color = c.muted)
         Field(host, { host = it }, "Server, e.g. mochi-core.tailnet.ts.net", singleLine = true)
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.field).padding(Space.l)) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.field).border(1.dp, c.muted, RoundedCornerShape(4.dp)).padding(Space.l)) {
             if (token.isEmpty()) Text("Mochi's token", style = Type.body, color = c.muted)
             BasicTextField(token, { token = it }, singleLine = true, textStyle = Type.body.copy(color = c.ink),
                 cursorBrush = SolidColor(c.ink), visualTransformation = PasswordVisualTransformation(),
@@ -289,7 +290,7 @@ internal fun SetupCard(framed: Boolean = true, onSaved: () -> Unit) {
                 }
             }
         }
-        if (framed) Text("Phone abilities (texts, notifications, assistant) are under Phone abilities.", style = Type.small, color = c.muted)
+        if (framed) Text("What Mochi may use on this phone is in Settings, Phone access.", style = Type.small, color = c.muted)
     }
 }
 
