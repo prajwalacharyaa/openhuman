@@ -37,5 +37,6 @@ want "back asks the page first" '"back":true'
 want "the phone's dark mode reaches the page" '"dark":true'
 want "and its light one" '"dark":false'
 adb logcat -d -b crash > shots/crash.txt; cp log.txt shots/
-if [ -s shots/crash.txt ]; then grep -m12 -E "Exception|Error|at app\.mochi|Caused" shots/crash.txt | sed 's/%/%25/g' | paste -sd'~' | sed 's/~/%0A/g;s/^/::error title=Crash::/'; bad=1; fi
+# only this app's crashes count: Google's own Search app fell over once (2026-12-24)
+if grep -qE "Process: $P|>>> $P" shots/crash.txt; then grep -m12 -E "Exception|Error|at app\.mochi|Caused" shots/crash.txt | sed 's/%/%25/g' | paste -sd'~' | sed 's/~/%0A/g;s/^/::error title=Crash::/'; bad=1; fi
 exit $bad
