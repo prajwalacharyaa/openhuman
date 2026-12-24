@@ -462,6 +462,10 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                             sender.send_text(text).await
                         }
                         Ok(ClientFrame::Interrupt) => sender.interrupt().await,
+                        Ok(ClientFrame::Point { on }) => {
+                            crate::voice::phrases::point(&thread_id, on, std::time::Instant::now());
+                            Ok(())
+                        }
                         Ok(ClientFrame::Table { on }) => {
                             if on != table.on {
                                 tracing::info!(session_id, on, "{LOG_PREFIX} stranger mode: other voices nearby {}",

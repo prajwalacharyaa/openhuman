@@ -156,3 +156,27 @@ fn a_long_answer_is_not_asked_for_twice() {
     assert!(waiting(call).is_some(), "only final words came: they count");
     clear(call);
 }
+
+#[test]
+fn this_is_what_december_points_at() {
+    let (call, t) = ("phrases-point", Instant::now());
+    heard(call, "What does this error mean?", t);
+    assert_eq!(waiting(call), None, "nothing is pointed at");
+    point(call, true, t);
+    for (n, said) in ["What is this?", "Okay, what does that error mean?", "Why is it so high?", "Can you explain this?", "What's this about?"].into_iter().enumerate() {
+        let at = t + Duration::from_secs(10 * (n as u64 + 1));
+        heard(call, said, at);
+        assert_eq!(take(call, at).as_deref(), Some("mochi-now this"), "{said}");
+    }
+    let at = t + Duration::from_secs(100);
+    for said in ["What is that song you told me about?", "This is nice", "Do this for me", "What time is it?", "That's what I said"] {
+        heard(call, said, at);
+        assert_eq!(waiting(call), None, "{said}");
+    }
+    heard(call, "What is Samir doing", at);
+    assert_ne!(waiting(call).as_deref(), Some("mochi-now this"));
+    point(call, false, at);
+    heard(call, "What is this?", at);
+    assert_eq!(waiting(call), None, "the mouse left it");
+    clear(call);
+}

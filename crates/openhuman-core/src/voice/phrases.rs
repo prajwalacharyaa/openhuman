@@ -189,6 +189,35 @@ fn walk_command(thread: &str, words: &str, now: Instant) -> Option<String> {
     Some(command.to_string())
 }
 
+/// What December points at on the web page of this call, and since when (`ClientFrame::Point`).
+static POINTS: std::sync::Mutex<Vec<(String, Instant)>> = std::sync::Mutex::new(Vec::new());
+const POINTS_FOR: Duration = Duration::from_secs(300);
+
+pub(crate) fn point(thread: &str, on: bool, now: Instant) {
+    let mut points = POINTS.lock().unwrap_or_else(|e| e.into_inner());
+    points.retain(|(t, _)| t != thread);
+    if on {
+        points.push((thread.to_string(), now));
+    }
+}
+
+/// "What is this?", "what does that error mean?", "why is it so high?" while something is pointed at.
+fn pointed_command(thread: &str, words: &str, now: Instant) -> Option<String> {
+    if !POINTS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(t, at)| t == thread && now.duration_since(*at) < POINTS_FOR) {
+        return None;
+    }
+    let said = format!("{} ", bare(words)).replace("what's ", "what is ").replace("why's ", "why is ");
+    let w: Vec<&str> = said.split_whitespace().collect();
+    let this = w.iter().any(|x| matches!(*x, "this" | "that" | "these" | "those"));
+    let it = said.starts_with("what is it ") || said.starts_with("what does it mean ") || said.starts_with("explain it ") || said.starts_with("why is it ");
+    let asks = ["what is ", "what are ", "what does ", "what do ", "what about ", "why is ", "why are ", "why does ", "why did ", "explain ", "tell me about ",
+        "tell me what ", "tell me more about ", "how is ", "how bad is ", "how do i fix ", "is this ", "is that ", "are these ", "are those ", "should i worry about "]
+        .iter().any(|start| said.starts_with(start));
+    // "what is that song you told me about": more than a pointed finger
+    let talk = w.iter().any(|x| matches!(*x, "you" | "we" | "he" | "she" | "they" | "yesterday" | "song" | "and" | "then"));
+    ((this && asks || it) && !talk && w.len() <= 12).then(|| "mochi-now this".to_string())
+}
+
 struct Asked {
     thread: String,
     command: String,
@@ -203,9 +232,13 @@ const SAME: Duration = Duration::from_secs(8);
 /// Words of a sentence still coming in right after its command ran are the same request, not a second one.
 const STILL_COMING: Duration = Duration::from_secs(3);
 
+fn any_command(thread: &str, words: &str, now: Instant) -> Option<String> {
+    walk_command(thread, words, now).or_else(|| pointed_command(thread, words, now)).or_else(|| command_for(words))
+}
+
 /// December's words of this turn so far. A sentence that goes on ("lock the browser and ...") takes the command back.
 pub(crate) fn heard(thread: &str, words: &str, now: Instant) {
-    let command = walk_command(thread, words, now).or_else(|| command_for(words));
+    let command = any_command(thread, words, now);
     let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
     if asked.iter().any(|a| a.thread == thread && Some(&a.command) == command.as_ref() && a.ran.is_none_or(|at| now.duration_since(at) < STILL_COMING)) {
         return;
@@ -218,7 +251,7 @@ pub(crate) fn heard(thread: &str, words: &str, now: Instant) {
 
 /// The turn's final words. They come after the voice has answered, a minute later for a tour: never a second request.
 pub(crate) fn heard_final(thread: &str, words: &str, now: Instant) {
-    let command = walk_command(thread, words, now).or_else(|| command_for(words));
+    let command = any_command(thread, words, now);
     let known = command.is_some()
         && ASKED.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|a| a.thread == thread && Some(&a.command) == command.as_ref());
     if !known {
@@ -277,6 +310,7 @@ pub(crate) fn note(command: &str, ran: Result<&str, &str>) -> String {
 pub(crate) fn clear(thread: &str) {
     ASKED.lock().unwrap_or_else(|e| e.into_inner()).retain(|a| a.thread != thread);
     WALK.lock().unwrap_or_else(|e| e.into_inner()).retain(|(t, _)| t != thread);
+    point(thread, false, Instant::now());
 }
 
 /// Sent when a call has begun, something matters and December has said nothing yet.

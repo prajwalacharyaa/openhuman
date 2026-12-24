@@ -154,6 +154,9 @@ pub enum ClientFrame {
     Interrupt,
     /// Stranger mode heard other voices nearby (on) or none for a while (off): see `table.rs`.
     Table { on: bool },
+    /// December points at something on the web page (on), or no longer (off): "what is this" then means it. The words of
+    /// what is pointed at stay with mochi-ring (`mochi-now this`).
+    Point { on: bool },
     /// End the session.
     Stop,
     /// A camera frame December is showing Mochi (base64 JPEG, about one a second). The phone sends these only while
