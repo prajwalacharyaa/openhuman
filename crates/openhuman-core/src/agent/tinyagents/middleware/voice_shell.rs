@@ -666,7 +666,10 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
                 )));
             }
             if let Some(thread) = ctx.data.thread_id.as_deref() {
-                crate::voice::phrases::ran(thread, command.trim(), std::time::Instant::now());
+                if crate::voice::phrases::ran(thread, command.trim(), std::time::Instant::now()) {
+                    tracing::info!("[voice-live] looked up a moment ago: not run twice");
+                    return Ok(MiddlewareToolOutcome::Result(TaToolResult::success(crate::voice::phrases::LOOKED_UP.to_string())));
+                }
             }
             if let Some(named) = with_call_thread(&command, ctx.data.thread_id.as_deref()) {
                 let spoke = ctx.data.thread_id.as_deref().is_some_and(crate::voice::spoke::since_december);

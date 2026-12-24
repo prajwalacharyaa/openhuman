@@ -478,17 +478,30 @@ fn a_search_for_the_question_before_is_not_hanging() {
 }
 
 #[test]
+fn a_nudge_waits_while_december_is_speaking() {
+    // 24 Dec 2026 18:08:39: "what are those things?" was on its way when the reminder went out
+    let (mut delay, t0) = (NudgeDelay::default(), Instant::now());
+    delay.hold(FULL_NUDGE, t0);
+    assert_eq!(delay.due(t0 + NUDGE_WAIT, true), None);
+    delay.drop_waiting(); // the words came
+    assert_eq!(delay.due(t0 + NUDGE_WAIT * 2, false), None);
+    delay.hold(FULL_NUDGE, t0);
+    assert_eq!(delay.due(t0 + NUDGE_WAIT, true), None);
+    assert_eq!(delay.due(t0 + NUDGE_WAIT + Duration::from_secs(9), true), Some(FULL_NUDGE), "a noisy room doesn't hold it for ever");
+}
+
+#[test]
 fn a_nudge_waits_and_is_dropped_when_a_tool_starts() {
     let t0 = Instant::now();
     let mut delay = NudgeDelay::default();
     delay.hold(LOOKUP_NUDGE, t0);
-    assert_eq!(delay.due(t0 + Duration::from_secs(1)), None);
-    assert_eq!(delay.due(t0 + NUDGE_WAIT), Some(LOOKUP_NUDGE));
-    assert_eq!(delay.due(t0 + NUDGE_WAIT * 2), None, "sent once");
+    assert_eq!(delay.due(t0 + Duration::from_secs(1), false), None);
+    assert_eq!(delay.due(t0 + NUDGE_WAIT, false), Some(LOOKUP_NUDGE));
+    assert_eq!(delay.due(t0 + NUDGE_WAIT * 2, false), None, "sent once");
 
     delay.hold(BOOK_NUDGE, t0);
     assert_eq!(delay.drop_waiting(), Some(BOOK_NUDGE));
-    assert_eq!(delay.due(t0 + NUDGE_WAIT), None);
+    assert_eq!(delay.due(t0 + NUDGE_WAIT, false), None);
 }
 
 #[test]
@@ -1106,7 +1119,7 @@ fn a_search_is_not_the_hand_on_the_reminder_waits_for() {
     let mut nudges = NudgeDelay::default();
     nudges.hold(BROWSER_NUDGE, t0);
     assert_eq!(nudges.tool_started("web_search_tool"), None, "nothing was handed on");
-    assert_eq!(nudges.due(t0 + NUDGE_WAIT), Some(BROWSER_NUDGE));
+    assert_eq!(nudges.due(t0 + NUDGE_WAIT, false), Some(BROWSER_NUDGE));
     nudges.hold(BROWSER_NUDGE, t0);
     assert_eq!(nudges.tool_started("shell"), Some(BROWSER_NUDGE), "handed on");
     nudges.hold(LOOKUP_NUDGE, t0);

@@ -101,3 +101,15 @@ fn a_finished_reply_ends_talk_over() {
         Some(TimingRecord::BargeIn { barge_in_ms: 200 })
     );
 }
+
+#[test]
+fn words_are_coming_from_the_loud_sound_to_the_transcript() {
+    let (mut t, t0) = (VoiceTiming::default(), Instant::now());
+    let loud = pcm(8_000, 1_600);
+    assert!(!t.words_coming(t0));
+    t.on_client_audio(&loud, t0);
+    assert!(t.words_coming(t0 + Duration::from_millis(1_500)));
+    assert!(!t.words_coming(t0 + Duration::from_secs(3)), "only a noise");
+    t.on_event(TimingEvent::UserTranscript, t0 + Duration::from_millis(1_600));
+    assert!(!t.words_coming(t0 + Duration::from_millis(1_700)), "they are here");
+}

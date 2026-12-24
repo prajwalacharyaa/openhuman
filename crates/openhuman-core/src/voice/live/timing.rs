@@ -106,7 +106,15 @@ struct Over {
     peak: f64,
 }
 
+/// December's words come 1 to 2 seconds after they are spoken: this soon after a loud sound, they may be on their way.
+const WORDS_COMING: std::time::Duration = std::time::Duration::from_millis(2_500);
+
 impl VoiceTiming {
+    /// December is speaking, or just did and the words aren't here yet: nothing of the server's may be sent to the voice.
+    pub(crate) fn words_coming(&self, now: Instant) -> bool {
+        !self.heard_logged && self.last_loud.is_some_and(|at| now.duration_since(at) < WORDS_COMING)
+    }
+
     /// A client audio frame arrived at `now`.
     pub(crate) fn on_client_audio(&mut self, pcm: &[u8], now: Instant) {
         let rms = pcm16_rms(pcm);

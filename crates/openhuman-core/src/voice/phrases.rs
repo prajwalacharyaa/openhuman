@@ -170,8 +170,8 @@ fn phone_command(said: &str) -> Option<&'static str> {
 static WALK: std::sync::Mutex<Vec<(String, Instant)>> = std::sync::Mutex::new(Vec::new());
 const WALK_FOR: Duration = Duration::from_secs(180);
 
-/// A command ran in this call: reading out a decision opens the walk for the next words.
-pub(crate) fn ran(thread: &str, command: &str, now: Instant) {
+/// Reading out a decision opens the walk for the next words.
+fn walk_on(thread: &str, command: &str, now: Instant) {
     let step = matches!(command, "mochi-now decisions" | "mochi-now next" | "mochi-now later" | "mochi-now why");
     let mut walk = WALK.lock().unwrap_or_else(|e| e.into_inner());
     if step || answers(command) {
@@ -180,20 +180,36 @@ pub(crate) fn ran(thread: &str, command: &str, now: Instant) {
     if step {
         walk.push((thread.to_string(), now));
     }
-    drop(walk);
-    if answers(command) {
-        // the voice was quicker than its transcript: December's words come after the lookup they asked for, and must not
-        // ask for it again (24 Dec 2026 13:54: "do I have any decisions to make?" was answered twice)
-        let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(again) = asked.iter_mut().find(|a| a.thread == thread && a.command == command && a.ran.is_some()) {
-            again.own |= again.ran != Some(now);
-            again.ran = Some(now);
-        } else if !asked.iter().any(|a| a.thread == thread && a.ran.is_none()) {
-            asked.retain(|a| a.thread != thread);
-            asked.push(Asked { thread: thread.to_string(), command: command.to_string(), ran: Some(now), own: true });
-        }
-    }
 }
+
+/// The voice (or the server for it) runs this command now. True: the very same question was just looked up, so it is not
+/// run again (24 Dec 2026 18:08: a reminder and December's words came together, each got its own full answer).
+pub(crate) fn ran(thread: &str, command: &str, now: Instant) -> bool {
+    walk_on(thread, command, now);
+    if !answers(command) {
+        return false;
+    }
+    let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(a) = asked.iter_mut().find(|a| a.thread == thread && a.command == command) {
+        let fresh = a.ran.is_some_and(|at| now.duration_since(at) < AGAIN);
+        if fresh && a.started && !matches!(command, "mochi-now next" | "mochi-now later") {
+            return true;
+        }
+        a.own |= a.ran.is_some() && !fresh;
+        a.started = true;
+        a.ran = Some(now);
+    } else if !asked.iter().any(|a| a.thread == thread && a.ran.is_none()) {
+        // the voice was quicker than its transcript: December's words come after the lookup they asked for, and must not
+        // ask for it again (13:54: "do I have any decisions to make?" was answered twice)
+        asked.retain(|a| a.thread != thread);
+        asked.push(Asked { thread: thread.to_string(), command: command.to_string(), ran: Some(now), own: true, started: true });
+    }
+    false
+}
+
+/// What the voice hears instead of the second lookup.
+pub(crate) const LOOKED_UP: &str = "Not run: this was looked up a moment ago and nothing has changed. If you have told December the answer, say nothing now, \
+not one word; if you haven't, say it once.";
 
 /// What the voice has said since December's last words. When it answered a question without the lookup it means, the
 /// server looks it up and speaks only if the voice missed it or had it wrong (24 Dec 2026 14:09: every answer came twice).
@@ -318,12 +334,16 @@ struct Asked {
     ran: Option<Instant>,
     /// The voice looked it up by itself, before December's words were there: it may look up more in the same breath.
     own: bool,
+    /// Its command has really been started, not only chosen (`take`).
+    started: bool,
 }
 
 static ASKED: std::sync::Mutex<Vec<Asked>> = std::sync::Mutex::new(Vec::new());
 
 /// What else the voice tries this soon after a command ran belongs to the same sentence.
 const SAME: Duration = Duration::from_secs(8);
+/// The same lookup this soon after itself is the same question.
+const AGAIN: Duration = Duration::from_secs(6);
 /// Words of a sentence still coming in right after its command ran are the same request, not a second one.
 const STILL_COMING: Duration = Duration::from_secs(3);
 
@@ -340,7 +360,7 @@ pub(crate) fn heard(thread: &str, words: &str, now: Instant) {
     }
     asked.retain(|a| a.thread != thread);
     if let Some(command) = command {
-        asked.push(Asked { thread: thread.to_string(), command, ran: None, own: false });
+        asked.push(Asked { thread: thread.to_string(), command, ran: None, own: false, started: false });
     }
 }
 
@@ -364,9 +384,10 @@ pub(crate) fn take(thread: &str, now: Instant) -> Option<String> {
     let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
     let waiting = asked.iter_mut().find(|a| a.thread == thread && a.ran.is_none())?;
     waiting.ran = Some(now);
+    waiting.started = false;
     let command = waiting.command.clone();
     drop(asked);
-    ran(thread, &command, now);
+    walk_on(thread, &command, now);
     Some(command)
 }
 

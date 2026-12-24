@@ -275,3 +275,25 @@ fn a_question_about_the_screen_after_other_words() {
     assert_eq!(waiting(call).as_deref(), Some("mochi-now this"));
     clear(call);
 }
+
+#[test]
+fn the_same_lookup_twice_in_a_breath_runs_once() {
+    // 24 Dec 2026 18:08:40: a reminder and "what are those things?" each ran it, and each was answered in full
+    let (call, t) = ("phrases-twice", Instant::now());
+    assert!(!ran(call, "mochi-now decisions", t));
+    assert!(ran(call, "mochi-now decisions", t + Duration::from_millis(500)));
+    assert!(!ran(call, "mochi-now decisions", t + Duration::from_secs(60)), "a minute later it is a new question");
+    assert!(!ran("phrases-twice-2", "mochi-now decisions", t), "another call has its own");
+    clear("phrases-twice-2");
+    clear(call);
+    // the sentence chooses the command (`take`), then the gate starts it: that is one run, and nothing else runs beside it
+    heard(call, "Do I have any decisions to make?", t);
+    assert!(take(call, t).is_some());
+    assert!(!ran(call, "mochi-now decisions", t + Duration::from_millis(5)));
+    assert!(just_ran(call, t + Duration::from_secs(1)).is_some());
+    assert!(ran(call, "mochi-now decisions", t + Duration::from_secs(1)));
+    clear(call);
+    assert!(!ran(call, "mochi-now next", t));
+    assert!(!ran(call, "mochi-now next", t + Duration::from_secs(2)), "next, next");
+    clear(call);
+}

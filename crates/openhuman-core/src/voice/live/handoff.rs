@@ -1337,10 +1337,11 @@ impl NudgeDelay {
         self.drop_waiting()
     }
 
-    /// The nudge to send now, once its wait is over.
-    pub(crate) fn due(&mut self, now: Instant) -> Option<&'static str> {
+    /// The nudge to send now, once its wait is over. Not while December is `speaking`: their words then drop it (24 Dec 2026
+    /// 18:08: it went out in the second and a half before the words came, and both were answered). A noisy room holds it 8 seconds.
+    pub(crate) fn due(&mut self, now: Instant, speaking: bool) -> Option<&'static str> {
         let (_, at) = self.waiting?;
-        (now >= at).then(|| self.waiting.take().map(|(nudge, _)| nudge)).flatten()
+        (now >= at && (!speaking || now >= at + Duration::from_secs(8))).then(|| self.waiting.take().map(|(nudge, _)| nudge)).flatten()
     }
 }
 

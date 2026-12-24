@@ -717,11 +717,12 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                 {
                     phrase_due = None; // it is answering: looked at when the turn is over
                 }
-                if phrase_due.is_some_and(|at| std::time::Instant::now() >= at) {
+                if phrase_due.is_some_and(|at| std::time::Instant::now() >= at) && !timing.words_coming(std::time::Instant::now()) {
                     phrase_due = None;
                     if let Some(command) = crate::voice::phrases::take(&thread_id, std::time::Instant::now()) {
                         let _ = nudges.drop_waiting();
                         tracing::info!(session_id, "{LOG_PREFIX} the voice ran nothing for a sentence that is a command: the server runs it");
+                        crate::voice::phrases::ran(&thread_id, &command, std::time::Instant::now());
                         checks.tool_call("shell", &command, std::time::Instant::now());
                         if dry_run {
                             tracing::info!(session_id, "{LOG_PREFIX} test call, not run: shell {}", serde_json::json!({ "command": command }));
@@ -738,7 +739,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         }
                     }
                 }
-                if let Some(nudge) = nudges.due(std::time::Instant::now())
+                if let Some(nudge) = nudges.due(std::time::Instant::now(), timing.words_coming(std::time::Instant::now()))
                     .filter(|nudge| !forced.now(nudge, &heard, std::time::Instant::now()))
                 {
                     if nudge == NUDGE {
