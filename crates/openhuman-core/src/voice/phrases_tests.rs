@@ -188,6 +188,26 @@ fn this_is_what_december_points_at() {
 }
 
 #[test]
+fn cant_you_see_this_is_the_same_question() {
+    // 24 Dec 2026 18:13:34: "can't you see this error?" was answered with "I can't see your screen"
+    let (call, t) = ("phrases-see", Instant::now());
+    heard(call, "Can't you see this error?", t);
+    assert_eq!(waiting(call), None, "nothing is pointed at");
+    point(call, true, t);
+    for (n, said) in ["Can't you see this error?", "Can you see this?", "Do you see that?", "Can you read this for me?", "What is this error about?",
+        "Can't you see the error?"].into_iter().enumerate() {
+        let at = t + Duration::from_secs(10 * (n as u64 + 1));
+        heard(call, said, at);
+        assert_eq!(take(call, at).as_deref(), Some(THIS), "{said}");
+    }
+    for said in ["See you tomorrow", "Can we see this movie tonight?", "Did you see my message to Samir?", "Can you see if Samir is done?"] {
+        heard(call, said, t + Duration::from_secs(100));
+        assert_ne!(waiting(call).as_deref(), Some(THIS), "{said}");
+    }
+    clear(call);
+}
+
+#[test]
 fn a_log_or_an_idea_that_needs_thinking_goes_to_claude() {
     for said in ["Fix the errors on JiguBites", "Tell me when there is an error on JiguBites", "Why is there an error on JiguBites?", "Ask Samir for a new idea", "I have an idea for Samir"] {
         assert_eq!(command_for(said), None, "{said}");

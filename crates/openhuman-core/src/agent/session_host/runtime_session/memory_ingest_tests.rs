@@ -63,3 +63,9 @@ fn committed_tool_calls_pair_each_call_with_its_result() {
     assert_eq!(calls[0].result.as_deref(), Some("src/main.rs"));
     assert_eq!(calls[1].result, None);
 }
+
+#[test]
+fn a_call_waits_less_for_memory() {
+    assert!(longest_wait("(Asked on a voice call; your answer is read out.) hi") < std::time::Duration::from_secs(3));
+    assert!(longest_wait("what did I say about the server?") > std::time::Duration::from_secs(30));
+}

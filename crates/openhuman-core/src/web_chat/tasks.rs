@@ -61,6 +61,9 @@ pub(crate) struct Task {
     pub(crate) result: String,
     #[serde(default)]
     key: u64,
+    /// December asked one of the agents ([`agent_in`]): its name and how it is called.
+    #[serde(default)]
+    agent: Option<(String, String)>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -72,6 +75,13 @@ fn key_of(message: &str) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     message.trim().hash(&mut hasher);
     hasher.finish()
+}
+
+/// The agent a call's request is for: `mochi-ask` starts it with "(To the agent sy, SY.) ". Only at the very start.
+pub(crate) fn agent_in(message: &str) -> Option<(String, String)> {
+    let (name, shown) = message.trim_start().strip_prefix("(To the agent ")?.split_once(".) ")?.0.split_once(", ")?;
+    let plain = |s: &str| !s.is_empty() && s.len() <= 40 && s.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ' '));
+    (plain(name) && !name.contains(' ') && plain(shown)).then(|| (name.to_string(), shown.to_string()))
 }
 
 /// December's own words: the notes for Claude in front ("(Asked on a voice call; …)") are left out.
@@ -140,6 +150,7 @@ impl Board {
             updated_at: now,
             result: String::new(),
             key,
+            agent: agent_in(message),
         });
         // the oldest finished ones go; an open task is never forgotten
         while self.tasks.len() > KEEP {
@@ -189,6 +200,11 @@ impl Board {
     /// The task a request belongs to.
     pub(crate) fn title(&self, request_id: &str) -> Option<&str> {
         self.tasks.iter().rev().find(|t| t.request_id == request_id).map(|t| t.title.as_str())
+    }
+
+    /// The agent it was asked of.
+    pub(crate) fn agent(&self, request_id: &str) -> Option<(String, String)> {
+        self.tasks.iter().rev().find(|t| t.request_id == request_id)?.agent.clone()
     }
 
     /// Tasks running right now in a chat.
@@ -270,6 +286,11 @@ pub(crate) fn saw(event: &WebChannelEvent) {
 /// What the request was, in December's words.
 pub(crate) fn title(request_id: &str) -> Option<String> {
     with(|board| board.title(request_id).map(str::to_string))
+}
+
+/// The agent a request was asked of: (name, how it is called).
+pub(crate) fn agent(request_id: &str) -> Option<(String, String)> {
+    with(|board| board.agent(request_id))
 }
 
 /// Runs beside the chat's main turn: it needs a Claude session of its own.

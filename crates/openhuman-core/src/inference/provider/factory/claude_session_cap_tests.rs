@@ -251,3 +251,27 @@ async fn a_task_beside_the_main_turn_has_its_own_session() {
         assert_eq!(key(&out), Some(expected));
     }
 }
+
+#[tokio::test]
+async fn a_question_for_an_agent_on_a_call_runs_as_that_agent() {
+    use crate::security::approval::{ApprovalChatContext, APPROVAL_CHAT_CONTEXT};
+    use crate::web_chat::tasks::{accepted, Taken};
+    let (dir, mut cap) = setup(&[call(40_000)]);
+    let agents = dir.path().join("agents");
+    std::fs::create_dir_all(&agents).unwrap();
+    std::fs::write(agents.join("sy.md"), "---\nname: sy\nmodel: sonnet\n---\nYou are SY.\n").unwrap();
+    cap.agent_files = agents;
+    accepted("ask-sy", "mochi-ask", "thread-1", "(To the agent sy, SY.) why Kai?", Taken::Started);
+    accepted("ask-gone", "mochi-ask", "thread-1", "(To the agent gone, Gone.) why?", Taken::Started);
+    accepted("ask-mochi", "mochi-ask", "thread-1", "and the weather?", Taken::Started);
+    for (request_id, agent, expected) in [("ask-sy", Some("sy"), "thread-1~agent-sy"), ("ask-gone", None, "thread-1"), ("ask-mochi", None, "thread-1")] {
+        let chat = ApprovalChatContext {
+            thread_id: "thread-1".into(),
+            client_id: "mochi-ask".into(),
+            request_id: Some(request_id.into()),
+        };
+        let out = APPROVAL_CHAT_CONTEXT.scope(chat, async { cap.rekey(request(Some("thread-1"))) }).await;
+        assert_eq!(out.metadata.get("claude_agent").and_then(|a| a.as_str()), agent, "{request_id}");
+        assert_eq!(key(&out), Some(expected), "Mochi's own session goes on by itself");
+    }
+}

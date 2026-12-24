@@ -306,10 +306,29 @@ pub(crate) fn point(thread: &str, on: bool, now: Instant) {
     }
 }
 
+/// Reads what is pointed at.
+pub(crate) const THIS: &str = "mochi-now this";
+
+/// Told once in a call, when December first points at something: that they do, never what. It is not answered.
+pub(crate) const POINT_NOTE: &str = "(Server, only for you to know, not December speaking: say nothing about this. December has Mochi's page open \
+and their mouse is on something there. When they ask about \"this\", an error or what they see, run mochi-now this first: it reads what they \
+point at. Never say you can't see it, and don't ask for the camera or for them to read it out, before you have run it.)";
+
 /// "What is this?", "what does that error mean?", "why is it so high?" while something is pointed at.
 fn pointed_command(thread: &str, words: &str, now: Instant) -> Option<String> {
     if !POINTS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(t, at)| t == thread && now.duration_since(*at) < POINTS_FOR) {
         return None;
+    }
+    // "can't you see this error?" (24 Dec 18:13: answered with "I can't see your screen" right after the error was explained)
+    let sees = bare(words);
+    let sees = ["can't you ", "cannot you ", "don't you ", "do you ", "didn't you ", "couldn't you "].iter().find_map(|s| sees.strip_prefix(s)).unwrap_or(&sees);
+    if let Some(what) = sees.strip_prefix("see ").or_else(|| sees.strip_prefix("read ")) {
+        let w: Vec<&str> = what.split_whitespace().collect();
+        if w.len() <= 5 && (matches!(w[0], "this" | "that" | "these" | "those" | "it") || matches!(w[..], ["the", "error" | "message" | "warning" | "card" | "number"]))
+            && !w.iter().any(|x| matches!(*x, "movie" | "song" | "video" | "tonight" | "tomorrow" | "to"))
+        {
+            return Some(THIS.to_string());
+        }
     }
     let said = format!("{} ", bare(words)).replace("what's ", "what is ").replace("why's ", "why is ");
     // "so here in the screen I am seeing, what is this error about?" (24 Dec 13:55: it tried the camera instead)
@@ -324,7 +343,7 @@ fn pointed_command(thread: &str, words: &str, now: Instant) -> Option<String> {
         .iter().any(|start| said.starts_with(start));
     // "what is that song you told me about": more than a pointed finger
     let talk = w.iter().any(|x| matches!(*x, "you" | "we" | "he" | "she" | "they" | "yesterday" | "song" | "and" | "then"));
-    ((this && asks || it) && !talk && w.len() <= 12).then(|| "mochi-now this".to_string())
+    ((this && asks || it) && !talk && w.len() <= 12).then(|| THIS.to_string())
 }
 
 struct Asked {

@@ -285,6 +285,9 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     let mut said = crate::voice::phrases::Said::default();
     // the note, and what was found when the voice had already said something about it
     let (phrase_tx, mut phrase_rx) = tokio::sync::mpsc::channel::<(String, Option<String>)>(2);
+    // what December points at: the voice is told once that they point, and a question about it is looked up before the voice
+    // can guess ("I can't see your screen", 24 Dec 2026 18:13)
+    let (mut pointing, mut point_told, mut voice_on) = (false, false, false);
     // Mochi's browser questions to December, said on the call (2026-12-13): the ring's status, every 3 seconds
     let (ask_tx, mut ask_rx) = tokio::sync::mpsc::channel::<serde_json::Value>(4);
     let _ask_poll = (!dry_run).then(|| tokio::spawn(async move {
@@ -466,6 +469,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         Ok(ClientFrame::Interrupt) => sender.interrupt().await,
                         Ok(ClientFrame::Point { on }) => {
                             crate::voice::phrases::point(&thread_id, on, std::time::Instant::now());
+                            pointing = on;
                             Ok(())
                         }
                         Ok(ClientFrame::Table { on }) => {
@@ -601,6 +605,13 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                                 tracing::info!(session_id, "{LOG_PREFIX} December asked for all of it: the answer is read whole");
                             }
                         }
+                        if chat.thread_id == thread_id && matches!(chat.event.as_str(), "chat_done" | "chat_error")
+                            && chat.error_type.as_deref() != Some("cancelled")
+                        {
+                            if let Some((_, who)) = crate::web_chat::tasks::agent(&chat.request_id) {
+                                note = note.map(|n| super::truth::from_agent(&n, &who, chat.event == "chat_error"));
+                            }
+                        }
                         // what December typed goes to the voice too, so it can talk about it
                         if note.as_deref() == Some(TYPED_NOTE) {
                             let typed = crate::threads::store::blocking::get_messages(config.workspace_dir.clone(), thread_id.clone())
@@ -652,7 +663,10 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                 }
             }
             Some((note, found)) = phrase_rx.recv() => {
-                if found.is_some_and(|found| crate::voice::phrases::already_said(&found, &said.words())) {
+                if status_hold.on() {
+                    let _ = status_hold.checked(std::time::Instant::now());   // the guess was held back: this is the one answer
+                    let _ = sender.send_text(note).await;
+                } else if found.is_some_and(|found| crate::voice::phrases::already_said(&found, &said.words())) {
                     tracing::info!(session_id, "{LOG_PREFIX} looked up, and the voice had said it already: not said twice");
                 } else {
                     let _ = sender.send_text(note).await;
@@ -711,6 +725,13 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     opens_at = None;
                     tracing::info!(session_id, "{LOG_PREFIX} December is silent and something matters: Mochi speaks first");
                     let _ = sender.send_text(crate::voice::phrases::OPEN_NOTE.to_string()).await;
+                }
+                if pointing && !point_told && !voice_on && notes.idle(now) && !timing.words_coming(now)
+                    && !table.on && crate::agent::tinyagents::middleware::guest_on().is_none()
+                {
+                    point_told = true;
+                    tracing::info!(session_id, "{LOG_PREFIX} December points at something on the page: the voice knows that they do");
+                    let _ = sender.send(ClientCommand::Context(crate::voice::phrases::POINT_NOTE.to_string())).await;
                 }
                 if phrase_due.is_some() && said.speaking()
                     && crate::voice::phrases::waiting(&thread_id).is_some_and(|c| crate::voice::phrases::answers(&c))
@@ -828,6 +849,11 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     if let Some(record) = done.and_then(|i| timing.reply_done(i, std::time::Instant::now())) {
                         tracing::info!(session_id, ?record, "{LOG_PREFIX} timing");
                     }
+                }
+                match &event {
+                    LiveAgentEvent::Live(LiveEvent::Audio(_)) => voice_on = true,
+                    LiveAgentEvent::Live(LiveEvent::TurnComplete { .. } | LiveEvent::Interrupted) => voice_on = false,
+                    _ => {}
                 }
                 match &event {
                     LiveAgentEvent::Live(LiveEvent::Audio(_) | LiveEvent::ToolCall(_)) => {
@@ -961,6 +987,32 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         crate::voice::phrases::heard(&thread_id, text, std::time::Instant::now());
                         phrase_due = None; // still speaking
                     }
+                }
+                // a question about what they point at, and the voice speaks without having looked: its guess is held back and the
+                // server looks now, not after it has said it can't see
+                if voice_on && matches!(&event, LiveAgentEvent::Live(LiveEvent::Audio(_) | LiveEvent::InputTranscript { .. }))
+                    && crate::voice::phrases::waiting(&thread_id).as_deref() == Some(crate::voice::phrases::THIS)
+                    && crate::voice::phrases::take(&thread_id, std::time::Instant::now()).is_some()
+                {
+                    let now = std::time::Instant::now();
+                    phrase_due = None;
+                    let _ = nudges.drop_waiting();
+                    let _ = status_hold.start(true, true, now);
+                    let _ = sink.send(json_message(&ServerFrame::Interrupted)).await;
+                    tracing::info!(session_id, "{LOG_PREFIX} December asks about what they point at: looked up now, the guess is held back");
+                    crate::voice::phrases::ran(&thread_id, crate::voice::phrases::THIS, now);
+                    checks.tool_call("shell", crate::voice::phrases::THIS, now);
+                    if dry_run {
+                        tracing::info!(session_id, "{LOG_PREFIX} test call, not run: shell {}", serde_json::json!({ "command": crate::voice::phrases::THIS }));
+                    } else {
+                        crate::voice::words_log::write(&format!("[voice-live] tool shell: {} (run by the server)", crate::voice::phrases::THIS));
+                    }
+                    let tx = phrase_tx.clone();
+                    tokio::spawn(async move {
+                        let command = crate::voice::phrases::THIS;
+                        let ran = if dry_run { Ok("(a test call: not looked up)".to_string()) } else { crate::voice::phrases::run(command).await };
+                        let _ = tx.send((crate::voice::phrases::note(command, ran.as_deref().map_err(String::as_str)), None)).await;
+                    });
                 }
                 if matches!(&event, LiveAgentEvent::Live(LiveEvent::InputTranscript { text, .. } | LiveEvent::OutputTranscript { text, .. }) if !text.trim().is_empty()) {
                     opens_at = None;

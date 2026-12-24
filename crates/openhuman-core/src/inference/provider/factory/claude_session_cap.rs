@@ -226,7 +226,12 @@ impl SessionCap {
             metadata.insert("mochi_test_run".into(), labels.iter().any(|label| label == "test-run").into());
         }
         // a chat that belongs to one of Mochi's agents runs as that agent
-        let agent = self.agent_of(&thread);
+        // ...or this one request was asked of an agent on a call ("ask SY why…"): it runs as that agent, in a session of its own
+        let asked = turn_request().and_then(|id| crate::web_chat::tasks::agent(&id)).map(|(name, _)| name)
+            .filter(|name| valid_agent_name(name) && self.agent_files.join(format!("{name}.md")).is_file());
+        let own = self.agent_of(&thread);
+        let session_of = if own.is_none() { asked.as_ref().map(|name| format!("{thread}~agent-{name}")) } else { None };
+        let agent = own.or(asked);
         if let Some(agent) = agent.as_deref() {
             request.messages.retain(|m| !matches!(m, tinyinference_llm::Message::System(_)));
             request.messages.insert(0, tinyinference_llm::Message::system(self.agent_note(agent)));
@@ -242,6 +247,7 @@ impl SessionCap {
             }
         }
         // a task running beside the chat's main turn gets its own session: on the chat's, it would wait for that turn
+        let thread = session_of.unwrap_or(thread);
         let thread = match side_task() {
             Some(request_id) => format!("{thread}~side-{request_id}"),
             None => thread,
@@ -441,11 +447,12 @@ pub(crate) fn keep_recent(messages: &mut Vec<tinyinference_llm::Message>, keep: 
 
 /// The request id of the turn this call belongs to, when it runs beside the chat's main turn.
 fn side_task() -> Option<String> {
-    crate::security::approval::APPROVAL_CHAT_CONTEXT
-        .try_with(|chat| chat.request_id.clone())
-        .ok()
-        .flatten()
-        .filter(|request_id| crate::web_chat::tasks::is_parallel(request_id))
+    turn_request().filter(|request_id| crate::web_chat::tasks::is_parallel(request_id))
+}
+
+/// The request id of the turn this call belongs to.
+fn turn_request() -> Option<String> {
+    crate::security::approval::APPROVAL_CHAT_CONTEXT.try_with(|chat| chat.request_id.clone()).ok().flatten()
 }
 
 /// The provider's thread key for a chat's `generation`-th session.

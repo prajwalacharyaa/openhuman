@@ -66,3 +66,10 @@ fn a_short_guess_a_slow_check_and_the_voices_own_check() {
     hold.voice_checks();
     assert!(!hold.on() && !hold.checked(now), "one answer, not two");
 }
+
+#[test]
+fn an_agents_answer_is_said_as_theirs() {
+    let note = from_agent("(note)\n\nNo, I didn't.", "SY", false);
+    assert!(note.contains("\"SY says\"") && note.ends_with("No, I didn't."));
+    assert!(from_agent("(note: timed out)", "SY", true).contains("SY couldn't be reached"));
+}

@@ -121,3 +121,17 @@ fn a_side_task_stopped_without_an_error_event_is_stopped() {
     assert!(board.saw(&event("chat_cancelled", "b", ""), 2));
     assert_eq!((state(&board), board.running("t")), (State::Stopped, 0));
 }
+
+#[test]
+fn a_request_for_an_agent_is_marked() {
+    let ask = "(To the agent sy, SY.) (Asked on a voice call.) Did you do any research?";
+    assert_eq!(agent_in(ask), Some(("sy".into(), "SY".into())));
+    for no in ["Say (To the agent sy, SY.) now", "(To the agent ../x, X.) hi", "(To the agent sy) hi", "hello"] {
+        assert_eq!(agent_in(no), None, "{no}");
+    }
+    let mut board = Board::default();
+    board.accepted("a", "mochi-ask", "t", ask, Taken::Queued, 1);
+    board.accepted("a2", "mochi-ask", "t", ask, Taken::Started, 2);
+    assert_eq!(board.agent("a2").map(|(name, _)| name).as_deref(), Some("sy"));
+    assert_eq!(board.title("a2"), Some("Did you do any research?"));
+}

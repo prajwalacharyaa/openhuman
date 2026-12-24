@@ -55,6 +55,15 @@ pub(super) fn in_prompt_window(
     )
 }
 
+/// How long a request from a call waits for memory. Often it is there within a second (24 Dec 2026: of ten waits three did); the
+/// others took four to ten seconds, some only to end with nothing, while December waited on the line.
+const CALL_WAIT: std::time::Duration = std::time::Duration::from_millis(2_500);
+
+/// The longest a turn waits for its memory: short when December is waiting on a call, else the setting decides.
+pub(super) fn longest_wait(user_text: &str) -> std::time::Duration {
+    if user_text.trim_start().starts_with("(Asked on a voice call") { CALL_WAIT } else { std::time::Duration::from_secs(60) }
+}
+
 impl OpenHumanTurnPrelude {
     /// The config memory runs under: the session's own, else the
     /// workspace's on disk.
@@ -94,7 +103,9 @@ impl OpenHumanTurnPrelude {
         let thread_id = self.thread_id.clone()?;
         // a chat with one of Mochi's agents stays out of the shared memory: the agent keeps its own notes
         // (December, 2026-11-14), and Mochi's memory isn't recalled into it either
-        if crate::agent::agent_notes::thread_agent(&self.workspace_dir, &thread_id).is_some() {
+        if crate::agent::agent_notes::thread_agent(&self.workspace_dir, &thread_id).is_some()
+            || crate::web_chat::tasks::agent_in(&user_text).is_some()
+        {
             return None;
         }
         let config = self.memory_config().await?;
@@ -106,6 +117,7 @@ impl OpenHumanTurnPrelude {
             crate::memory::channels::record(&config.workspace_dir, &self.event_channel, &thread_id);
         }
         let user_index = hooks::user_turn_index(committed_turns);
+        let wait = longest_wait(&user_text);
         let (in_prompt_from, compacted) = in_prompt_window(history, committed_turns, current);
         self.mutable
             .lock()
@@ -114,7 +126,8 @@ impl OpenHumanTurnPrelude {
             identity: identity.clone(),
             user_index,
         });
-        let pack = hooks::pre_turn(
+        // the turn is still logged when the wait ends early: that runs in a task of its own
+        let pack = tokio::time::timeout(wait, hooks::pre_turn(
             &config,
             &identity,
             PreTurnInput {
@@ -128,8 +141,12 @@ impl OpenHumanTurnPrelude {
                     .as_ref()
                     .and_then(crate::memory::lifecycle::sender::channel_actor),
             },
-        )
-        .await;
+        ))
+        .await
+        .unwrap_or_else(|_| {
+            tracing::info!(%thread_id, "[session_host:memory] December waits on a call: memory took too long, going on without it");
+            None
+        });
         Some(Arc::new(MemoryTurn {
             config,
             identity,

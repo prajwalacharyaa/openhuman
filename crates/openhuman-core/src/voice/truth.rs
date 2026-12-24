@@ -147,6 +147,17 @@ pub(crate) fn status_note(result: &str) -> String {
              waiting for their approval unless this says so.)")
 }
 
+/// An answer one of the agents gave (December: "ask SY…"): it is said as theirs. Failed: December hears that, not an answer in
+/// their place (24 Dec 2026 18:10: "I can ask SY directly", and Mochi answered from SY's files without a word about it).
+pub(crate) fn from_agent(note: &str, who: &str, failed: bool) -> String {
+    if failed {
+        return format!("(Server note, not December speaking: {who} couldn't be reached, so there is no answer from {who}. Tell December \
+                        exactly that, in one short sentence, with the reason below if it helps. Never answer in {who}'s place.)\n{note}");
+    }
+    format!("(Server note, not December speaking: December asked {who}, and this is {who}'s own answer. Begin with \"{who} says\" and tell it \
+             as {who}'s, not as yours; here you do name who said it.)\n{note}")
+}
+
 /// The same note, saying which task it is: more than one was running.
 pub(crate) fn which_task(note: &str, title: &str, still_running: usize) -> String {
     format!("(Server note, not December speaking: this is about ONE of the things December asked for: \"{title}\". Name it \
