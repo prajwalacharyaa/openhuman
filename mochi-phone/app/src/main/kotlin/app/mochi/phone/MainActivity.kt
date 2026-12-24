@@ -131,7 +131,16 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         RingService.start(this)
+        CallCamera.screen(this, true)
         Mochi.forgetWakeWord(this) // the old Picovoice wake word is gone: its saved key and keyword file go too
+    }
+
+    override fun onPause() { super.onPause(); CallCamera.screen(this, false) }
+
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
+        @Suppress("DEPRECATION") super.onRequestPermissionsResult(code, permissions, results)
+        if (code == CallCamera.ASK) CallCamera.answered(this, results)
     }
 
     companion object {

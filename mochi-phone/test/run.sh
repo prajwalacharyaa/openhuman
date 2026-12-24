@@ -19,6 +19,7 @@ open MainActivity --es tab agents:samir; sleep 2; open MainActivity --es tab inb
 open MainActivity --es tab phone-settings; shot 03-settings
 adb shell input keyevent 4; shot 04-back 2
 adb shell input keyevent 4; sleep 2; adb shell input keyevent 4; shot 05-left 2
+open MainActivity --es tab doing; shot 05b-camera 6; adb shell input keyevent 3; sleep 2; shot 05c-camera-gone-home 1; open MainActivity --es tab now; sleep 2
 open MainActivity --es tab maps; shot 06-maps
 open MainActivity --es tab files; shot 07-files
 open MainActivity --es tab reminders; shot 08-reminders
@@ -33,6 +34,7 @@ want "a place opens on the page" '"to":"agents","path":"samir"'
 want "the inbox opens the alerts" '"to":"alerts"'
 want "looking for an update answers" '"id":1'
 want "the app lock without a screen lock answers" 'Set a screen lock'
+want "the page knows how tall the screen is" '"fullHeight":true'
 want "back asks the page first" '"back":true'
 want "the phone's dark mode reaches the page" '"dark":true'
 want "and its light one" '"dark":false'

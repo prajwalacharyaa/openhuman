@@ -103,8 +103,11 @@ class CallActivity : ComponentActivity(), Call.Listener {
     override fun onResume() {
         super.onResume()
         Call.listener = this
+        CallCamera.screen(this, true)
         if (Call.active) showControls()
     }
+
+    override fun onPause() { super.onPause(); CallCamera.screen(this, false) }
 
     override fun onDestroy() {
         if (Call.listener === this) Call.listener = null
@@ -146,6 +149,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
     @Deprecated("Deprecated in Java")
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         @Suppress("DEPRECATION") super.onRequestPermissionsResult(code, permissions, results)
+        if (code == CallCamera.ASK) return CallCamera.answered(this, results)
         if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
             answer()
         } else {
@@ -339,6 +343,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
                                 Call.muted = !Call.muted
                                 showControls()
                             }
+                            CallButton(Icons2.Camera, "Camera", "Camera: show Mochi something", c.field, c.ink) { CallCamera.toggle() }
                             // one tap, no speech recognition needed: Mochi hears nothing until unfrozen
                             // resting (a silence, nobody asked for it) wakes; a freeze December asked for unfreezes
                             val freezeLabel = when { Call.resting -> "Wake"; Call.frozen -> "Unfreeze"; else -> "Freeze" }
@@ -391,15 +396,15 @@ class CallActivity : ComponentActivity(), Call.Listener {
         }
     }
 
-    /** A round icon call button with its name under it (64 dp; [label] is what TalkBack says). */
+    /** A round icon call button with its name under it (60 dp, so five fit; [label] is what TalkBack says). */
     @Composable
     private fun CallButton(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, label: String, bg: Color,
                            fg: Color, onClick: () -> Unit) {
         val c = LocalMochi.current
-        Column(Modifier.widthIn(min = 72.dp).clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button, onClick = onClick)
+        Column(Modifier.widthIn(min = 64.dp).clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = label }.padding(vertical = Space.xs),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(64.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(60.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
                 LineIcon(icon, fg, 28.dp)
             }
             Text(name, style = Type.small, color = c.muted, modifier = Modifier.padding(top = 6.dp))

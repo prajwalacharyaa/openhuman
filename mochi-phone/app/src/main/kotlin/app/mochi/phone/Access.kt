@@ -50,6 +50,7 @@ object Access {
             { if (Build.VERSION.SDK_INT >= 33) ask(it, Manifest.permission.POST_NOTIFICATIONS) else
                 open(it, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, it.packageName)) }),
         permission("mic", CALLS, "Microphone", "To hear you on a call", Manifest.permission.RECORD_AUDIO, true),
+        permission("camera", CALLS, "Camera", "On a call, to show Mochi something. It sees only when you let it look", Manifest.permission.CAMERA),
         Item("fullscreen", CALLS, "Full-screen calls", "A call shows on the locked screen", true,
             { Build.VERSION.SDK_INT < 34 || it.getSystemService(NotificationManager::class.java).canUseFullScreenIntent() },
             { if (Build.VERSION.SDK_INT >= 34) open(it, Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, app(it))) }),

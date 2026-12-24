@@ -13,7 +13,7 @@ name: Mochi phone
 
 on:
   push:
-    branches: [tiny]
+    branches: [tiny, "phone-try-*"]
     tags: ["phone-v*"]
     paths: ["mochi-phone/**", ".github/workflows/mochi-phone.yml"]
   workflow_dispatch:
@@ -138,7 +138,7 @@ jobs:
           disable-animations: true
           script: mochi-phone/test/run.sh "$PWD/apk/mochi-dev.apk"
       - name: Keep the pictures
-        if: always()
+        if: always() && github.ref_name == 'tiny'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

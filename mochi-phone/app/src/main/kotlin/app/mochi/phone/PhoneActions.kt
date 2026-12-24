@@ -125,6 +125,8 @@ object PhoneActions {
             // "clear the inbox" (asked 2026-11-16 and Mochi couldn't): the app's Inbox of Mochi's notices
             "inbox.clear" -> { val n = Mochi.inbox(c).size; Mochi.clearInbox(c); MochiWidget.update(c, force = true)
                 ok(if (n == 0) "the inbox was already empty" else "cleared $n notice${if (n == 1) "" else "s"} from the inbox") }
+            // "look at this" / "close the camera": the call's camera sheet (CallCamera)
+            "camera.open", "camera.look", "camera.close" -> CallCamera.ask(action).let { if (it.isEmpty()) ok(action) else fail(it) }
             "book.show" -> BookView.show(c)
             "book.close" -> BookView.close()
             else -> fail("unknown action $action")

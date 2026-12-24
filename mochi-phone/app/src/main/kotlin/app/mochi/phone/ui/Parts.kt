@@ -99,6 +99,12 @@ object Icons2 {
         moveTo(4f, 9f); horizontalLineTo(8f); lineTo(13f, 5f); verticalLineTo(19f); lineTo(8f, 15f); horizontalLineTo(4f); close()
         moveTo(16f, 9f); lineTo(22f, 15f); moveTo(22f, 9f); lineTo(16f, 15f)
     }
+    val Camera = line("camera") {
+        moveTo(4f, 8f); horizontalLineTo(7f); lineTo(9f, 5.5f); horizontalLineTo(15f); lineTo(17f, 8f); horizontalLineTo(20f)
+        arcTo(1f, 1f, 0f, false, true, 21f, 9f); verticalLineTo(18f); arcTo(1f, 1f, 0f, false, true, 20f, 19f); horizontalLineTo(4f)
+        arcTo(1f, 1f, 0f, false, true, 3f, 18f); verticalLineTo(9f); arcTo(1f, 1f, 0f, false, true, 4f, 8f); close()
+        moveTo(15.5f, 13f); arcTo(3.5f, 3.5f, 0f, false, true, 8.5f, 13f); arcTo(3.5f, 3.5f, 0f, false, true, 15.5f, 13f); close()
+    }
     val Snow = line("snow") {
         moveTo(12f, 3f); verticalLineTo(21f); moveTo(4.2f, 7.5f); lineTo(19.8f, 16.5f); moveTo(19.8f, 7.5f); lineTo(4.2f, 16.5f)
         moveTo(9.5f, 4.5f); lineTo(12f, 6.5f); lineTo(14.5f, 4.5f); moveTo(9.5f, 19.5f); lineTo(12f, 17.5f); lineTo(14.5f, 19.5f)

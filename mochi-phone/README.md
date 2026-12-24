@@ -79,3 +79,5 @@ Plain Android APIs plus OkHttp; no other libraries.
 | `MainActivity.kt`, `Shell.kt` | the main screen: Mochi's web page in its phone form, what the phone does for it, and the screen for when the server can't be reached |
 | `Access.kt` | every access Mochi can use on the phone: on or off, what for, and the Android screen that turns it on |
 | `Receivers.kt` | Decline button, start after reboot |
+
+**The camera on a call** (`CallCamera.kt`, 24 Dec 2026): the Camera button on the page's call card and on the call screen, or "look at this", opens a sheet from below with the back camera. Mochi sees nothing until December presses "Let Mochi look" (or said "look at this"): then one small picture a second goes to the voice, never stored. It closes with the call and when the app leaves the screen.

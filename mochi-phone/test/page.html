@@ -3,9 +3,11 @@
 <body style="margin:0;font:20px sans-serif;background:#d8ecec"><h1 id=h>no phone</h1><pre id=p style="white-space:pre-wrap;font-size:13px"></pre><div style="position:fixed;bottom:0;left:0;right:0;background:#f1faf9;padding:20px">bottom bar</div>
 <script>
 const log = (x) => fetch("/log", { method: "POST", body: JSON.stringify(x) }), post = (x) => MochiApp.postMessage(JSON.stringify(x));
+const tall = document.body.appendChild(document.createElement("div")); tall.style.cssText = "position:absolute;top:0;width:1px;height:100vh";
+setTimeout(() => log({ fullHeight: tall.offsetHeight >= innerHeight - 2, vh: tall.offsetHeight, h: innerHeight }), 2500);      // 0 when the app gives the page no height
 log({ dark: matchMedia("(prefers-color-scheme: dark)").matches, bridge: !!window.MochiApp, w: innerWidth });
 if (window.MochiApp) {
-  MochiApp.onmessage = (e) => { const m = JSON.parse(e.data); log({ got: m }); if (m.phone) { h.textContent = "phone " + m.phone.version; p.textContent = m.phone.access.map((a) => (a.on ? "on  " : "off ") + a.name).join("\n"); } if (m.go) { h.textContent = "go " + m.go.to + "/" + m.go.path; } };
+  MochiApp.onmessage = (e) => { const m = JSON.parse(e.data); log({ got: m }); if (m.phone) { h.textContent = "phone " + m.phone.version; p.textContent = m.phone.access.map((a) => (a.on ? "on  " : "off ") + a.name).join("\n"); } if (m.go) { h.textContent = "go " + m.go.to + "/" + m.go.path; if (m.go.to === "live") post({ do: "camera" }); } };
   post({ do: "hello" });
   post({ do: "theme", auto: false, ground: "#D8ECEC", sheet: "#F1FAF9", ink: "#0C2427", muted: "#43595B", line: "#B9D2D2", mine: "#A81259", onMine: "#FFFFFF", fail: "#A3260F", live: "#A6DAD8" });
   setTimeout(() => { post({ do: "look", id: 1 }); post({ do: "lock", on: true, id: 2 }); post({ do: "nonsense" }); }, 1500);

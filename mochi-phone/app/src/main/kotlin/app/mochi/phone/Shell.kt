@@ -93,6 +93,9 @@ object Shell {
 
     @SuppressLint("SetJavaScriptEnabled")
     fun view(a: Activity): WebView = WebView(a).apply {
+        // a page in a view "as tall as its content" gets a screen height of nothing (100vh): the notifications and the call
+        // strip shrank to a line (phone-v143, 2026-12-24)
+        layoutParams = android.view.ViewGroup.LayoutParams(-1, -1)
         val host = Mochi.host(a)
         val home = origin(host)
         settings.javaScriptEnabled = true
@@ -198,6 +201,7 @@ object Shell {
             }
             "text" -> m.optString("text").trim().take(4000).let { if (it.isNotEmpty()) Call.typed(it) }
             "point" -> Call.point(m.optBoolean("on"))
+            "camera" -> CallCamera.toggle()
             "callscreen" -> if (Call.active) a.startActivity(Intent(a, CallActivity::class.java))
             "open" -> open?.invoke(m.optString("screen"), m.optString("arg"))
             "access" -> Access.turnOn(a, m.optString("what"))
@@ -257,7 +261,7 @@ object Shell {
                     Call.status.contains("connect", true) || Call.status.startsWith("Checking") -> Call.status; else -> "" })
                 .put("speaking", Call.talking()).put("busy", false).put("muted", Call.muted || Call.frozen)
                 .put("sound", when { Call.silent -> "Text only"; Call.speaker -> "Speaker"; else -> "Earpiece" })
-                .put("turn", mine).put("me", said.getOrNull(mine)?.text ?: "")
+                .put("camera", CallCamera.open).put("turn", mine).put("me", said.getOrNull(mine)?.text ?: "")
                 .put("it", if (last != null && last.role != "user") last.text else "")
         }
         val why = Call.endReason

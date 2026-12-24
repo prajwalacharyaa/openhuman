@@ -98,6 +98,7 @@ object Call {
     /** The chat this call is in (the chat screen shows Silent there instead of Call). */
     val thread: String? get() = threadId
     @Volatile private var sentBytes = 0L
+    @Volatile private var frameBytes = 0L // camera pictures: they share the line, but aren't sound
     @Volatile private var heardBytes = 0L
     @Volatile private var outRate = 24_000
 
@@ -234,7 +235,7 @@ object Call {
             val now = System.currentTimeMillis()
             val justSwitched = now - networkChangedAt in 2_000L..15_000L
             // what has actually gone out: everything handed to the socket minus what still waits
-            val out = sentBytes - waiting
+            val out = sentBytes + frameBytes - waiting
             if (out != lastOut || waiting == 0L) movedAt = now
             lastOut = out
             val stoppedFor = now - movedAt
@@ -294,7 +295,7 @@ object Call {
         call = mochiCall
         startedAt = java.time.Instant.now()
         startedAtMs = System.currentTimeMillis()
-        sentBytes = 0
+        sentBytes = 0; frameBytes = 0
         heardBytes = 0
         lastSpoke = System.currentTimeMillis()
         userSpokeAt = lastSpoke
@@ -401,6 +402,13 @@ object Call {
 
     /** Words December wrote on the page during a call, or what they point at there ("what is this?" then means it). */
     fun typed(text: String) { if (active) note(text) }
+    /** A camera picture for the voice ([CallCamera], only while Mochi may look): skipped while the line is still sending. */
+    fun frame(jpegB64: String) {
+        val socket = ws ?: return
+        if (!active || !answered || frozen || reconnecting || switching || socket.queueSize() > 16_000L) return
+        val m = JSONObject().put("type", "video").put("mime", "image/jpeg").put("data", jpegB64).toString()
+        if (socket.send(m)) frameBytes += m.length // [lineWatch] counts everything that went out
+    }
     fun point(on: Boolean) { ws?.send(JSONObject().put("type", "point").put("on", on).toString()) }
 
     /** Ends the call after a goodnight: a few words from the voice, then hang up and lock the screen when allowed. */
@@ -478,6 +486,7 @@ object Call {
                 }
             }.start()
         }
+        CallCamera.close() // it never stays on after a call
         app.stopService(Intent(app, CallService::class.java))
         main.post { listener?.onEnded(); MochiWidget.update(app, force = true) }
     }
