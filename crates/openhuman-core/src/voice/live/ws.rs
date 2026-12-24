@@ -282,7 +282,9 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     let mut forced = ForcedHandOn::default();
     // a phone sentence the voice did nothing with: the engine runs its command itself (voice/phrases.rs)
     let mut phrase_due: Option<std::time::Instant> = None;
-    let (phrase_tx, mut phrase_rx) = tokio::sync::mpsc::channel::<String>(2);
+    let mut said = crate::voice::phrases::Said::default();
+    // the note, and what was found when the voice had already said something about it
+    let (phrase_tx, mut phrase_rx) = tokio::sync::mpsc::channel::<(String, Option<String>)>(2);
     // Mochi's browser questions to December, said on the call (2026-12-13): the ring's status, every 3 seconds
     let (ask_tx, mut ask_rx) = tokio::sync::mpsc::channel::<serde_json::Value>(4);
     let _ask_poll = (!dry_run).then(|| tokio::spawn(async move {
@@ -649,8 +651,12 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     let _ = sender.send_text(note).await;
                 }
             }
-            Some(note) = phrase_rx.recv() => {
-                let _ = sender.send_text(note).await;
+            Some((note, found)) = phrase_rx.recv() => {
+                if found.is_some_and(|found| crate::voice::phrases::already_said(&found, &said.words())) {
+                    tracing::info!(session_id, "{LOG_PREFIX} looked up, and the voice had said it already: not said twice");
+                } else {
+                    let _ = sender.send_text(note).await;
+                }
             }
             Some(result) = status_rx.recv() => {
                 let now = std::time::Instant::now();
@@ -706,6 +712,11 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     tracing::info!(session_id, "{LOG_PREFIX} December is silent and something matters: Mochi speaks first");
                     let _ = sender.send_text(crate::voice::phrases::OPEN_NOTE.to_string()).await;
                 }
+                if phrase_due.is_some() && said.speaking()
+                    && crate::voice::phrases::waiting(&thread_id).is_some_and(|c| crate::voice::phrases::answers(&c))
+                {
+                    phrase_due = None; // it is answering: looked at when the turn is over
+                }
                 if phrase_due.is_some_and(|at| std::time::Instant::now() >= at) {
                     phrase_due = None;
                     if let Some(command) = crate::voice::phrases::take(&thread_id, std::time::Instant::now()) {
@@ -721,7 +732,8 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                             tokio::spawn(async move {
                                 let ran = crate::voice::phrases::run(&command).await;
                                 let note = crate::voice::phrases::note(&command, ran.as_deref().map_err(String::as_str));
-                                let _ = tx.send(note).await;
+                                let found = ran.ok().filter(|_| crate::voice::phrases::answers(&command));
+                                let _ = tx.send((note, found)).await;
                             });
                         }
                     }
@@ -934,6 +946,12 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         }
                     }
                     LiveAgentEvent::Live(LiveEvent::InputTranscript { .. } | LiveEvent::TurnComplete { .. }) => quiet.end(),
+                    _ => {}
+                }
+                match &event {
+                    LiveAgentEvent::Live(LiveEvent::InputTranscript { text, is_final: false }) if !text.trim().is_empty() => said.december(),
+                    LiveAgentEvent::Live(LiveEvent::OutputTranscript { text, is_final }) if super::persist::is_speech(text) => said.mochi(text, *is_final),
+                    LiveAgentEvent::Live(LiveEvent::TurnComplete { .. } | LiveEvent::Interrupted) => said.turn_over(),
                     _ => {}
                 }
                 // a sentence that is a phone command: not with a guest on the phone, nor from the others at a table

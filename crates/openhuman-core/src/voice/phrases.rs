@@ -180,6 +180,83 @@ pub(crate) fn ran(thread: &str, command: &str, now: Instant) {
     if step {
         walk.push((thread.to_string(), now));
     }
+    drop(walk);
+    if answers(command) {
+        // the voice was quicker than its transcript: December's words come after the lookup they asked for, and must not
+        // ask for it again (24 Dec 2026 13:54: "do I have any decisions to make?" was answered twice)
+        let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
+        if !asked.iter().any(|a| a.thread == thread && (a.ran.is_none() || a.command == command)) {
+            asked.retain(|a| a.thread != thread);
+            asked.push(Asked { thread: thread.to_string(), command: command.to_string(), ran: Some(now), own: true });
+        }
+    }
+}
+
+/// What the voice has said since December's last words. When it answered a question without the lookup it means, the
+/// server looks it up and speaks only if the voice missed it or had it wrong (24 Dec 2026 14:09: every answer came twice).
+#[derive(Default)]
+pub(crate) struct Said {
+    whole: String,
+    now: String,
+    over: bool,
+}
+
+impl Said {
+    /// December's words. The final ones come after the voice's answer, so only a finished turn makes them a new request.
+    pub(crate) fn december(&mut self) {
+        if std::mem::take(&mut self.over) {
+            self.whole.clear();
+            self.now.clear();
+        }
+    }
+
+    pub(crate) fn mochi(&mut self, text: &str, last: bool) {
+        self.now = text.to_string();
+        if last {
+            self.whole.push(' ');
+            self.whole.push_str(&std::mem::take(&mut self.now));
+        }
+    }
+
+    pub(crate) fn turn_over(&mut self) {
+        let now = std::mem::take(&mut self.now);
+        self.whole.push(' ');
+        self.whole.push_str(&now);
+        self.over = true;
+    }
+
+    /// Still answering: what is missing can only be judged at the end.
+    pub(crate) fn speaking(&self) -> bool {
+        !self.over && !(self.whole.trim().is_empty() && self.now.trim().is_empty())
+    }
+
+    pub(crate) fn words(&self) -> String {
+        format!("{} {}", self.whole, self.now).trim().to_string()
+    }
+}
+
+/// Whether what the voice `said` already is what the server `found`: most of its own words that carry something are in it.
+pub(crate) fn already_said(found: &str, said: &str) -> bool {
+    const EMPTY: &[&str] = &["about", "after", "also", "another", "are", "everything", "first", "have", "just", "more", "other", "others", "regarding", "right",
+        "second", "should", "some", "that", "them", "there", "these", "they", "this", "today", "whether", "which", "will", "with", "would", "your", "you've", "you"];
+    let none = |text: &str| format!(" {} ", bare(text)).replace(" nothing else ", " ").split(' ').any(|w| matches!(w, "nothing" | "none")) || bare(text).contains("no decisions");
+    fn stems(text: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for w in text.to_lowercase().replace('\u{2019}', "'").split(|c: char| !c.is_alphanumeric() && c != '\'') {
+            let w = w.trim_end_matches("'s");
+            if (w.chars().count() >= 4 || w.chars().any(|c| c.is_ascii_digit())) && !EMPTY.contains(&w) {
+                let stem: String = w.chars().take(4).collect();
+                if !out.contains(&stem) {
+                    out.push(stem);
+                }
+            }
+        }
+        out
+    }
+    let (theirs, ours) = (stems(found), stems(said));
+    let same = ours.iter().filter(|w| theirs.contains(w)).count();
+    let first = found.split("Detail:").next().unwrap_or(found);
+    none(first) == none(said) && same >= 3.min(theirs.len()).max(1) && same * 2 >= ours.len()
 }
 
 fn walk_command(thread: &str, words: &str, now: Instant) -> Option<String> {
@@ -216,6 +293,10 @@ fn pointed_command(thread: &str, words: &str, now: Instant) -> Option<String> {
         return None;
     }
     let said = format!("{} ", bare(words)).replace("what's ", "what is ").replace("why's ", "why is ");
+    // "so here in the screen I am seeing, what is this error about?" (24 Dec 13:55: it tried the camera instead)
+    let said = ["what is this ", "what is that ", "what does this ", "what does that "].iter().filter_map(|q| said.find(&format!(" {q}"))).min()
+        .filter(|_| ["screen", "page", "seeing", "see", "looking", "here"].iter().any(|w| said.split(' ').any(|x| x == *w)))
+        .map_or(said.clone(), |at| said[at + 1..].to_string());
     let w: Vec<&str> = said.split_whitespace().collect();
     let this = w.iter().any(|x| matches!(*x, "this" | "that" | "these" | "those"));
     let it = said.starts_with("what is it ") || said.starts_with("what does it mean ") || said.starts_with("explain it ") || said.starts_with("why is it ");
@@ -232,6 +313,8 @@ struct Asked {
     command: String,
     /// When its command ran.
     ran: Option<Instant>,
+    /// The voice looked it up by itself, before December's words were there: it may look up more in the same breath.
+    own: bool,
 }
 
 static ASKED: std::sync::Mutex<Vec<Asked>> = std::sync::Mutex::new(Vec::new());
@@ -254,7 +337,7 @@ pub(crate) fn heard(thread: &str, words: &str, now: Instant) {
     }
     asked.retain(|a| a.thread != thread);
     if let Some(command) = command {
-        asked.push(Asked { thread: thread.to_string(), command, ran: None });
+        asked.push(Asked { thread: thread.to_string(), command, ran: None, own: false });
     }
 }
 
@@ -287,7 +370,7 @@ pub(crate) fn take(thread: &str, now: Instant) -> Option<String> {
 /// The command that just ran for December's sentence: anything else the voice tries in that turn wasn't asked for.
 pub(crate) fn just_ran(thread: &str, now: Instant) -> Option<String> {
     ASKED.lock().unwrap_or_else(|e| e.into_inner()).iter()
-        .find(|a| a.thread == thread && a.ran.is_some_and(|at| now.duration_since(at) < SAME)).map(|a| a.command.clone())
+        .find(|a| a.thread == thread && !a.own && a.ran.is_some_and(|at| now.duration_since(at) < SAME)).map(|a| a.command.clone())
 }
 
 /// Runs a phrase's command: what it printed, or why it failed.

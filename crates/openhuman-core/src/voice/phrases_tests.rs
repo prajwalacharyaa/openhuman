@@ -193,3 +193,79 @@ fn a_log_or_an_idea_that_needs_thinking_goes_to_claude() {
         assert_eq!(command_for(said), None, "{said}");
     }
 }
+
+#[test]
+fn a_lookup_quicker_than_the_transcript_is_not_run_again() {
+    // 24 Dec 2026 13:54: the voice ran it before December's words came, then the server ran it too
+    let (call, t) = ("phrases-quick", Instant::now());
+    ran(call, "mochi-now decisions", t);
+    heard(call, "Okay, do I have any decisions to make?", t + Duration::from_millis(300));
+    assert_eq!(waiting(call), None);
+    heard_final(call, "Okay, do I have any decisions to make?", t + Duration::from_secs(12));
+    assert_eq!(waiting(call), None, "the final words come after the answer");
+    heard(call, "Do I have any decisions to make?", t + Duration::from_secs(40));
+    assert_eq!(waiting(call).as_deref(), Some("mochi-now decisions"), "asked again is a new request");
+    clear(call);
+    heard(call, "What is waiting", t);
+    ran(call, "mochi-now server", t);
+    assert_eq!(waiting(call).as_deref(), Some("mochi-now decisions"), "another lookup doesn't answer it");
+    clear(call);
+    ran(call, "mochi-now about samir", t);
+    assert_eq!(just_ran(call, t), None, "two lookups in one breath are both run");
+    clear(call);
+    heard(call, "What is waiting", t);
+    take(call, t);
+    assert!(just_ran(call, t).is_some(), "a sentence the server knows still gets one lookup only");
+    clear(call);
+}
+
+const FOUND: &str = "In short: two things wait for your decision. The first: New job for Mochi: Daily server health check. Others: Samir has 2 ideas \
+for MNBBL: sell 133 if it goes above 344.0; sell 333 if it goes below 310. Detail: Mochi would look at the server every morning.";
+
+#[test]
+fn an_answer_already_said_is_not_said_again() {
+    for said in [
+        "You have two decisions waiting for you today: whether I should start daily server health checks, and Samir's new ideas for MNBBL. Everything else is running smoothly.",
+        "Two decisions wait: the daily server health check, and Samir's ideas for MNBBL. Nothing else is urgent.",
+        "The first decision is about whether I should run daily server health checks, and the second is regarding Samir's ideas for your MNBBL shares.",
+        "You've got two decisions waiting. First is whether I should do daily server health checks, and the other is Samir's ideas for your MNBBL shares.",
+    ] {
+        assert!(already_said(FOUND, said), "{said}");
+    }
+    assert!(already_said("Nothing waits for your decision.", "Nothing is waiting for your decision."));
+}
+
+#[test]
+fn a_wrong_or_empty_answer_is_put_right() {
+    for said in ["", "Let me check.", "I don't have a tool for that.", "You have three pull requests open on GitHub, and the login page needs a review.",
+        "Nothing is waiting for your decision.", "There are no decisions to make."] {
+        assert!(!already_said(FOUND, said), "{said}");
+    }
+    assert!(!already_said("Nothing waits for your decision.", "Two decisions are waiting for you."));
+}
+
+#[test]
+fn what_was_said_belongs_to_the_last_question() {
+    let mut said = Said::default();
+    said.december();
+    assert!(!said.speaking());
+    said.mochi("You have two", false);
+    said.mochi("You have two decisions", false);
+    assert!(said.speaking());
+    said.december(); // the turn's final words, after the answer began
+    said.mochi("You have two decisions waiting.", true);
+    said.turn_over();
+    assert!(!said.speaking());
+    assert_eq!(said.words(), "You have two decisions waiting.");
+    said.december();
+    assert_eq!(said.words(), "");
+}
+
+#[test]
+fn a_question_about_the_screen_after_other_words() {
+    let (call, t) = ("phrases-screen", Instant::now());
+    point(call, true, t);
+    heard(call, "So here in the screen I am seeing what is this error about?", t);
+    assert_eq!(waiting(call).as_deref(), Some("mochi-now this"));
+    clear(call);
+}
