@@ -206,6 +206,12 @@ fn a_lookup_quicker_than_the_transcript_is_not_run_again() {
     heard(call, "Do I have any decisions to make?", t + Duration::from_secs(40));
     assert_eq!(waiting(call).as_deref(), Some("mochi-now decisions"), "asked again is a new request");
     clear(call);
+    let later = t + Duration::from_secs(300);
+    ran(call, "mochi-now decisions", t);
+    ran(call, "mochi-now decisions", later);
+    heard(call, "Do I have any decisions to make?", later + Duration::from_secs(1));
+    assert_eq!(waiting(call), None, "asked again minutes later: once too");
+    clear(call);
     heard(call, "What is waiting", t);
     ran(call, "mochi-now server", t);
     assert_eq!(waiting(call).as_deref(), Some("mochi-now decisions"), "another lookup doesn't answer it");

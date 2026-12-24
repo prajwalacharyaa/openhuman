@@ -185,7 +185,10 @@ pub(crate) fn ran(thread: &str, command: &str, now: Instant) {
         // the voice was quicker than its transcript: December's words come after the lookup they asked for, and must not
         // ask for it again (24 Dec 2026 13:54: "do I have any decisions to make?" was answered twice)
         let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
-        if !asked.iter().any(|a| a.thread == thread && (a.ran.is_none() || a.command == command)) {
+        if let Some(again) = asked.iter_mut().find(|a| a.thread == thread && a.command == command && a.ran.is_some()) {
+            again.own |= again.ran != Some(now);
+            again.ran = Some(now);
+        } else if !asked.iter().any(|a| a.thread == thread && a.ran.is_none()) {
             asked.retain(|a| a.thread != thread);
             asked.push(Asked { thread: thread.to_string(), command: command.to_string(), ran: Some(now), own: true });
         }
