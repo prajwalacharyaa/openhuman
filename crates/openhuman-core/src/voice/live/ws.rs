@@ -464,6 +464,20 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                             if crate::agent::tinyagents::middleware::guest_on().is_none() {
                                 crate::voice::phrases::heard(&thread_id, &text, std::time::Instant::now());
                             }
+                            // typed words count like spoken ones: the checks saw only speech, so "plan my day" typed into a call (and
+                            // every practice call, which types) had no reminder behind it (25 Dec 2026)
+                            if std::mem::take(&mut heard_ended) {
+                                heard.clear();
+                            }
+                            heard.push(' ');
+                            heard.push_str(&text);
+                            forced.december_said(&text);
+                            crate::voice::spoke::browser_asked(&thread_id, super::handoff::asks_browser(&heard).then_some(heard.as_str()));
+                            let _ = nudges.drop_waiting();
+                            let now = std::time::Instant::now();
+                            if let Some(nudge) = checks.on_event(HandoffEvent::UserSaid(&text), now) {
+                                nudges.hold(nudge, now);
+                            }
                             sender.send_text(text).await
                         }
                         Ok(ClientFrame::Interrupt) => sender.interrupt().await,
