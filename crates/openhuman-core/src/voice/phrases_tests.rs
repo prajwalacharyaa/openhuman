@@ -81,6 +81,8 @@ fn questions_go_to_what_the_server_knows() {
         ("Any decisions for me?", "mochi-now decisions"),
         ("Is there anything important?", "mochi-now attention"),
         ("Show me around.", "mochi-now tour"),
+        ("Is there anything I need to know?", "mochi-now attention"),
+        ("So, what is this decision about?", "mochi-now why"),
         ("What changed today?", "mochi-now tour"),
         ("Put me back where I was.", "mochi-now back"),
         ("Bring the UI back", "mochi-now back"),

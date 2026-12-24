@@ -394,6 +394,15 @@ pub(crate) async fn start(
         }
     });
 
+    // the facts of this moment (the hour, how long December has been at it, what runs, what waits); not for a guest's ears
+    let moment = tokio::spawn(async move {
+        if crate::agent::tinyagents::middleware::guest_on().is_some() {
+            return String::new();
+        }
+        tokio::time::timeout(std::time::Duration::from_secs(4), crate::voice::phrases::run("mochi-now moment")).await
+            .ok().and_then(Result::ok).unwrap_or_default()
+    });
+
     let mut host = OpenHumanSessionHost::from_config_for_agent(&config, LIVE_AGENT_ID)
         .map_err(|e| LiveVoiceError::internal(format!("agent build failed: {e}")))?;
     host.set_event_context(format!("voice_live_{session_id}"), "voice");
@@ -454,6 +463,11 @@ pub(crate) async fn start(
         tracing::info!(session_id, lines = matters.lines().count(), "[voice-live] something matters now: the call opens with it");
         prompt.push_str("\n\n");
         prompt.push_str(&crate::voice::phrases::opening_block(&matters));
+    }
+    let moment = moment.await.unwrap_or_default();
+    if !moment.is_empty() {
+        prompt.push_str("\n\nRight now, as the call starts (the server's facts): ");
+        prompt.push_str(&moment);
     }
     let mut live = providers::live_config(&config, &provider, &prompt, request.input_sample_rate);
     if let Some(voice) = agent.as_ref().and_then(|a| a.voice.clone()) {

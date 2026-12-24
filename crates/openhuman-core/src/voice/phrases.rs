@@ -69,10 +69,13 @@ fn question_for(said: &str) -> Option<String> {
         | "bring the ui back" | "put the ui back" | "bring the page back" | "put the page back" => return Some("mochi-now back".into()),
         "what needs me" | "what needs my attention" | "does anything need me" | "does anything need my attention"
         | "is there anything important" | "anything important" | "is anything important" | "is something important"
+        | "is there anything i need to know" | "anything i need to know" | "is there anything i should know" | "anything i should know"
         | "is anything urgent" | "is there anything urgent" | "anything urgent" | "what did i miss" | "did i miss anything" => return Some("mochi-now attention".into()),
         // "for me" is gone already (`bare`)
         "what is waiting" | "what is waiting on me" | "what waits" | "is anything waiting" | "anything waiting" | "is there anything waiting"
         | "is something waiting" => return Some("mochi-now decisions".into()),
+        "what is this decision about" | "what is that decision about" | "tell me about this decision" | "tell me more about this decision"
+        | "explain this decision" | "explain that decision" | "why this decision" => return Some("mochi-now why".into()),
         _ => {}
     }
     let words: Vec<&str> = s.split(' ').collect();
@@ -118,7 +121,7 @@ fn bare(words: &str) -> String {
     let mut w: Vec<&str> = clean.split_whitespace().collect();
     loop {
         let before = w.len();
-        for start in [&["can", "you"][..], &["could", "you"], &["hey"], &["ok"], &["okay"], &["mochi"], &["please"], &["now"], &["just"]] {
+        for start in [&["can", "you"][..], &["could", "you"], &["hey"], &["ok"], &["okay"], &["mochi"], &["please"], &["now"], &["just"], &["so"], &["and"]] {
             if w.starts_with(start) {
                 w.drain(..start.len());
             }
@@ -176,7 +179,7 @@ fn walk_command(thread: &str, words: &str, now: Instant) -> Option<String> {
     }
     let command = match bare(words).as_str() {
         "next" | "next one" | "the next one" | "next decision" | "the next decision" | "go to the next one" | "go on" | "what's next" | "what is next"
-        | "and the next one" | "next please" => "mochi-now next",
+        | "next please" => "mochi-now next",
         "later" | "leave it for later" | "leave it" | "skip" | "skip it" | "skip this" | "skip this one" | "not" /* "not now", `bare` */ | "do it later" | "i'll do it later"
         | "leave that for later" | "remind me later" | "maybe later" => "mochi-now later",
         "why" | "but why" | "why is that" | "why so" | "tell me why" | "what's the reason" | "what is the reason" | "tell me more" | "explain it"
