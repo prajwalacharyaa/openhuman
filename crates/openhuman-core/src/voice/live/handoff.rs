@@ -1337,6 +1337,11 @@ impl NudgeDelay {
         self.waiting = Some((nudge, now + NUDGE_WAIT));
     }
 
+    /// Whether the plan December asked for still has to be handed on after `command`: a look at the calendar isn't it.
+    pub(crate) fn plan_waits_through(&self, command: &str) -> bool {
+        self.waiting.is_some_and(|(nudge, _)| nudge == PLAN_NUDGE) && !is_ask_command(command)
+    }
+
     /// A tool started or December spoke: the turn wasn't over, or a new one began. Returns what was dropped.
     pub(crate) fn drop_waiting(&mut self) -> Option<&'static str> {
         self.waiting.take().map(|(nudge, _)| nudge)
@@ -1345,7 +1350,7 @@ impl NudgeDelay {
     /// A tool started. A web search isn't a hand-on (2026-12-16 23:44: "handing this over" ran only a search, which
     /// dropped the reminder, and nothing was handed on for five minutes): those reminders stay.
     pub(crate) fn tool_started(&mut self, name: &str) -> Option<&'static str> {
-        let kept = self.waiting.is_some_and(|(nudge, _)| [BROWSER_NUDGE, WORK_NUDGE, PROJECT_NUDGE].contains(&nudge));
+        let kept = self.waiting.is_some_and(|(nudge, _)| [BROWSER_NUDGE, WORK_NUDGE, PROJECT_NUDGE, PLAN_NUDGE].contains(&nudge));
         if kept && !HANDOFF_TOOLS.contains(&name) {
             return None;
         }
@@ -1806,7 +1811,8 @@ impl CallChecks {
                 let said = std::mem::take(&mut self.turn_said_chars);
                 let handed = std::mem::take(&mut self.turn_handed);
                 let short_for_full = self.full_asked_turn && !handed && !answering && said > 0 && said < 300;
-                let plan = self.plan_asked_turn && !handed && !ran && !answering && said > 0;
+                // a look at the calendar first (`ran`) isn't the plan: only handing it on is (24 Dec 2026, practice on tiny.128)
+                let plan = self.plan_asked_turn && !handed && !answering && said > 0;
                 if said > 0 {
                     self.full_asked_turn = false;
                     self.plan_asked_turn = false;
@@ -1823,6 +1829,9 @@ impl CallChecks {
                     Some(CANCEL_NUDGE)
                 } else if corrected {
                     Some(CORRECTION_NUDGE)
+                } else if plan {
+                    // before the general ones: "let me check. What kind of plan?" got the lookup reminder, which plans nothing
+                    Some(PLAN_NUDGE)
                 } else if self.answer_due && !ran {
                     Some(ANSWER_NUDGE)
                 } else if hanging {
@@ -1839,8 +1848,6 @@ impl CallChecks {
                     Some(CANT_NUDGE)
                 } else if not_found {
                     Some(NOT_FOUND_NUDGE)
-                } else if plan {
-                    Some(PLAN_NUDGE)
                 } else if short_for_full {
                     Some(FULL_NUDGE)
                 } else {

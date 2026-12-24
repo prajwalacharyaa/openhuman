@@ -872,6 +872,22 @@ fn a_plan_is_worked_out_and_told_whole() {
     checks.on_event(HandoffEvent::UserSaid("Then plan my day."), t0);
     checks.on_event(HandoffEvent::AgentSaid("How about a 10 PM bedtime and a 6 AM wake-up to start?"), later(2));
     assert_eq!(checks.on_event(HandoffEvent::TurnComplete, later(3)), Some(PLAN_NUDGE));
+    // practice on tiny.128: the calendar was looked at, or "let me check" was said, and no plan was worked out
+    let mut checks = CallChecks::default();
+    checks.on_event(HandoffEvent::UserSaid("Then plan my day. Like from waking up. To going to bed."), t0);
+    checks.tool_call("shell", "mochi-life day", later(1));
+    checks.on_event(HandoffEvent::ToolStarted("shell"), later(1));
+    checks.on_event(HandoffEvent::AgentSaid("Your calendar is empty, so wake at six and go to bed at ten."), later(2));
+    assert_eq!(checks.on_event(HandoffEvent::TurnComplete, later(3)), Some(PLAN_NUDGE));
+    let mut nudges = NudgeDelay::default();
+    assert!(!nudges.plan_waits_through("mochi-life day"));
+    nudges.hold(PLAN_NUDGE, t0);
+    assert!(nudges.plan_waits_through("mochi-life day") && !nudges.plan_waits_through("mochi-ask \"plan my day\""));
+    assert_eq!((nudges.tool_started("read"), nudges.tool_started("shell")), (None, Some(PLAN_NUDGE)));
+    let mut checks = CallChecks::default();
+    checks.on_event(HandoffEvent::UserSaid("Maybe make a plan for me."), t0);
+    checks.on_event(HandoffEvent::AgentSaid("Hmm, let me check. What kind of plan are you thinking of?"), later(2));
+    assert_eq!(checks.on_event(HandoffEvent::TurnComplete, later(3)), Some(PLAN_NUDGE));
     // handed on: its answer is told whole, and what came back isn't nudged again
     checks.on_event(HandoffEvent::UserSaid("Make a plan for the week."), later(10));
     checks.tool_call("shell", "mochi-ask \"a plan for the week\"", later(11));

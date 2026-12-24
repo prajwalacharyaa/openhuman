@@ -981,7 +981,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         }
                     }
                     let wrong = crate::agent::tinyagents::middleware::wrong_for_browser(name, command);
-                    if wrong && name == "shell" {
+                    if name == "shell" && (wrong || nudges.plan_waits_through(command)) {
                         reads.insert(call.call_id.clone());
                     }
                     // the gate hands these two on itself (voice_shell)
