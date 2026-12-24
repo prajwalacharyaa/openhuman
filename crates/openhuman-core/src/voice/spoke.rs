@@ -32,6 +32,25 @@ pub(crate) fn browser_take(thread_id: &str) -> Option<Option<String>> {
     Some((!std::mem::replace(handed, true)).then(|| words.clone()))
 }
 
+/// Chats whose open request (above) is a plan. The voice met "plan my day" by opening the calendar again and again, made up a few
+/// lines itself, or never ended its turn, so no reminder came (25 Dec 2026): the first such lookup hands the request on instead.
+static PLAN_ASKED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// December's words of this turn (`None`: it is over): what they ask for that only Mochi's working part can do.
+pub(crate) fn work_asked(thread_id: &str, words: &str, browser: bool, plan: bool) {
+    browser_asked(thread_id, (browser || plan).then_some(words));
+    let mut plans = PLAN_ASKED.lock().unwrap_or_else(|e| e.into_inner());
+    plans.retain(|t| t != thread_id);
+    if plan {
+        plans.push(thread_id.to_string());
+    }
+}
+
+/// Is a plan asked for in this chat's turn?
+pub(crate) fn plan_open(thread_id: &str) -> bool {
+    PLAN_ASKED.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|t| t == thread_id)
+}
+
 /// The voice said something in this chat's call.
 pub(crate) fn mark(thread_id: &str) {
     let mut spoke = SPOKE.lock().unwrap_or_else(|e| e.into_inner());

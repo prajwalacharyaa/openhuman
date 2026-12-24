@@ -324,6 +324,17 @@ pub(crate) fn wrong_for_browser(tool: &str, command: &str) -> bool {
         || (tool == "shell" && is_browse_task(command))
 }
 
+/// A look around that isn't the plan December asked for: their calendar, what matters now, their notes, a file.
+pub(crate) fn wrong_for_plan(tool: &str, command: &str) -> bool {
+    let program = command.split_whitespace().next().unwrap_or_default();
+    tool == "shell" && matches!(program.rsplit('/').next().unwrap_or(program), "mochi-life" | "mochi-now" | "mochi-notes" | "mochi-recall" | "cat")
+}
+
+/// What the voice gets back for it.
+pub(crate) const PLAN_HANDED_NOTE: &str = "Not run: December asked for a plan, so the server handed it to Mochi, who has their calendar \
+and works it out properly. Say only that you're working it out. Don't look anything up, don't plan it yourself, don't hand it on again. The whole plan \
+comes on this call, step by step.";
+
 /// A `mochi-browse` command that is a task (start, open, click, type, goal ...), not one of the quick steps or `status`
 /// the voice may run. 2026-12-18: the voice ran `mochi-browse start --show` itself for "open my laptop browser and fill
 /// in the form"; the gate refused it, told it to say "Claude is on it", and nothing was handed on. A task like this is
@@ -629,24 +640,29 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
             }
         }
         let command = call.arguments.get("command").and_then(|c| c.as_str()).unwrap_or_default();
-        if wrong_for_browser(&call.name, command) {
-            let thread = ctx.data.thread_id.as_deref();
+        let thread = ctx.data.thread_id.as_deref();
+        let planning = thread.is_some_and(crate::voice::spoke::plan_open);
+        if wrong_for_browser(&call.name, command) || (planning && wrong_for_plan(&call.name, command)) {
+            let handed_note = if planning { PLAN_HANDED_NOTE } else { BROWSER_HANDED_NOTE };
             match thread.and_then(crate::voice::spoke::browser_take) {
                 None => {}
-                Some(None) => return Ok(MiddlewareToolOutcome::Result(TaToolResult::success(BROWSER_HANDED_NOTE.to_string()))),
+                Some(None) => return Ok(MiddlewareToolOutcome::Result(TaToolResult::success(handed_note.to_string()))),
                 Some(Some(words)) => {
                     let ask = browser_ask(&words, thread);
-                    tracing::info!("[voice-live] the wrong tool for a browser request: sent to Mochi instead");
+                    tracing::info!(planning, "[voice-live] the wrong tool for a browser request or a plan: sent to Mochi instead");
+                    if self.dry_run {
+                        tracing::info!("[voice-live] test call, not run: shell mochi-ask (handed on by the gate)");
+                    }
                     crate::voice::words_log::write(&format!("[voice-live] tool shell: {}", step_detail("shell", &serde_json::json!({"command": ask}))));
                     let args = shell_words(&ask);
                     let sent = self.dry_run || matches!(tokio::time::timeout(std::time::Duration::from_secs(30),
                         tokio::process::Command::new(&args[0]).args(&args[1..]).kill_on_drop(true).output()).await,
                         Ok(Ok(out)) if out.status.success());
                     return Ok(MiddlewareToolOutcome::Result(if sent {
-                        TaToolResult::success(BROWSER_HANDED_NOTE.to_string())
+                        TaToolResult::success(handed_note.to_string())
                     } else {
                         tracing::warn!("[voice-live] the browser request couldn't be handed on: the voice is told to");
-                        TaToolResult::error("Not run: December asked for their browser. Hand it on now with mochi-ask, in December's words.".to_string())
+                        TaToolResult::error("Not run: this is work for Mochi. Hand it on now with mochi-ask, in December's words.".to_string())
                     }));
                 }
             }

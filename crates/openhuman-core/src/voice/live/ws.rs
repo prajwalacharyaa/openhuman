@@ -472,7 +472,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                             heard.push(' ');
                             heard.push_str(&text);
                             forced.december_said(&text);
-                            crate::voice::spoke::browser_asked(&thread_id, super::handoff::asks_browser(&heard).then_some(heard.as_str()));
+                            crate::voice::spoke::work_asked(&thread_id, &heard, super::handoff::asks_browser(&heard), super::handoff::asks_plan(&heard));
                             let _ = nudges.drop_waiting();
                             let now = std::time::Instant::now();
                             if let Some(nudge) = checks.on_event(HandoffEvent::UserSaid(&text), now) {
@@ -1000,6 +1000,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     }
                     // the gate hands these two on itself (voice_shell)
                     if (wrong && crate::voice::spoke::browser_open(&thread_id))
+                        || (crate::voice::spoke::plan_open(&thread_id) && crate::agent::tinyagents::middleware::wrong_for_plan(name, command))
                         || (name.contains("web_search") && crate::agent::tinyagents::middleware::finds_a_project(query))
                     {
                         forced.handed();
@@ -1132,8 +1133,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         heard.push(' ');
                         heard.push_str(text);
                         forced.december_said(text);
-                        crate::voice::spoke::browser_asked(&thread_id,
-                            super::handoff::asks_browser(&heard).then_some(heard.as_str()));
+                        crate::voice::spoke::work_asked(&thread_id, &heard, super::handoff::asks_browser(&heard), super::handoff::asks_plan(&heard));
                         if !table.on && crate::agent::tinyagents::middleware::guest_on().is_none() {
                             let now = std::time::Instant::now();
                             crate::voice::phrases::heard_final(&thread_id, &heard, now);
@@ -1142,7 +1142,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     }
                     Some(HandoffEvent::TurnComplete) => {
                         heard_ended = true;
-                        crate::voice::spoke::browser_asked(&thread_id, None);
+                        crate::voice::spoke::work_asked(&thread_id, "", false, false);
                         if crate::voice::phrases::waiting(&thread_id).is_some() {
                             phrase_due = Some(std::time::Instant::now() + Duration::from_millis(1500));
                         }
@@ -1251,7 +1251,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     }
     tracing::info!(session_id, provider = %provider, reason = %ended_because, "{LOG_PREFIX} session ended");
     crate::voice::spoke::reset(&thread_id);
-    crate::voice::spoke::browser_asked(&thread_id, None);
+    crate::voice::spoke::work_asked(&thread_id, "", false, false);
     crate::voice::phrases::clear(&thread_id);
     // the connection dropped in the middle of a long answer: the next session goes on with the rest
     if let Some(rest) = reader.and_then(|r| r.rest()).filter(|_| !dry_run && !hung_up(&ended_because)) {

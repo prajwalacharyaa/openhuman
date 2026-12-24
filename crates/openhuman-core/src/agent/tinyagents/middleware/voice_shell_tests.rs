@@ -345,6 +345,16 @@ fn a_browser_request_met_with_the_wrong_tool_is_handed_on_once() {
     assert_eq!(spoke::browser_take(chat), Some(Some("open ShareSansar on my laptop".to_string())));
     spoke::browser_asked(chat, Some("open ShareSansar on my laptop, please")); // the rest of the same sentence
     assert_eq!(spoke::browser_take(chat), Some(None), "never handed on twice");
+    // "plan my day" (25 Dec 2026): the calendar was opened 30 times, nothing was handed on
+    let day = "chat-plan-my-day";
+    spoke::work_asked(day, " Then plan my day.", false, true);
+    assert!(spoke::plan_open(day) && wrong_for_plan("shell", "mochi-life day") && wrong_for_plan("shell", "cat notes.md"));
+    assert!(!wrong_for_plan("shell", "mochi-ask \"plan my day\"") && !wrong_for_plan("shell", "mochi-phone screen life"));
+    assert_eq!(spoke::browser_take(day), Some(Some("Then plan my day.".to_string())));
+    spoke::work_asked(day, " Then plan my day. Like from waking up.", false, true);
+    assert_eq!(spoke::browser_take(day), Some(None), "the rest of the same words: not handed on again");
+    spoke::work_asked(day, "", false, false);
+    assert!(!spoke::plan_open(day) && spoke::browser_take(day).is_none(), "the turn is over: the calendar opens as always");
     assert!(spoke::browser_open(chat));
     spoke::browser_asked(chat, None);
     assert!(!spoke::browser_open(chat), "the turn is over");
