@@ -208,7 +208,7 @@ internal fun StockSheet(symbol: String, holding: JSONObject? = null, onClose: ()
 @Composable
 internal fun Panel(title: String, trailing: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalMochi.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp)).padding(Space.l),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).glassCard(c, RoundedCornerShape(4.dp)).padding(Space.l),
         verticalArrangement = Arrangement.spacedBy(Space.m)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = Type.title, color = c.ink, modifier = Modifier.weight(1f))
@@ -226,7 +226,7 @@ internal fun TileGrid(items: List<Triple<String, String, Color?>>, cols: Int = 3
         items.chunked(cols).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 row.forEach { (label, value, color) ->
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(c.field).padding(horizontal = Space.m, vertical = Space.s)) {
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(c.field).padding(horizontal = Space.m, vertical = Space.s)) {
                         Text(label, style = Type.small, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(value, style = Type.body.copy(fontWeight = Type.strong), color = color ?: c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -458,20 +458,20 @@ internal fun PriceChart(all: List<JSONObject>, ind: JSONObject?, buy: Double?, s
     val vmax = vols.maxOrNull()?.takeIf { it > 0 } ?: 1.0
     val tm = rememberTextMeasurer()
     val labelStyle = TextStyle(fontSize = 10.sp)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp)).padding(Space.m),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).glassCard(c, RoundedCornerShape(4.dp)).padding(Space.m),
         verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 listOf("1M" to 21, "3M" to 63, "6M" to 125, "1Y" to all.size).forEach { (label, n) ->
                     val sel = count == min(n, all.size) && e == all.size
                     Text(label, style = Type.small.copy(fontWeight = if (sel) Type.strong else null), color = if (sel) c.bg else c.ink,
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (sel) c.ink else c.field)
+                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (sel) c.ink else c.field)
                             .clickable(role = Role.Button) { count = min(n, all.size); end = all.size }.padding(horizontal = Space.m, vertical = 4.dp))
                 }
             }
             Box {
                 Text("Lines ▾", style = Type.small.copy(fontWeight = Type.strong), color = c.ink,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(c.field).clickable(role = Role.Button) { menu = true }.padding(horizontal = Space.m, vertical = 4.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(c.field).clickable(role = Role.Button) { menu = true }.padding(horizontal = Space.m, vertical = 4.dp))
                 DropdownMenu(menu, { menu = false }) {
                     LINE_OPTIONS.forEach { (k, label) ->
                         DropdownMenuItem(text = { Text(label) }, onClick = { on = if (k in on) on - k else on + k },
@@ -617,11 +617,11 @@ internal fun TradingSettings() {
     var collateral by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
         Text("Book Samir works on", style = Type.body, color = c.ink)
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.field).padding(4.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.field).padding(4.dp)) {
             listOf("paper" to "Paper", "live" to "Live").forEach { (k, label) ->
                 val on = mode == k
                 Text(label, style = Type.body.copy(fontWeight = if (on) Type.strong else null), color = if (on) c.bg else c.ink,
-                    textAlign = TextAlign.Center, modifier = Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                    textAlign = TextAlign.Center, modifier = Modifier.weight(1f).clip(RoundedCornerShape(4.dp))
                         .background(if (on) c.ink else c.field).selectable(selected = on, role = Role.RadioButton) { mode = k }.padding(vertical = Space.m))
             }
         }
@@ -687,7 +687,7 @@ internal fun MeroShareAccount() {
         style = Type.small, color = c.muted)
     app.mochi.phone.ui.Field(dp, { dp = it }, "DP code, e.g. 13700", singleLine = true)
     app.mochi.phone.ui.Field(user, { user = it }, "MeroShare username", singleLine = true)
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.field).padding(Space.l)) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.field).padding(Space.l)) {
         if (pass.isEmpty()) Text("MeroShare password", style = Type.body, color = c.muted)
         androidx.compose.foundation.text.BasicTextField(pass, { pass = it }, singleLine = true, textStyle = Type.body.copy(color = c.ink),
             cursorBrush = androidx.compose.ui.graphics.SolidColor(c.ink),
@@ -708,7 +708,7 @@ internal fun MeroShareAccount() {
     var note2 by remember { mutableStateOf("") }
     Text("For applying to IPOs: your MeroShare transaction PIN (4 digits) and CRN (from your bank's C-ASBA). Same vault, root-only.",
         style = Type.small, color = c.muted, modifier = Modifier.padding(top = Space.s))
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.field).padding(Space.l)) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.field).padding(Space.l)) {
         if (pin.isEmpty()) Text("Transaction PIN", style = Type.body, color = c.muted)
         androidx.compose.foundation.text.BasicTextField(pin, { v -> pin = v.filter { it.isDigit() }.take(4) }, singleLine = true,
             textStyle = Type.body.copy(color = c.ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(c.ink),
@@ -818,7 +818,7 @@ internal fun ChartPopup(spec: JSONObject, onClose: () -> Unit) {
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).systemBarsPadding().padding(Space.m)) {
-        Column(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(c.bg)) {
+        Column(Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp)).background(c.bg)) {
             Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.s, top = Space.s, bottom = Space.s),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

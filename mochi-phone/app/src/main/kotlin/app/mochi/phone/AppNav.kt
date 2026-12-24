@@ -16,36 +16,41 @@ import org.json.JSONObject
 object AppNav {
     /** Screen names the server may send, with what each is (mochi-phone screen lists these). */
     val SCREENS = linkedMapOf(
-        "home" to "Home", "control" to "the control page (rooms, browser, jobs, graphs)", "chats" to "all chats", "chat" to "the latest chat (arg new: a new chat)",
+        "home" to "Home", "now" to "Now", "decisions" to "Decisions", "work" to "Work", "companies" to "Companies (arg: a company's id)",
+        "life" to "Life (the calendar, habits, to-dos)", "live" to "Live Operations", "chats" to "all chats", "chat" to "the latest chat (arg new: a new chat)",
         "memory" to "Memory", "inbox" to "Inbox", "reminders" to "Reminders", "maps" to "Maps (arg: work, memory, agents, server or projects)",
         "settings" to "Settings (arg: a page: laptop, calls, chat, security, claude, trading, server, about)",
-        "doing" to "Home (what Mochi is doing: tap Mochi for the log)", "agents" to "the agents (arg: an agent's name)",
+        "files" to "the files you sent Mochi and the conversation log", "drafts" to "Nadia's LinkedIn drafts",
+        "doing" to "Live Operations", "agents" to "the agents (arg: an agent's name)",
         "trading" to "Portfolio & market (arg: a tab, or a stock symbol)", "abilities" to "Phone abilities", "books" to "Books (December's library)",
         "room" to "the room (arg: a meeting's id: that meeting)",
-        "call" to "the call screen", "browser" to "Mochi's server browser, live (while it's browsing)")
+        "call" to "the call screen", "browser" to "Mochi's server browser, live (while it's browsing)",
+        "control" to "Now")
     private val TABS = listOf("trades", "holdings", "ipo", "watchlist", "market", "journal", "calendar")
 
     fun open(c: Context, screen: String, arg: String): JSONObject {
         val s = screen.trim().lowercase().let { if (it == "research" || it == "portfolio") "trading" else it }
         val a = arg.trim()
         val intent = when (s) {
-            "home", "control", "chats", "memory", "inbox", "reminders", "maps", "settings" -> {
+            "home", "now", "control", "doing", "decisions", "work", "companies", "life", "live", "chats", "memory", "inbox", "reminders", "files", "maps", "settings" -> {
+                var tab = s
                 if (s == "settings" && a.isNotEmpty()) {
-                    SettingsNav.PAGES[a.lowercase().split(" ").last()]?.let(SettingsNav::ask)
-                        ?: return fail("no settings page called $a; pages: ${SettingsNav.PAGES.keys.joinToString()}")
+                    val page = a.lowercase().split(" ").last()
+                    val web = SettingsNav.WEB[page]
+                    if (web != null) tab = "settings:$web" else SettingsNav.PAGES[page]?.let { SettingsNav.ask(it); tab = "phone-settings" }
+                        ?: return fail("no settings page called $a; pages: ${(SettingsNav.PAGES.keys + SettingsNav.WEB.keys).joinToString()}")
                 }
-                val tab = if (s == "maps" && a.lowercase() in setOf("work", "memory", "agents", "server", "projects")) "maps:${a.lowercase()}" else s
+                if (s == "maps" && a.lowercase() in setOf("work", "memory", "agents", "server", "projects")) tab = "maps:${a.lowercase()}"
+                if (s == "companies" && Regex("[a-z0-9-]{1,40}").matches(a.lowercase())) tab = "companies:${a.lowercase()}"
                 Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab)
             }
             "chat" -> Intent(c, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_NEW, a.lowercase() == "new")
-            // the old "what Mochi is doing" page is gone (2026-12-06): Home shows it (tap Mochi for the whole log)
-            "doing" -> Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, "home")
-            "agents" -> Intent(c, AgentsActivity::class.java).apply {
+            "agents" -> Intent(c, MainActivity::class.java).apply {
                 // by id or by the name December says ("nadia" is the agent "linkedin"): an unknown id showed an empty page
-                if (a.isNotEmpty()) putExtra(AgentsActivity.EXTRA_AGENT, Agents.cached(c).firstOrNull {
-                    it.name.equals(a, true) || it.display.equals(a, true) }?.name ?: a.lowercase())
-                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                val who = Agents.cached(c).firstOrNull { it.name.equals(a, true) || it.display.equals(a, true) }?.name
+                putExtra(MainActivity.EXTRA_TAB, if (who == null) "agents" else "agents:$who")
             }
+            "drafts" -> Intent(c, AgentsActivity::class.java).putExtra(AgentsActivity.EXTRA_AGENT, "linkedin")
             "trading" -> Intent(c, ResearchActivity::class.java).apply {
                 if (a.lowercase() in TABS) putExtra(ResearchActivity.EXTRA_TAB, a.lowercase())
                 else if (a.isNotEmpty()) putExtra(ResearchActivity.EXTRA_STOCK, a.uppercase())

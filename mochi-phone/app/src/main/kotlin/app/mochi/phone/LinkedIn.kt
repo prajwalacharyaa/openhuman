@@ -227,7 +227,7 @@ internal fun LinkedInBoard(status: JSONObject, onChanged: () -> Unit) {
         val connected = status.optBoolean("connected")
         val days = status.optInt("days_left")
         val good = connected && days >= 7
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (good) c.greenBg else c.amberBg)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(if (good) c.greenBg else c.amberBg)
             .padding(Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             Text(when {
                 !status.optBoolean("configured") -> "LinkedIn isn't set up on the server yet"
@@ -288,7 +288,7 @@ internal fun LinkedInBoard(status: JSONObject, onChanged: () -> Unit) {
         if (posted.isNotEmpty()) {
             Text("Posted lately", style = Type.title, color = c.ink, modifier = Modifier.padding(top = Space.m))
             posted.take(10).forEach { d ->
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button) {
                     d.optString("url").takeIf { it.isNotBlank() }?.let(::open)
                 }.padding(vertical = Space.xs)) {
                     Text(firstLine(d), style = Type.body, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -314,7 +314,7 @@ internal fun LinkedInBoard(status: JSONObject, onChanged: () -> Unit) {
 private fun PostCard(d: JSONObject, bg: Color, line: String, busy: Boolean, onOpen: () -> Unit,
                      buttons: (@Composable RowScope.() -> Unit)? = null) {
     val c = LocalMochi.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(bg)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(bg)
         .clickable(role = Role.Button, onClickLabel = "Open the post", onClick = onOpen).padding(Space.m),
         verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Text(d.optString("text"), style = Type.body, color = c.ink, maxLines = 5, overflow = TextOverflow.Ellipsis)
@@ -452,7 +452,7 @@ private fun DraftEditor(d: JSONObject, status: JSONObject, onClose: () -> Unit, 
             }
 
             // the text, with what shows before "…see more" in the accent colour
-            Box(Modifier.fillMaxWidth().heightIn(min = 160.dp).clip(RoundedCornerShape(16.dp)).background(c.field).padding(Space.m)) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 160.dp).clip(RoundedCornerShape(4.dp)).background(c.field).padding(Space.m)) {
                 BasicTextField(text, { if (it.length <= LinkedIn.MAX_TEXT + 200) text = it },
                     textStyle = Type.body.copy(color = c.ink), cursorBrush = SolidColor(c.ink),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -486,8 +486,8 @@ private fun DraftEditor(d: JSONObject, status: JSONObject, onClose: () -> Unit, 
             if (present.isEmpty()) Text("No visual yet.", style = Type.small, color = c.muted)
             present.forEach { k ->
                 val chosen = k == goes
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).glassCard(c, RoundedCornerShape(16.dp))
-                    .border(if (chosen) 2.dp else 1.dp, if (chosen) c.ink else c.line, RoundedCornerShape(16.dp)).padding(Space.m),
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).glassCard(c, RoundedCornerShape(4.dp))
+                    .border(if (chosen) 2.dp else 1.dp, if (chosen) c.ink else c.line, RoundedCornerShape(4.dp)).padding(Space.m),
                     verticalArrangement = Arrangement.spacedBy(Space.s)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                         Text(names[k]!!, style = Type.title, color = c.ink, modifier = Modifier.weight(1f))
@@ -510,13 +510,13 @@ private fun DraftEditor(d: JSONObject, status: JSONObject, onClose: () -> Unit, 
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                                 itemsIndexed(gallery) { i, bmp ->
                                     Image(bmp, contentDescription = "Image ${i + 1} of ${gallery.size}", contentScale = ContentScale.FillHeight,
-                                        modifier = Modifier.height(240.dp).clip(RoundedCornerShape(12.dp)))
+                                        modifier = Modifier.height(240.dp).clip(RoundedCornerShape(4.dp)))
                                 }
                             }
                             Text("Posted together · swipe to see them all", style = Type.small, color = c.muted)
                         } else {
                             picture?.let { Image(it, contentDescription = alt.ifBlank { "The post's image" }, contentScale = ContentScale.FillWidth,
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))) }
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp))) }
                                 ?: Text("Loading the image…", style = Type.small, color = c.muted)
                             if (many <= 1) Field(alt, { alt = it }, "Describe the image (for screen readers)", Modifier.fillMaxWidth())
                         }

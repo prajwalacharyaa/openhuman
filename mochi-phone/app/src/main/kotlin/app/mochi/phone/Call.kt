@@ -399,6 +399,10 @@ object Call {
         ws?.send(JSONObject().put("type", "text").put("text", text).toString())
     }
 
+    /** Words December wrote on the page during a call, or what they point at there ("what is this?" then means it). */
+    fun typed(text: String) { if (active) note(text) }
+    fun point(on: Boolean) { ws?.send(JSONObject().put("type", "point").put("on", on).toString()) }
+
     /** Ends the call after a goodnight: a few words from the voice, then hang up and lock the screen when allowed. */
     private fun goodnight(why: String) {
         closing = true

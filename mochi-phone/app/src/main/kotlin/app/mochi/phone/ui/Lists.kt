@@ -62,12 +62,12 @@ fun SwipeRow(
         dismissButton = { TextButton({ asking = false }) { Text("Cancel") } })
     SwipeToDismissBox(state, enableDismissFromStartToEnd = false, enableDismissFromEndToStart = !selecting,
         backgroundContent = {
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(c.danger).padding(horizontal = Space.xl),
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp)).background(c.danger).padding(horizontal = Space.xl),
                 contentAlignment = Alignment.CenterEnd) {
                 Text(deleteLabel, style = Type.body.copy(fontWeight = Type.strong), color = Color.White)
             }
         }) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.solid).background(if (selected) c.blueBg else c.card)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.solid).background(if (selected) c.blueBg else c.card)
             .combinedClickable(onClick = { if (selecting) onToggle() else onOpen() }, onLongClick = onToggle)
             .padding(Space.l), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.m)) {

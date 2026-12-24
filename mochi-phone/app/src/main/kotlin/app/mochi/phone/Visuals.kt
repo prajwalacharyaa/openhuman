@@ -196,7 +196,7 @@ internal fun VisualPicker(fit: String, why: String, onPhoto: () -> Unit,
 @Composable
 private fun KindRow(kind: VisualKind, hint: String, onClick: () -> Unit) {
     val c = LocalMochi.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).glassCard(c, RoundedCornerShape(16.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).glassCard(c, RoundedCornerShape(4.dp))
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.l, vertical = Space.m)) {
         Text(kind.label, style = Type.title, color = c.ink)
         Text(hint, style = Type.small, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -206,7 +206,7 @@ private fun KindRow(kind: VisualKind, hint: String, onClick: () -> Unit) {
 @Composable
 private fun Choice(selected: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
     val c = LocalMochi.current
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(4.dp)
     Box(modifier.clip(shape).background(c.card).border(if (selected) 2.dp else 1.dp, if (selected) c.ink else c.line, shape)
         .clickable(role = Role.RadioButton, onClick = onClick)) { content() }
 }

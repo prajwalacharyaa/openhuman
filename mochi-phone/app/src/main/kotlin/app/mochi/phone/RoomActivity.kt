@@ -237,7 +237,7 @@ private fun seatColor(info: JSONObject?): Color =
 @Composable
 private fun Card(modifier: Modifier = Modifier, bg: Color? = null, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val c = LocalMochi.current
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg ?: c.card)
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(bg ?: c.card)
         .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
         .padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) { content() }
 }
@@ -305,7 +305,7 @@ private fun ListPane(onOpen: (String) -> Unit, onAsk: () -> Unit) {
                 "Buffett and others. You get a scored verdict, the dissent and next steps.", style = Type.small, color = c.muted)
         }
         item {
-            Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(c.ink)
+            Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(4.dp)).background(c.ink)
                 .clickable(role = Role.Button, onClick = onAsk), contentAlignment = Alignment.Center) {
                 Text("Put a decision to the room", style = Type.title, color = c.bg)
             }
@@ -331,7 +331,7 @@ private fun ListPane(onOpen: (String) -> Unit, onAsk: () -> Unit) {
         // kept exactly as upstream, so a meeting there is under History); a tap opens it here
         itemsIndexed(sessions, key = { i, it -> "$i-${it.optString("id")}" }) { i, s ->
             Column {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { onOpen(s.optString("id")) }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button) { onOpen(s.optString("id")) }
                     .heightIn(min = 64.dp).padding(start = Space.xs, top = Space.s, bottom = Space.s),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -625,7 +625,7 @@ private fun AskPane(onSent: (String) -> Unit) {
             item { ModePicker(full) { full = it } }
             item {
                 val ready = (answers.value["decision"] ?: "").isNotBlank()
-                Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(26.dp)).background(if (ready) c.ink else c.field)
+                Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(4.dp)).background(if (ready) c.ink else c.field)
                     .clickable(role = Role.Button, enabled = ready) { review = Room.brief(answers.value); error = "" },
                     contentAlignment = Alignment.Center) {
                     Text("Review", style = Type.title, color = if (ready) c.bg else c.muted)

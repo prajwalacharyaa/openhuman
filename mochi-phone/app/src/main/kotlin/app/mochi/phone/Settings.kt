@@ -64,7 +64,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
     Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Text(title, style = Type.small.copy(fontWeight = Type.strong), color = c.muted,
             modifier = Modifier.padding(start = Space.s).semantics { heading() })
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).glassCard(c, RoundedCornerShape(24.dp)).padding(20.dp),
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).glassCard(c, RoundedCornerShape(4.dp)).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(Space.m), content = content)
     }
 }
@@ -74,7 +74,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 private fun SwitchRow(title: String, detail: String, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     val c = LocalMochi.current
     // the whole row is the switch: a tap on the words works, and TalkBack reads it as one "switch, on/off"
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(4.dp))
         .toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = Space.m), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -89,7 +89,7 @@ private fun SwitchRow(title: String, detail: String, on: Boolean, enabled: Boole
 @Composable
 private fun NavRow(title: String, state: String, onClick: () -> Unit) {
     val c = LocalMochi.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(4.dp))
         .clickable(role = Role.Button, onClickLabel = "Open $title", onClick = onClick).padding(vertical = Space.s),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -112,12 +112,12 @@ fun SettingsScreen(onBack: () -> Unit) {
     val listScroll = rememberScrollState()
     // Mochi opened a page while Settings was already on screen (mochi-phone screen settings laptop)
     androidx.compose.runtime.LaunchedEffect(SettingsNav.asked.intValue) { SettingsNav.take()?.let { page = it } }
-    androidx.activity.compose.BackHandler(enabled = page != null) { page = null }
-    val back = { page = null }
+    val direct = remember { page != null } // opened on one page (from the page's Settings): Back returns there
+    val back = { if (direct) onBack() else page = null }
+    androidx.activity.compose.BackHandler(enabled = page != null) { back() }
     when (page) {
         "calls" -> SettingsPage("Calls & voice", back) { CallsPage() }
         "chat" -> SettingsPage("Chat", back) { ChatPage() }
-        "appearance" -> SettingsPage("Appearance", back) { AppearancePage() }
         "security" -> SettingsPage("Fingerprint & vault", back) { SecurityPage() }
         "claude" -> SettingsPage("Claude accounts", back) { Section("Accounts") { ClaudeAccounts() } }
         "trading" -> SettingsPage("Trading (Samir)", back) { Section("Samir") { TradingSettings() } }
@@ -139,12 +139,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                     NavRow("Chat", "Voice typing: " + if (Mochi.dictationLanguage(ctx).startsWith("ne")) "नेपाली" else "English") { page = "chat" }
                     NavRow("Phone abilities", "Texts, notifications, calls, calendar: what Mochi may use") {
                         ctx.startActivity(Intent(ctx, AbilitiesActivity::class.java))
-                    }
-                }
-                Section("Look") {
-                    NavRow("Appearance", "Deep space" +
-                        if (app.mochi.phone.ui.Look.less) " · less glass" else "") {
-                        page = "appearance"
                     }
                 }
                 Section("Accounts & security") {
@@ -190,7 +184,7 @@ private fun LaptopPage() {
                     "local" -> "Also edit a folder on that laptop (new, rename, delete, Run); you OK Mochi's changes back."
                     else -> "Also Mochi's projects on the server: new folders, delete to a 7-day trash, Run (no commits unless you ask)."
                 }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).selectable(mode == id, role = Role.RadioButton) { mode = id }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).selectable(mode == id, role = Role.RadioButton) { mode = id }
                     .padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.RadioButton(mode == id, null)
                     Column(Modifier.padding(start = Space.s)) {
@@ -423,11 +417,11 @@ private fun ChatPage() {
     Section("Voice typing") {
         var lang by remember { mutableStateOf(Mochi.dictationLanguage(ctx)) }
         Text("Language", style = Type.body, color = c.ink)
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.field).padding(4.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.field).padding(4.dp)) {
             listOf("en-US" to "English", "ne-NP" to "नेपाली (Nepali)").forEach { (key, label) ->
                 val on = lang == key
                 Text(label, style = Type.body.copy(fontWeight = if (on) Type.strong else null), color = if (on) c.bg else c.ink,
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(if (on) c.ink else c.field)
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(if (on) c.ink else c.field)
                         .selectable(selected = on, role = Role.RadioButton) { lang = key; Mochi.setDictationLanguage(ctx, key) }
                         .padding(vertical = Space.m), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
@@ -437,24 +431,6 @@ private fun ChatPage() {
     }
 }
 
-@Composable
-private fun AppearancePage() {
-    val ctx = LocalContext.current
-    val c = LocalMochi.current
-    Section("Glass") {
-        // 2026-12-03: the panels are translucent glass over a soft wallpaper; this makes them solid and calms the wallpaper
-        SwitchRow("Less glass", "Solid panels, a calmer sky and a lighter 3D Mochi (fewer points, no halo): easier to read in sunlight, lighter on the battery and an old phone.",
-            app.mochi.phone.ui.Look.less) { want -> app.mochi.phone.ui.Look.setLess(ctx, want) }
-    }
-    Section("Home") {
-        Text("Home keeps the zoom you pinch to. This brings back the head-and-shoulders view.", style = Type.small, color = c.muted)
-        Pill("Reset Home's view", false, Modifier.fillMaxWidth()) {
-            FigureState.zoom = 2.4f; FigureState.dragYaw = 0f
-            ctx.getSharedPreferences("mochi", android.content.Context.MODE_PRIVATE).edit().putFloat("figure_zoom", 2.4f).apply()
-            android.widget.Toast.makeText(ctx, "Home's view is back to the start", android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
-}
 
 @Composable
 private fun SecurityPage() {
@@ -465,7 +441,7 @@ private fun SecurityPage() {
         val can = remember { AppLock.available(ctx) }
         var note by remember { mutableStateOf("") }
         SwitchRow("Fingerprint to open Mochi",
-            if (can) "Asks for your fingerprint or screen lock when Mochi opens, and after 30 seconds away. " +
+            if (can) "Asks for your fingerprint or screen lock when Mochi opens, and again after the phone was locked. " +
                 "Incoming calls from Mochi can always be answered." else "Set a fingerprint or screen lock on the phone first.",
             lockOn, enabled = can) { want ->
             val a = ctx as? Activity ?: return@SwitchRow
@@ -496,10 +472,13 @@ private fun AboutPage() {
 /** A Settings page Mochi asked to open (`mochi-phone screen settings <page>`): 2026-11-26, "open share with laptop"
  *  could only open Settings, and the rest was handed on to Claude for nothing. */
 object SettingsNav {
-    val PAGES = mapOf("calls" to "calls", "voice" to "calls", "chat" to "chat", "appearance" to "appearance",
+    val PAGES = mapOf("calls" to "calls", "voice" to "calls", "chat" to "chat",
         "security" to "security", "vault" to "security", "fingerprint" to "security", "claude" to "claude",
         "accounts" to "claude", "trading" to "trading", "server" to "server", "about" to "about",
         "laptop" to "laptop", "share" to "laptop", "bridge" to "laptop", "hotspot" to "laptop")
+    /** These are on the page (Settings there). */
+    val WEB = mapOf("access" to "access", "permissions" to "access", "accessibility" to "access", "update" to "app", "updates" to "app",
+        "app" to "app", "look" to "look", "theme" to "look", "appearance" to "look", "brain" to "brain", "workshop" to "workshop", "sign-in" to "server")
     @Volatile private var pending: String? = null
     val asked = androidx.compose.runtime.mutableIntStateOf(0)
     fun ask(page: String) { pending = page; asked.intValue++ }

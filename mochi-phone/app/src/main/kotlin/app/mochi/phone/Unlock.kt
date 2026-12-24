@@ -226,7 +226,7 @@ fun UnlockCard() {
         if (!enrolled) {
             Text("Set up once: type your vault phrase. The phone makes its own key and keeps it behind your fingerprint; " +
                 "the phrase isn't kept.", style = Type.small, color = c.muted)
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.field).padding(Space.l)) {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.field).padding(Space.l)) {
                 if (phrase.isEmpty()) Text("Vault phrase", style = Type.body, color = c.muted)
                 BasicTextField(phrase, { phrase = it }, singleLine = true, textStyle = Type.body.copy(color = c.ink),
                     cursorBrush = SolidColor(c.ink), visualTransformation = PasswordVisualTransformation(),
@@ -268,7 +268,7 @@ fun UnlockCard() {
                 wipeTyping -> {
                     Text("This destroys the vault's key at once and deletes everything personal on the server. It can't be " +
                         "undone: only your GitHub backup and age key rebuild it. Type DELETE EVERYTHING:", style = Type.small, color = c.danger)
-                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.field).padding(Space.l)) {
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.field).padding(Space.l)) {
                         BasicTextField(confirm, { confirm = it }, singleLine = true, textStyle = Type.body.copy(color = c.ink),
                             cursorBrush = SolidColor(c.ink), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Type DELETE EVERYTHING" })
                     }

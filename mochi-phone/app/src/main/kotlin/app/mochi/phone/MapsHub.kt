@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.mochi.phone.ui.FloatingNav
 import app.mochi.phone.ui.Field
 import app.mochi.phone.ui.Glass
 import app.mochi.phone.ui.Icons2
@@ -131,13 +130,13 @@ internal fun MapsHub(view: String, go: (String) -> Unit, onBack: () -> Unit) {
         }
     }
     Box(Modifier.fillMaxSize().wallpaper(c)) {
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = Space.l).padding(bottom = 100.dp),
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = Space.l).padding(bottom = Space.l),
             verticalArrangement = Arrangement.spacedBy(Space.s)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                 RoundButton(Icons2.Back, "Back", c.field, c.ink, 44.dp, onBack)
                 Text("Maps", style = Type.display, color = c.ink, modifier = Modifier.weight(1f))
                 if (view != "projects") Text(if (asList) "Show map" else "Show as list", style = Type.small.copy(fontWeight = Type.strong),
-                    color = c.ink, modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button) { asList = !asList }
+                    color = c.ink, modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button) { asList = !asList }
                         .heightIn(min = 44.dp).padding(horizontal = Space.m, vertical = 12.dp))
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -163,9 +162,6 @@ internal fun MapsHub(view: String, go: (String) -> Unit, onBack: () -> Unit) {
                 }
             }
         }
-        FloatingNav("maps", go = go, talk = { HomeTalk.pending = true; go("home") },
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                .padding(horizontal = Space.xl, vertical = Space.m).fillMaxWidth())
     }
 }
 

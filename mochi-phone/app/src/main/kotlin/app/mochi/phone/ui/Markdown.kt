@@ -145,7 +145,7 @@ fun MarkdownText(md: String, color: Color, modifier: Modifier = Modifier) {
                     Text(inline(b.text, c), style = Type.body, color = color)
                 }
                 is Block.Code -> Text(b.text, style = Type.small.copy(fontFamily = FontFamily.Monospace), color = color,
-                    modifier = Modifier.fillMaxWidth().background(c.codeBg, RoundedCornerShape(12.dp))
+                    modifier = Modifier.fillMaxWidth().background(c.codeBg, RoundedCornerShape(4.dp))
                         .horizontalScroll(rememberScrollState()).padding(Space.m))
             }
         }

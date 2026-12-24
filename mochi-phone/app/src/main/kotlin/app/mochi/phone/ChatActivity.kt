@@ -401,7 +401,7 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
             Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) {
                 if (withAgent != null) AgentsActivity.open(ctx, withAgent) else MainActivity.home(ctx)
             }.semantics { contentDescription = (withAgent?.let { Agents.display(it, listOfNotNull(agentInfo)) } ?: "Mochi") + ": what it is doing" }) {
-                Orb(Modifier.fillMaxSize(), busy = busy, speaking = streaming.isNotEmpty(), tint = agentInfo?.color ?: Color(0xFFFF9A52))
+                Orb(Modifier.fillMaxSize(), busy = busy, speaking = streaming.isNotEmpty(), tint = agentInfo?.color ?: c.coral)
             }
         }
         if (status.isNotEmpty()) Text(status, style = Type.small, color = c.danger,
@@ -421,7 +421,7 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
                 Column(Modifier.fillMaxWidth().padding(top = Space.xxl), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(Space.m)) {
                     val withAgent = agent
-                    Orb(Modifier.size(110.dp), tint = agentInfo?.color ?: Color(0xFFFF9A52))
+                    Orb(Modifier.size(110.dp), tint = agentInfo?.color ?: c.coral)
                     if (withAgent != null) {
                         val name = Agents.display(withAgent, listOfNotNull(agentInfo))
                         Text("Talk with $name", style = Type.title, color = c.ink)
@@ -441,7 +441,7 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
             verticalArrangement = Arrangement.spacedBy(Space.s)) {
             // a file on its way: getting it ready on the phone, then a bar with how much is sent
             val up = uploading
-            if (preparing > 0 || up != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).glassCard(c, RoundedCornerShape(16.dp))
+            if (preparing > 0 || up != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).glassCard(c, RoundedCornerShape(4.dp))
                 .padding(horizontal = Space.m, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (up != null) (if (up < 1f) "Uploading $uploadNames… ${(up * 100).toInt()}%" else "Uploaded: Mochi is reading it")
                     else "Getting the file ready…", style = Type.small, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -454,12 +454,12 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
                 Text(if (paused) "Waiting (you stopped the reply): ${queue.size}" else "Queued: ${queue.size}, sent one by one after the answer",
                     style = Type.small, color = c.muted)
                 queue.toList().forEach { q ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.field).padding(start = Space.m, top = Space.xs, bottom = Space.xs, end = Space.xs),
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.field).padding(start = Space.m, top = Space.xs, bottom = Space.xs, end = Space.xs),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                         Text(q.text.ifBlank { "(attachment)" }, style = Type.small, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f))
                         Text("Send now", style = Type.small.copy(fontWeight = Type.strong), color = c.blueInk,
-                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { sendNow(q) }.padding(horizontal = Space.s, vertical = Space.xs))
+                            modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button) { sendNow(q) }.padding(horizontal = Space.s, vertical = Space.xs))
                         RoundButton(Icons2.Close, "Remove from the queue", c.card, c.ink, 44.dp) { queue.remove(q) }
                     }
                 }
@@ -514,8 +514,7 @@ fun ChatScreen(initialThread: String?, newChat: Boolean, initialText: String?, s
                     } else if (thread != null) {
                         RoundButton(Icons2.Phone, "Call Mochi in this chat", c.field, c.ink) {
                             thread?.let { Mochi.setThread(ctx, it) }
-                            HomeTalk.pending = true
-                            ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                            MainActivity.callMochi(ctx)
                         }
                     }
                     app.mochi.phone.ui.AccentButton(Icons2.Send, "Send") { paused = false; send(input) }
@@ -554,21 +553,19 @@ private fun Bubble(m: JSONObject) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (user) Arrangement.End else Arrangement.Start) {
       Box {
         Column(Modifier.widthIn(max = 320.dp)
-            .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = if (user) 22.dp else 6.dp,
-                bottomEnd = if (user) 6.dp else 22.dp))
+            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = if (user) 6.dp else 0.dp,
+                bottomEnd = if (user) 0.dp else 6.dp))
             .combinedClickable(enabled = text.isNotEmpty(), onClickLabel = null, onLongClickLabel = "Copy, share or select",
                 onLongClick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); menu = true },
                 onClick = {})
-            .then(if (user) Modifier.background(Brush.linearGradient(listOf(Color(0xFF3B4FD8), Color(0xFF6B4FE0))))
-                else Modifier.background(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x14FFFFFF))))
-                    .border(1.dp, Brush.verticalGradient(listOf(Color(0x59C9D2FF), Color(0x12FFFFFF))),
-                        RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 6.dp, bottomEnd = 22.dp)))
+            .then(if (user) Modifier.background(c.userBubble)
+                else Modifier.background(c.solid))
             .padding(horizontal = Space.l, vertical = Space.m),
             verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             if (voice) Text("On a call", style = Type.small, color = note)
             if (attached > 0) Text(if (attached == 1) "1 attachment" else "$attached attachments", style = Type.small, color = note)
             if (text.isNotEmpty()) {
-                if (user) Text(text, style = Type.body, color = Color.White) else MarkdownText(text, c.ink)
+                if (user) Text(text, style = Type.body, color = c.onUserBubble) else MarkdownText(text, c.ink)
             }
             if (picture != null) ChatPicture(picture)
         }
@@ -634,7 +631,7 @@ private fun ModeChips(mode: String, onPick: (String) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
         for ((key, label) in listOf("quick" to "Quick", "normal" to "Normal", "deep" to "Deep")) {
             val on = mode == key
-            Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) c.ink else c.field)
+            Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(4.dp)).background(if (on) c.ink else c.field)
                 .clickable(role = Role.RadioButton) { onPick(key) }
                 .semantics { selected = on; contentDescription = "$label mode" }
                 .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
@@ -648,13 +645,13 @@ private fun ModeChips(mode: String, onPick: (String) -> Unit) {
 @Composable
 private fun AttachmentChip(a: Attachment, onRemove: () -> Unit) {
     val c = LocalMochi.current
-    Row(Modifier.clip(RoundedCornerShape(16.dp)).background(c.field).padding(Space.xs),
+    Row(Modifier.clip(RoundedCornerShape(4.dp)).background(c.field).padding(Space.xs),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
         val thumb = a.thumb
-        if (thumb != null) Image(thumb.asImageBitmap(), a.name, Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)))
+        if (thumb != null) Image(thumb.asImageBitmap(), a.name, Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)))
         else Text(a.name, style = Type.small, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 140.dp).padding(start = Space.s))
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = onRemove)
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button, onClick = onRemove)
             .semantics { contentDescription = "Remove ${a.name}" }, contentAlignment = Alignment.Center) {
             LineIcon(Icons2.Close, c.muted, 16.dp)
         }

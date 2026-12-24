@@ -1,6 +1,8 @@
 # Mochi phone: the Android app that lets Mochi call December (mochi-phone/, see its README).
 #
 #   - every push touching mochi-phone/: a debug build, to check it compiles
+#     then the app on an emulator (mochi-phone/test/run.sh): it starts, every screen opens, page and phone talk;
+#     its pictures (fake data) hang on the pre-release phone-shots
 #   - a tag like phone-v1: a signed release APK + SHA256SUMS on a GitHub release
 #
 # Release signing needs two repository secrets (Settings > Secrets and variables > Actions):
@@ -105,6 +107,47 @@ jobs:
             mochi-*.apk
             mochi-*-mapping.txt
             SHA256SUMS
+
+  emulator:
+    name: Try it on an emulator
+    if: github.ref_type != 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          sparse-checkout: mochi-phone
+      - uses: actions/download-artifact@v7
+        with:
+          name: mochi-phone
+          path: apk
+      - name: Let the emulator use the machine's own virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: mochi-phone/test/run.sh "$PWD/apk/mochi-dev.apk"
+      - name: Keep the pictures
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd mochi-phone && [ -d shots ] || exit 0
+          tar czf shots.tgz shots
+          gh release view phone-shots >/dev/null 2>&1 || gh release create phone-shots --prerelease --latest=false \
+            --title "Mochi phone: emulator pictures" --notes "The newest test run's pictures of the app, with fake data. Not an app to install."
+          gh release upload phone-shots shots.tgz --clobber
 
   release:
     name: Publish GitHub release

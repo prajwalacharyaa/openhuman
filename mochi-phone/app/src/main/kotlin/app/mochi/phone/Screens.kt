@@ -112,8 +112,8 @@ import org.json.JSONObject
 import java.time.Instant
 
 /*
- * The secondary screens reached from Home: all chats, Memory (what Mochi knows, the conversation log, uploaded
- * files), project maps and the Inbox. Split out of MainActivity.kt (2026-11-22) so each file stays readable.
+ * The phone's own Memory screen: what Mochi knows, the conversation log and uploaded files (Settings > More on this
+ * phone). Chats, maps and the Inbox are on Mochi's page since 2026-12-24. Split out of MainActivity.kt (2026-11-22) so each file stays readable.
  */
 
 @Composable
@@ -188,116 +188,6 @@ private fun SelectionBar(count: Int, verb: String, onAll: () -> Unit, onDelete: 
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-internal fun ChatsScreen(onBack: () -> Unit) {
-    val teamCtx = LocalContext.current
-    val team = remember { Agents.cached(teamCtx) }
-    val ctx = LocalContext.current
-    val c = LocalMochi.current
-    val scope = rememberCoroutineScope()
-    val snack = remember { SnackbarHostState() }
-    val all = remember { mutableStateListOf<JSONObject>() }
-    var loaded by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf(setOf<String>()) }
-    var confirm by remember { mutableStateOf(false) }
-    val selecting = selected.isNotEmpty()
-    fun load() = io(scope, { Mochi.threads(ctx) }, {
-        if (all.isEmpty()) { all.addAll(Mochi.cachedThreads(ctx)); loaded = true }
-        error = if (all.isEmpty()) "Can't reach Mochi. Is Tailscale on?" else "Offline: showing chats saved on this phone. Is Tailscale on?"
-    }) {
-        all.clear(); all.addAll(it); loaded = true; error = ""
-    }
-    fun remove(list: List<JSONObject>) = deleteWithUndo(scope, snack,
-        if (list.size == 1) "Chat deleted" else "${list.size} chats deleted", list,
-        hide = { l -> all.removeAll { t -> l.any { it.optString("id") == t.optString("id") } } },
-        restore = { all.addAll(it); all.sortByDescending { t -> t.optString("lastMessageAt") } },
-        delete = { l -> l.forEach { Mochi.deleteThread(ctx, it.optString("id")) } },
-        failed = { error = "Couldn't delete: ${Room.friendly(it)}" })
-    LaunchedEffect(Unit) { load() }
-    BackHandler(enabled = selecting) { selected = emptySet() }
-    val shown = all.filter { query.isBlank() || it.optString("title").contains(query, ignoreCase = true) }
-    Box(Modifier.fillMaxSize()) {
-        Screen("All chats", onBack, action = {
-            app.mochi.phone.ui.AccentButton(Icons2.Plus, "New chat", 44.dp) { MainActivity.openChat(ctx, new = true) }
-        }) {
-            if (selecting) SelectionBar(selected.size, "Delete", { selected = shown.map { it.optString("id") }.toSet() },
-                { confirm = true }, { selected = emptySet() })
-            if (error.isNotEmpty()) Text(error, style = Type.small, color = c.danger, modifier = Modifier.padding(horizontal = Space.l))
-            // the search box slides away as the list moves up and comes back as soon as it moves down (2026-12-06)
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val barPx = with(density) { 68.dp.toPx() }
-            var barOffset by remember { mutableFloatStateOf(0f) }
-            val quickReturn = remember {
-                object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                    override fun onPreScroll(available: androidx.compose.ui.geometry.Offset,
-                                             source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                        barOffset = (barOffset + available.y).coerceIn(-barPx, 0f)
-                        return androidx.compose.ui.geometry.Offset.Zero
-                    }
-                }
-            }
-            Refreshable({ load() }, Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().nestedScroll(quickReturn).clipToBounds()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.l, end = Space.l, top = if (selecting) Space.s else 68.dp, bottom = Space.xxl)) {
-                if (!loaded && error.isEmpty()) item { Text("Loading…", style = Type.body, color = c.muted, modifier = Modifier.padding(Space.s)) }
-                if (loaded && shown.isEmpty()) item {
-                    Text(if (query.isBlank()) "No chats yet." else "No chat matches \"$query\".", style = Type.body, color = c.muted, modifier = Modifier.padding(Space.s))
-                }
-                itemsIndexed(shown, key = { _, t -> t.optString("id") }) { i, t ->
-                    val id = t.optString("id")
-                    val current = id == Mochi.thread(ctx)
-                    val picked = id in selected
-                    val owner = Mochi.agentOf(t)
-                    val agentInfo = owner?.let { o -> team.firstOrNull { it.name == o } }
-                    // one plain row: the chat's light, its title (what it was about) and when, and Delete on the right
-                    Column {
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .background(if (picked) c.coral.copy(alpha = 0.18f) else Color.Transparent)
-                            .combinedClickable(
-                                onClick = { if (selecting) selected = if (picked) selected - id else selected + id else MainActivity.openChat(ctx, id) },
-                                onLongClick = { selected = if (picked) selected - id else selected + id })
-                            .heightIn(min = 64.dp).padding(start = Space.s, top = Space.s, bottom = Space.s),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                            Mascot(Modifier.size(34.dp), mood = if (current) Mood.Speaking else Mood.Idle, look = agentInfo?.look,
-                                label = owner?.let { Agents.display(it, team) } ?: "Mochi")
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(t.optString("title").ifBlank { "Conversation" }, style = Type.body.copy(fontWeight = Type.strong),
-                                    color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text((owner?.let { Agents.display(it, team) + " · " } ?: "") + ago(t.optString("lastMessageAt")) +
-                                    if (current) " · current" else "", style = Type.small, color = c.muted)
-                            }
-                            if (!selecting) Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { remove(listOf(t)) }
-                                .semantics { contentDescription = "Delete this chat" }, contentAlignment = Alignment.Center) {
-                                LineIcon(Icons2.Trash, c.muted, 20.dp)
-                            }
-                        }
-                        if (i < shown.lastIndex) Box(Modifier.fillMaxWidth().padding(start = 54.dp).height(1.dp).background(c.line.copy(alpha = 0.35f)))
-                    }
-                }
-            }
-            if (!selecting) Box(Modifier.fillMaxWidth().height(68.dp).graphicsLayer { translationY = barOffset }
-                .background(Brush.verticalGradient(listOf(c.bg, c.bg, c.bg.copy(alpha = 0f))))
-                .padding(horizontal = Space.l, vertical = Space.s)) {
-                Field(query, { query = it }, "Search chats", Modifier.fillMaxWidth(), singleLine = true)
-            }
-            }
-            }
-        }
-        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).systemBarsPadding())
-    }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false },
-        title = { Text("Delete ${selected.size} chats?") },
-        text = { Text("Their messages are removed. Memory keeps what Mochi learned from them.") },
-        confirmButton = { TextButton({
-            confirm = false
-            val list = all.filter { it.optString("id") in selected }
-            selected = emptySet(); remove(list)
-        }) { Text("Delete", color = c.danger) } },
-        dismissButton = { TextButton({ confirm = false }) { Text("Keep") } })
-}
 
 @Composable
 internal fun MemoryScreen(onBack: () -> Unit) {
@@ -362,7 +252,7 @@ internal fun MemoryScreen(onBack: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                     listOf("What Mochi knows", "Conversations", "Uploads").forEachIndexed { i, label ->
                         val on = pager.currentPage == i
-                        Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) c.ink else c.field)
+                        Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(4.dp)).background(if (on) c.ink else c.field)
                             .clickable(role = Role.Tab) { scope.launch { pager.animateScrollToPage(i) } }.padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center) {
                             Text(label, style = Type.small.copy(fontWeight = if (on) Type.strong else null),
@@ -421,106 +311,4 @@ internal fun MemoryScreen(onBack: () -> Unit) {
     }
 }
 
-@Composable
-internal fun MapsScreen(onBack: () -> Unit) {
-    val ctx = LocalContext.current
-    val c = LocalMochi.current
-    val scope = rememberCoroutineScope()
-    var projects by remember { mutableStateOf<List<JSONObject>?>(null) }
-    var error by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { io(scope, { Mochi.graphs(ctx) }, { error = "Can't reach Mochi. Is Tailscale on?" }) { projects = it } }
-    Screen("Project maps", onBack) {
-        Text("How each project's parts connect. Tap one to explore it.", style = Type.small, color = c.muted,
-            modifier = Modifier.padding(horizontal = Space.xl))
-        if (error.isNotEmpty()) Text(error, style = Type.small, color = c.danger, modifier = Modifier.padding(Space.l))
-        LazyColumn(contentPadding = PaddingValues(Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-            if (projects == null && error.isEmpty()) item { Text("Loading…", style = Type.body, color = c.muted) }
-            if (projects?.isEmpty() == true) item {
-                Text("No maps yet: Mochi makes one when it first works on a project.", style = Type.body, color = c.muted)
-            }
-            items(projects.orEmpty()) { p ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp))
-                    .clickable(role = Role.Button) { MapActivity.open(ctx, p.optString("name")) }.padding(Space.l),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.violetBg), contentAlignment = Alignment.Center) {
-                        LineIcon(Icons2.Map, c.violetInk, 22.dp)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(p.optString("name"), style = Type.body.copy(fontWeight = Type.strong), color = c.ink)
-                        Text("${p.optInt("nodes")} parts · ${p.optInt("edges")} links · updated " +
-                            DateUtils.getRelativeTimeSpanString(p.optLong("updated") * 1000), style = Type.small, color = c.muted)
-                    }
-                }
-            }
-        }
-    }
-}
 
-@Composable
-internal fun InboxScreen(onBack: () -> Unit) {
-    val ctx = LocalContext.current
-    val c = LocalMochi.current
-    var notices by remember { mutableStateOf(Mochi.inbox(ctx)) }
-    val team = remember { Agents.cached(ctx) }
-    LaunchedEffect(Unit) { Mochi.markInboxSeen(ctx); MochiWidget.update(ctx, force = true) }
-    // Clear keeps what it removed for a few seconds: one tap shouldn't lose an agent's long report
-    var undo by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(undo) { if (undo != null) { delay(6_000); undo = null } }
-    Screen("Inbox", onBack, action = {
-        val held = undo
-        if (held != null) Text("Undo", style = Type.small.copy(fontWeight = Type.strong), color = c.blueInk,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) {
-                Mochi.restoreInbox(ctx, held); notices = Mochi.inbox(ctx); undo = null
-            }.heightIn(min = 44.dp).padding(Space.m))
-        else if (notices.isNotEmpty()) Text("Clear", style = Type.small, color = c.muted,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) {
-                undo = Mochi.clearInbox(ctx); notices = emptyList()
-            }.heightIn(min = 44.dp).padding(Space.m))
-    }) {
-        Refreshable({ notices = Mochi.inbox(ctx) }, Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-            if (notices.isEmpty()) item {
-                Column(Modifier.fillMaxWidth().padding(top = Space.xxl), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(Space.m)) {
-                    Mascot(Modifier.size(80.dp))
-                    Text("All caught up", style = Type.title, color = c.ink)
-                    Text("Reminders and updates from Mochi land here.", style = Type.small, color = c.muted)
-                }
-            }
-            items(notices) { n ->
-                // a tap shows the whole notice (an agent's report can be long); "Open" goes where it's about
-                var open by remember { mutableStateOf(false) }
-                val title = n.optString("title").ifBlank { "Mochi" }
-                val agent = team.firstOrNull { title.startsWith(it.display + " ") || title.startsWith(it.display + ":") }
-                // the inbox as a timeline: each notice a node on one rail, in its agent's colour (Mochi's teal otherwise)
-                Column(Modifier.fillMaxWidth().rail(agent?.color ?: c.ok, last = n === notices.lastOrNull()).clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp))
-                    .clickable(onClickLabel = if (open) "Show less" else "Show all") { open = !open }.padding(Space.l),
-                    verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                        if (agent != null) Mascot(Modifier.size(28.dp), look = agent.look, label = agent.display)
-                        Text(title, style = Type.body.copy(fontWeight = Type.strong), color = c.ink, modifier = Modifier.weight(1f))
-                        Text(DateUtils.getRelativeTimeSpanString(n.optLong("at")).toString(), style = Type.small, color = c.muted)
-                    }
-                    val body = n.optString("body")
-                    if (body.isNotBlank()) Text(body, style = Type.body, color = c.ink, maxLines = if (open) Int.MAX_VALUE else 4,
-                        overflow = TextOverflow.Ellipsis)
-                    val link = remember(body) { Regex("""https?://[^\s<>"')]+""").find(body)?.value?.trimEnd('.', ',', ';', ':') }
-                    Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
-                        if (link != null) Text("Open link", style = Type.small.copy(fontWeight = Type.strong), color = c.blueInk,
-                            modifier = Modifier.clickable(role = Role.Button) {
-                                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link))) }
-                            })
-                        if (body.length > 220 || body.count { it == '\n' } > 3)
-                            Text(if (open) "Show less" else "Show all", style = Type.small, color = c.blueInk)
-                        Text(if (agent != null) "Open ${agent.display}" else "Open chat", style = Type.small, color = c.blueInk,
-                            modifier = Modifier.clickable(role = Role.Button) {
-                                if (agent != null) AgentsActivity.open(ctx, agent.name) else MainActivity.openChat(ctx)
-                            })
-                    }
-                }
-            }
-            item { Spacer(Modifier.height(Space.xl)) }
-        }
-        }
-    }
-}

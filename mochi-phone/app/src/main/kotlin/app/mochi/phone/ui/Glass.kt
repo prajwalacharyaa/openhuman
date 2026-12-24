@@ -41,55 +41,34 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * The look's one setting: "Less glass" (Settings > Display). Panels turn solid and the wallpaper's glows calm down:
- * easier to read in sunlight, lighter on an old phone. Kept on the phone.
+ * The colours of Mochi's page (Settings > Look), kept on the phone so its own screens (calls, books, maps, charts)
+ * wear the same ones. The page sends them when it opens and when December changes the look.
  */
 object Look {
-    var less by mutableStateOf(false)
+    var page by mutableStateOf<org.json.JSONObject?>(null)
         private set
 
     fun load(c: Context) {
-        less = c.getSharedPreferences("mochi", Context.MODE_PRIVATE).getBoolean("less_glass", false)
+        if (page == null) page = runCatching { org.json.JSONObject(c.getSharedPreferences("mochi", Context.MODE_PRIVATE).getString("look", "")!!) }.getOrNull()
     }
 
-    fun setLess(c: Context, on: Boolean) {
-        less = on
-        c.getSharedPreferences("mochi", Context.MODE_PRIVATE).edit().putBoolean("less_glass", on).apply()
+    fun fromPage(c: Context, m: org.json.JSONObject) {
+        val night = c.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        m.put("night", night)
+        if (m.toString() == page?.toString()) return
+        page = m
+        c.getSharedPreferences("mochi", Context.MODE_PRIVATE).edit().putString("look", m.toString()).apply()
     }
 }
 
-/**
- * The ground of a screen: the theme's ground colour with three soft glows (orange, violet, pink). The glows are
- * smooth gradients, so panels over them look frosted without any live blur (which costs battery on every scroll).
- */
-fun Modifier.wallpaper(c: MochiColors): Modifier = this.background(c.bg).drawBehind {
-    val k = if (Look.less) 0.4f else 1f
-    val w = size.width
-    val h = size.height
-    fun glow(color: Color, cx: Float, cy: Float, r: Float) {
-        drawRect(Brush.radialGradient(listOf(color.copy(alpha = color.alpha * k), Color.Transparent),
-            center = Offset(cx, cy), radius = r))
-    }
-    glow(c.glow1, w * 0.95f, h * 0.10f, w * 1.0f)
-    glow(c.glow2, w * 0.05f, h * 0.55f, w * 0.9f)
-    glow(c.glow3, w * 0.70f, h * 1.0f, w * 1.0f)
-    // a few still stars: the same sky as Home, without the cost of moving it
-    for (s in WALL_STARS) drawCircle(Color.White.copy(alpha = s[3]), s[2] * density, Offset(s[0] * w, s[1] * h))
-}
+/** The ground of a screen: the plain colour of the page. */
+fun Modifier.wallpaper(c: MochiColors): Modifier = this.background(c.bg)
 
-private val WALL_STARS: List<FloatArray> by lazy {
-    val r = java.util.Random(19)
-    List(46) { floatArrayOf(r.nextFloat(), r.nextFloat(), 0.4f + r.nextFloat() * 0.8f, 0.10f + r.nextFloat() * 0.35f) }
-}
-
-/**
- * A glass panel: a translucent fill that is lighter at the top, a thin bright edge, and the content padded inside.
- * [tint] lays a colour over it (a card that needs December, one that is stuck). With "Less glass" it is solid.
- */
+/** A sheet of paper on the ground: a flat fill and a thin line. [tint] lays a colour over it (needs December, stuck). */
 @Composable
 fun Glass(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(4.dp),
     tint: Color = Color.Transparent,
     padding: Dp = Space.l,
     spacing: Dp = Space.s,
@@ -97,12 +76,8 @@ fun Glass(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalMochi.current
-    val top = if (c.dark) Color(0x2EFFFFFF) else Color(0xC7FFFFFF)
-    val bottom = if (c.dark) Color(0x17FFFFFF) else Color(0x8CFFFFFF)
-    val edge = if (c.dark) listOf(Color(0x73FFFFFF), Color(0x1FFFFFFF)) else listOf(Color(0xE6FFFFFF), Color(0x261E1226))
-    val fill = if (Look.less) Modifier.background(c.solid, shape) else Modifier.background(Brush.verticalGradient(listOf(top, bottom)), shape)
     Column(
-        modifier.clip(shape).then(fill).background(tint, shape).border(1.dp, Brush.verticalGradient(edge), shape)
+        modifier.clip(shape).background(c.solid, shape).background(tint, shape).border(1.dp, c.line, shape)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(padding),
         verticalArrangement = Arrangement.spacedBy(spacing),
@@ -168,81 +143,25 @@ fun StateDot(state: Phase, size: Dp = 20.dp) {
 @Composable
 fun Chip(text: String, bg: Color, ink: Color, modifier: Modifier = Modifier) {
     Text(text, style = Type.small.copy(fontWeight = Type.strong), color = ink, maxLines = 1,
-        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(bg).padding(horizontal = Space.m, vertical = 3.dp))
+        modifier = modifier.clip(RoundedCornerShape(4.dp)).background(bg).padding(horizontal = Space.m, vertical = 3.dp))
 }
 
-/**
- * The bottom bar, one row (2026-12-06: no Maps, and no second row during a call). Off a call: Home · Talk · Chats, the
- * round Talk button in the middle starts a call. On a call: Back to call · Mute/Unmute in the middle · End.
- */
+/** Mochi or an agent as one round light in its colour: it breathes while busy and sends rings out while it speaks. */
 @Composable
-fun FloatingNav(selected: String, go: (String) -> Unit, talk: () -> Unit, modifier: Modifier = Modifier,
-                onCall: Boolean = false, muted: Boolean = false, mute: () -> Unit = {}, end: () -> Unit = {}) {
-    val c = LocalMochi.current
-    val shape = RoundedCornerShape(36.dp)
-    Glass(modifier, shape = shape, padding = 6.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            if (onCall) NavItem("Back to call", Icons2.Phone, true, Modifier.weight(1f), tint = c.ok) { go("home") }
-            else NavItem("Home", Icons2.Home, selected == "today", Modifier.weight(1f)) { go("home") }
-            if (!onCall) NavItem("Control", Icons2.Control, selected == "control", Modifier.weight(1f)) { go("control") }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                val label = if (!onCall) "Talk to Mochi" else if (muted) "Unmute" else "Mute"
-                Box(Modifier.size(58.dp).shadow(14.dp, CircleShape, ambientColor = c.coral, spotColor = c.coral)
-                    .clip(CircleShape).then(if (onCall && muted) Modifier.background(Color.White) else Modifier.background(AccentBrush))
-                    .clickable(role = Role.Button, onClick = if (onCall) mute else talk)
-                    .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-                    LineIcon(if (onCall && muted) Icons2.MicOff else Icons2.Mic, if (onCall && muted) OnWhite else Color.White, 26.dp)
-                }
-            }
-            if (onCall) Column(Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).clickable(role = Role.Button, onClick = end)
-                .semantics { contentDescription = "End the call" }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(EndRed), contentAlignment = Alignment.Center) { LineIcon(Icons2.HangUp, Color.White, 22.dp) }
-                Text("End", style = Type.small.copy(fontWeight = Type.strong), color = c.ink)
-            }
-            else NavItem("Chats", Icons2.Chat, selected == "chats", Modifier.weight(1f)) { go("chats") }
-        }
-    }
-}
-
-@Composable
-private fun NavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, modifier: Modifier,
-                    tint: Color? = null, onClick: () -> Unit) {
-    val c = LocalMochi.current
-    Column(modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp))
-        .then(if (on && tint == null) Modifier.background(c.field) else Modifier)
-        .selectable(selected = on, role = Role.Tab, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center) {
-        LineIcon(icon, tint ?: if (on) c.ink else c.muted, 22.dp)
-        Text(label, style = Type.small.copy(fontWeight = if (on) Type.strong else null), color = tint ?: if (on) c.ink else c.muted, maxLines = 1)
-    }
-}
-
-/**
- * Mochi as a small glowing orb (the canvas's call orb): a soft orange light with a bright centre.
- * [busy] makes it breathe faster; [speaking] sends rings out. Used where a face used to be (chat header, empty chat).
- */
-@Composable
-fun Orb(modifier: Modifier, busy: Boolean = false, speaking: Boolean = false, tint: Color = Color(0xFFFF9A52)) {
+fun Orb(modifier: Modifier, busy: Boolean = false, speaking: Boolean = false, tint: Color = LocalMochi.current.coral) {
     val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "orb")
     val t by tr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
         androidx.compose.animation.core.tween(if (busy || speaking) 1100 else 3200, easing = androidx.compose.animation.core.LinearEasing)), label = "t")
     androidx.compose.foundation.Canvas(modifier) {
         val r = size.minDimension / 2
-        val c = center
-        val beat = 0.5f + 0.5f * kotlin.math.sin(t * 6.2832f)
-        drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.45f + 0.2f * beat), Color(0xFFFF4F8B).copy(alpha = 0.18f), Color.Transparent), c, r), r, c)
-        drawCircle(Brush.radialGradient(listOf(Color.White, tint.copy(alpha = 0.6f), Color.Transparent), c, r * (0.32f + 0.08f * beat)), r * (0.32f + 0.08f * beat), c)
+        val beat = if (busy) 0.5f + 0.5f * kotlin.math.sin(t * 6.2832f) else 0.5f
+        drawCircle(tint, r * (0.46f + 0.08f * beat), center)
         if (speaking) for (k in 0..1) {
             val f = (t + k * 0.5f) % 1f
-            drawCircle(tint.copy(alpha = (1f - f) * 0.5f), r * (0.35f + 0.6f * f), c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+            drawCircle(tint.copy(alpha = 1f - f), r * (0.5f + 0.46f * f), center, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
         }
     }
 }
 
-/** A card's glass: a translucent fill lighter at the top and a thin bright edge (the same as [Glass], for cards built
- *  by hand with a clip and padding of their own). Solid with "Less glass". */
-fun Modifier.glassCard(c: MochiColors, shape: Shape): Modifier =
-    if (Look.less) this.background(c.solid, shape)
-    else this.background(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x17FFFFFF))), shape)
-        .border(1.dp, Brush.verticalGradient(listOf(Color(0x73FFFFFF), Color(0x1FFFFFFF))), shape)
+/** A card on the ground (the same as [Glass], for cards built by hand with a clip and padding of their own). */
+fun Modifier.glassCard(c: MochiColors, shape: Shape): Modifier = this.background(c.solid, shape).border(1.dp, c.line, shape)

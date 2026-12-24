@@ -206,7 +206,7 @@ internal fun marketOpen(holidays: JSONArray? = null): Boolean {
 internal fun BookPill(mode: String, open: Boolean) {
     val c = LocalMochi.current
     val dot = if (open) c.greenInk else c.danger
-    Row(Modifier.clip(RoundedCornerShape(12.dp)).background(c.field).padding(horizontal = 10.dp, vertical = 4.dp)
+    Row(Modifier.clip(RoundedCornerShape(4.dp)).background(c.field).padding(horizontal = 10.dp, vertical = 4.dp)
         .semantics { contentDescription = "$mode book, market ${if (open) "open" else "closed"}" },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
@@ -249,7 +249,7 @@ internal fun ChangeChip(amount: Double, pctV: Double?) {
     val c = LocalMochi.current
     val up = amount >= 0
     val ink = if (up) c.greenInk else c.danger
-    Row(Modifier.clip(RoundedCornerShape(10.dp)).background(if (up) c.greenBg else c.amberBg).padding(horizontal = 8.dp, vertical = 4.dp),
+    Row(Modifier.clip(RoundedCornerShape(4.dp)).background(if (up) c.greenBg else c.amberBg).padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         TrendArrow(up, ink, 11.dp)
         Text(rs(abs(amount)).removePrefix("Rs ") + (pctV?.let { "  |  %.1f%%".format(abs(it)) } ?: ""),
@@ -301,7 +301,7 @@ internal fun SummaryStrip(mode: String, b: JSONObject, nepsePct: Double?, money:
     // "If you sell everything today" sits first, one swipe to the left; the card opens on Portfolio value
     val pager = rememberPagerState(initialPage = if (sold != null) 1 else 0, pageCount = { pages.size })
     val open = marketOpen(holidays)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).glassCard(c, RoundedCornerShape(28.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).glassCard(c, RoundedCornerShape(4.dp))
         .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = "Open portfolio and market", onClick = onOpen) else Modifier)
         .padding(horizontal = Space.xl, vertical = Space.l)) {
         HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, pageSpacing = Space.xl) { i ->
@@ -370,7 +370,7 @@ internal fun TradeCard(k: JSONObject, onChanged: () -> Unit) {
     }
     var kitta by remember(k.optString("id")) { mutableStateOf(k.optInt("min", 10).toString()) }
     var ipoNote by remember(k.optString("id")) { mutableStateOf("") }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp)).clickable(role = Role.Button) { open = true }.padding(Space.m),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).glassCard(c, RoundedCornerShape(4.dp)).clickable(role = Role.Button) { open = true }.padding(Space.m),
         verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
             if (k.optString("mode") == "paper") Badge("PAPER", c.blueBg, c.blueInk)
@@ -533,7 +533,7 @@ internal fun ResearchScreen(requested: Triple<String?, String?, Long>?, onBack: 
                 Text("Portfolio & market", style = Type.title, color = c.ink, modifier = Modifier.weight(1f).padding(horizontal = Space.m).semantics { heading() })
                 Text(if (mode == "paper") "PAPER" else "LIVE", style = Type.small.copy(fontWeight = Type.strong),
                     color = if (mode == "paper") c.blueInk else c.greenInk,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (mode == "paper") c.blueBg else c.greenBg)
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (mode == "paper") c.blueBg else c.greenBg)
                         .clickable(role = Role.Button, onClickLabel = if (mode == "paper") "Show the live account" else "Show the paper account") { view = if (mode == "paper") "live" else "paper" }.padding(horizontal = Space.m, vertical = Space.xs))
                 Spacer(Modifier.width(Space.s))
                 RoundButton(Icons2.Home, "Home", c.field, c.ink, 44.dp, onHome)
@@ -543,7 +543,7 @@ internal fun ResearchScreen(requested: Triple<String?, String?, Long>?, onBack: 
                 itemsIndexed(tabs) { i, t ->
                     val on = pager.currentPage == i
                     Text(t, style = Type.body.copy(fontWeight = if (on) Type.strong else null), color = if (on) c.bg else c.ink,
-                        modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(if (on) c.ink else c.field)
+                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (on) c.ink else c.field)
                             .selectable(selected = on, role = Role.Tab) { scope.launch { pager.animateScrollToPage(i) } }.padding(horizontal = Space.l, vertical = Space.s))
                 }
             }

@@ -8,16 +8,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Mochi's look (mochi-phone/DESIGN.md): Liquid Glass (2026-12-03; again from 2026-12-06 after the deep-space blue). A soft wallpaper of three glows (orange, violet,
- * pink) under translucent glass panels, ink text, colour-coded tiles that are tinted glass, one orange accent for
- * work in progress and the Talk button. Follows the phone's light/dark setting; "Less glass" (Settings) makes the
- * panels solid and calms the wallpaper. Four text sizes, two weights, an 8 dp grid.
+ * Mochi's look (mochi-phone/DESIGN.md, 2026-12-24): the colours and the font of Mochi's web page, sent by the page
+ * itself ([Look]), so a theme chosen there is worn here too. Flat paper, thin lines, 4 dp corners, one red.
  */
 @Immutable
 data class MochiColors(
@@ -35,74 +34,57 @@ data class MochiColors(
     val danger: Color,
     val userBubble: Color, val onUserBubble: Color,
     val codeBg: Color,
-    /** Solid panel colour for "Less glass". */
+    /** A sheet of paper on the ground. */
     val solid: Color,
-    /** The wallpaper's three glows. */
-    val glow1: Color, val glow2: Color, val glow3: Color,
-    /** Work in progress (orange), a thing waiting for December (gold), done (green), stuck (red): each also has its
-     *  own shape on screen, so colour is never the only signal. */
+    /** Words on the red ([coral]). */
+    val onCoral: Color,
+    /** Work in progress, a thing waiting for December, done, stuck: each also has its own shape on screen, so colour
+     *  is never the only signal. */
     val live: Color, val needs: Color, val ok: Color, val stuck: Color,
     val dark: Boolean,
 )
 
-val LightColors = MochiColors(
-    bg = Color(0xFFF4EEF8), ink = Color(0xFF1E1226), muted = Color(0xFF5E5069), line = Color(0x331E1226),
-    field = Color(0xB3FFFFFF), card = Color(0x99FFFFFF),
-    amberBg = Color(0x38FF8A3D), amberInk = Color(0xFF8A3B00),
-    blueBg = Color(0x2E3E8EDB), blueInk = Color(0xFF1F4F7E),
-    greenBg = Color(0x3047C98A), greenInk = Color(0xFF1B6B43),
-    violetBg = Color(0x2E8B5CFF), violetInk = Color(0xFF553BB5),
-    coral = Color(0xFFE0541A), danger = Color(0xFFB3402B),
-    userBubble = Color(0xFF1E1226), onUserBubble = Color(0xFFFFFFFF),
-    codeBg = Color(0x14000000), solid = Color(0xFFFFFFFF),
-    glow1 = Color(0x59FF8A3D), glow2 = Color(0x4D8B5CFF), glow3 = Color(0x38FF4F8B),
-    live = Color(0xFFE0541A), needs = Color(0xFFB07A00), ok = Color(0xFF1B6B43), stuck = Color(0xFFB3402B),
-    dark = false,
-)
+/** All of a screen's colours from the few the page sends. */
+fun colorsOf(ground: Color, sheet: Color, ink: Color, muted: Color, line: Color, mine: Color, onMine: Color, fail: Color, lively: Color): MochiColors {
+    val dark = ground.luminance() < 0.3f
+    val good = if (dark) Color(0xFF8FCBA9) else Color(0xFF22633F)
+    val violet = if (dark) Color(0xFFBFB0E6) else Color(0xFF5B4A87)
+    return MochiColors(bg = ground, ink = ink, muted = muted, line = line, field = sheet, card = sheet,
+        amberBg = mine.copy(alpha = 0.12f), amberInk = mine, blueBg = lively.copy(alpha = 0.55f), blueInk = if (dark) ink else violet,
+        greenBg = good.copy(alpha = 0.14f), greenInk = good, violetBg = lively.copy(alpha = 0.55f), violetInk = if (dark) ink else violet,
+        coral = mine, danger = fail, userBubble = lively, onUserBubble = ink, codeBg = ink.copy(alpha = 0.07f), solid = sheet, onCoral = onMine,
+        live = violet, needs = mine, ok = good, stuck = fail, dark = dark)
+}
 
-/** Liquid Glass at night (2026-12-06, back to the canvas "Liquid Glass" look): a deep plum ground with soft orange,
- *  violet and pink glows, white frosted glass, white ink, one orange accent. Work in progress is orange, needs-you
- *  gold, done teal, stuck coral-red. Home keeps its space scene in the same colours. */
-val DarkColors = MochiColors(
-    bg = Color(0xFF1A0F1F), ink = Color(0xFFFFFFFF), muted = Color(0xBFFFFFFF), line = Color(0x4DFFFFFF),
-    field = Color(0x24FFFFFF), card = Color(0x1FFFFFFF),
-    amberBg = Color(0x38FF8A3D), amberInk = Color(0xFFFFD9BD),
-    blueBg = Color(0x338B5CFF), blueInk = Color(0xFFD9CCFF),
-    greenBg = Color(0x387FE3D9), greenInk = Color(0xFFB8F2EC),
-    violetBg = Color(0x388B5CFF), violetInk = Color(0xFFD9CCFF),
-    coral = Color(0xFFFF8A3D), danger = Color(0xFFFFB4A8),
-    userBubble = Color(0x40FF8A3D), onUserBubble = Color(0xFFFFFFFF),
-    codeBg = Color(0x40000000), solid = Color(0xFF2A1A30),
-    glow1 = Color(0xCCFF8A3D), glow2 = Color(0xCC8B5CFF), glow3 = Color(0xB3FF4F8B),
-    live = Color(0xFFFF8A3D), needs = Color(0xFFFFD166), ok = Color(0xFF7FE3D9), stuck = Color(0xFFFF8F8F),
-    dark = true,
-)
+val LightColors = colorsOf(Color(0xFFE9EAEC), Color(0xFFF8F8F7), Color(0xFF19171C), Color(0xFF5B5862), Color(0xFFCBCBD0), Color(0xFFAD1450), Color.White, Color(0xFFA3260F), Color(0xFFCFC8DE))
+val DarkColors = colorsOf(Color(0xFF141216), Color(0xFF1E1B21), Color(0xFFEFEDF1), Color(0xFFA8A3AE), Color(0xFF37333C), Color(0xFFFF86AE), Color(0xFF141216), Color(0xFFFF9C84), Color(0xFF4A4159))
 
-/** The accent fill (the Talk button, a filled pill's alternative): orange into pink. */
-val AccentBrush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFF9A52), Color(0xFFFF5E7E)))
+/** The red as a fill that white icons read on, in every look. */
+val AccentBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFFAD1450))
 
-/** Hang up: the canvas's red, filled, with a white icon. */
-val EndRed = Color(0xFFE5484D)
+/** Hang up. */
+val EndRed = Color(0xFFC22A30)
 
-/** Ink on a white filled button (the canvas's #2A1420). */
-val OnWhite = Color(0xFF2A1420)
-
-/** Inter, as on the canvas: one variable file (weights 400-800, Latin, 86 KB); other scripts fall back to the phone's font. */
+/** Instrument Sans, the page's font: one variable file (weight 400-700, width 75-100); other scripts fall back to the phone's font. */
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-val Inter = androidx.compose.ui.text.font.FontFamily(
-    listOf(400, 500, 600, 700, 800).map { w ->
-        androidx.compose.ui.text.font.Font(app.mochi.phone.R.font.inter, androidx.compose.ui.text.font.FontWeight(w),
-            variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
+private fun sans(width: Float) = androidx.compose.ui.text.font.FontFamily(
+    listOf(400, 500, 600, 700).map { w ->
+        androidx.compose.ui.text.font.Font(app.mochi.phone.R.font.instrument_sans, FontWeight(w),
+            variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w),
+                androidx.compose.ui.text.font.FontVariation.width(width)))
     })
+val Sans = sans(100f)
+val Narrow = sans(75f)
 
-val LocalMochi = staticCompositionLocalOf { DarkColors }
+val LocalMochi = staticCompositionLocalOf { LightColors }
 
-/** The four text sizes (13 / 15 / 17 / 24) in two weights. */
+/** The text sizes: two for reading, two for headings (narrow, like the page), one for a screen's first line. */
 object Type {
-    val small = TextStyle(fontFamily = Inter, fontSize = 13.sp, lineHeight = 18.sp)
-    val body = TextStyle(fontFamily = Inter, fontSize = 15.sp, lineHeight = 22.sp)
-    val title = TextStyle(fontFamily = Inter, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-    val display = TextStyle(fontFamily = Inter, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
+    val small = TextStyle(fontFamily = Sans, fontSize = 14.sp, lineHeight = 20.sp)
+    val body = TextStyle(fontFamily = Sans, fontSize = 16.sp, lineHeight = 24.sp)
+    val title = TextStyle(fontFamily = Narrow, fontSize = 23.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
+    val display = TextStyle(fontFamily = Narrow, fontSize = 34.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+    val huge = TextStyle(fontFamily = Narrow, fontSize = 56.sp, lineHeight = 52.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp)
     val strong = FontWeight.SemiBold
 }
 
@@ -121,12 +103,26 @@ fun MochiTheme(content: @Composable () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.remember {
         Look.load(ctx)
-        // the app is always dark now: tell Android, so the status bar's icons and any system dialog are light-on-dark
-        runCatching { ctx.getSystemService(android.app.UiModeManager::class.java)?.setApplicationNightMode(android.app.UiModeManager.MODE_NIGHT_YES) }
+        // until December 24 the app was always dark; from now on it follows the phone, and the page's own choice
+        runCatching { ctx.getSystemService(android.app.UiModeManager::class.java)?.setApplicationNightMode(android.app.UiModeManager.MODE_NIGHT_AUTO) }
     }
-    // one look everywhere: deep space, whatever the phone's light/dark setting
-    val dark = true
-    val c = DarkColors
+    val night = isSystemInDarkTheme()
+    val page = Look.page
+    val c = androidx.compose.runtime.remember(page, night) {
+        val plain = if (night) DarkColors else LightColors
+        // the page follows the phone's light and dark: its colours from the other half of the day don't count
+        if (page == null || (page.optBoolean("auto") && page.optBoolean("night") != night)) plain else {
+            fun of(k: String, or: Color) = runCatching { Color(android.graphics.Color.parseColor(page.getString(k))) }.getOrDefault(or)
+            colorsOf(of("ground", plain.bg), of("sheet", plain.solid), of("ink", plain.ink), of("muted", plain.muted), of("line", plain.line),
+                of("mine", plain.coral), of("onMine", plain.onCoral), of("fail", plain.danger), of("live", plain.userBubble))
+        }
+    }
+    val dark = c.dark
+    (ctx as? android.app.Activity)?.window?.let { w ->
+        androidx.compose.runtime.SideEffect {
+            androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).run { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
+        }
+    }
     val scheme = if (dark) {
         darkColorScheme(primary = c.ink, onPrimary = c.bg, background = c.bg, surface = c.bg, onBackground = c.ink,
             onSurface = c.ink, surfaceVariant = c.field, onSurfaceVariant = c.muted, outline = c.line, error = c.danger)
@@ -135,17 +131,17 @@ fun MochiTheme(content: @Composable () -> Unit) {
             onSurface = c.ink, surfaceVariant = c.field, onSurfaceVariant = c.muted, outline = c.line, error = c.danger)
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalMochi provides c) {
-        // every Text without its own style gets Inter too
+        // every Text without its own style gets the page's font too
         val base = androidx.compose.material3.Typography()
         val typo = androidx.compose.material3.Typography(
-            displayLarge = base.displayLarge.copy(fontFamily = Inter), displayMedium = base.displayMedium.copy(fontFamily = Inter),
-            displaySmall = base.displaySmall.copy(fontFamily = Inter), headlineLarge = base.headlineLarge.copy(fontFamily = Inter),
-            headlineMedium = base.headlineMedium.copy(fontFamily = Inter), headlineSmall = base.headlineSmall.copy(fontFamily = Inter),
-            titleLarge = base.titleLarge.copy(fontFamily = Inter), titleMedium = base.titleMedium.copy(fontFamily = Inter),
-            titleSmall = base.titleSmall.copy(fontFamily = Inter), bodyLarge = base.bodyLarge.copy(fontFamily = Inter),
-            bodyMedium = base.bodyMedium.copy(fontFamily = Inter), bodySmall = base.bodySmall.copy(fontFamily = Inter),
-            labelLarge = base.labelLarge.copy(fontFamily = Inter), labelMedium = base.labelMedium.copy(fontFamily = Inter),
-            labelSmall = base.labelSmall.copy(fontFamily = Inter))
+            displayLarge = base.displayLarge.copy(fontFamily = Sans), displayMedium = base.displayMedium.copy(fontFamily = Sans),
+            displaySmall = base.displaySmall.copy(fontFamily = Sans), headlineLarge = base.headlineLarge.copy(fontFamily = Sans),
+            headlineMedium = base.headlineMedium.copy(fontFamily = Sans), headlineSmall = base.headlineSmall.copy(fontFamily = Sans),
+            titleLarge = base.titleLarge.copy(fontFamily = Sans), titleMedium = base.titleMedium.copy(fontFamily = Sans),
+            titleSmall = base.titleSmall.copy(fontFamily = Sans), bodyLarge = base.bodyLarge.copy(fontFamily = Sans),
+            bodyMedium = base.bodyMedium.copy(fontFamily = Sans), bodySmall = base.bodySmall.copy(fontFamily = Sans),
+            labelLarge = base.labelLarge.copy(fontFamily = Sans), labelMedium = base.labelMedium.copy(fontFamily = Sans),
+            labelSmall = base.labelSmall.copy(fontFamily = Sans))
         MaterialTheme(colorScheme = scheme, typography = typo, content = content)
     }
 }

@@ -189,20 +189,20 @@ fun StopButton(onClick: () -> Unit) {
     }
 }
 
-/** A pill-shaped button: [filled] = the deep-space accent (blue to violet, white words), else a thin glass outline. */
+/** A pill-shaped button: [filled] = Mochi's red (a chosen [tab]: ink), else a thin outline. */
 @Composable
-fun Pill(text: String, filled: Boolean, modifier: Modifier = Modifier, height: Dp = 44.dp, tab: Boolean = false,
+fun Pill(text: String, filled: Boolean, modifier: Modifier = Modifier, height: Dp = 48.dp, tab: Boolean = false,
          onClick: () -> Unit) {
     val c = LocalMochi.current
-    val shape = RoundedCornerShape(height / 2)
+    val shape = RoundedCornerShape(4.dp)
     // heightIn, not height: very large text grows the pill instead of being clipped; a [tab] says whether it's selected
     Box(modifier.heightIn(min = height).clip(shape)
-        .then(if (filled) Modifier.background(Color.White)
-            else Modifier.background(c.field, shape).border(1.dp, c.line, shape))
+        .then(if (filled) Modifier.background(if (tab) c.ink else c.coral)
+            else Modifier.border(1.dp, c.muted, shape))
         .then(if (tab) Modifier.selectable(selected = filled, role = Role.Tab, onClick = onClick)
             else Modifier.clickable(role = Role.Button, onClick = onClick)).padding(horizontal = Space.l),
         contentAlignment = Alignment.Center) {
-        Text(text, style = Type.body.copy(fontWeight = if (filled) FontWeight.Bold else Type.strong), color = if (filled) OnWhite else c.ink)
+        Text(text, style = Type.body.copy(fontWeight = if (filled) FontWeight.Bold else Type.strong), color = if (!filled) c.ink else if (tab) c.bg else c.onCoral)
     }
 }
 
@@ -211,8 +211,8 @@ fun Pill(text: String, filled: Boolean, modifier: Modifier = Modifier, height: D
 fun Tile(bg: Color, modifier: Modifier = Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
     val c = LocalMochi.current
     // tinted glass: the tint over a faint white fill, with the thin bright edge of a glass panel
-    val shape = RoundedCornerShape(24.dp)
-    Column(modifier.clip(shape).background(if (c.dark) Color(0x14FFFFFF) else Color(0x80FFFFFF), shape).background(bg, shape)
+    val shape = RoundedCornerShape(4.dp)
+    Column(modifier.clip(shape).background(c.solid, shape).background(bg, shape)
         .border(1.dp, c.line, shape).clickable(role = Role.Button, onClick = onClick).padding(Space.l),
         verticalArrangement = Arrangement.spacedBy(Space.s)) { content() }
 }
@@ -222,7 +222,7 @@ fun Tile(bg: Color, modifier: Modifier = Modifier, onClick: () -> Unit, content:
 fun Field(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier,
           singleLine: Boolean = false, trailing: (@Composable RowScope.() -> Unit)? = null) {
     val c = LocalMochi.current
-    Row(modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.field)
+    Row(modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(4.dp)).background(c.field).border(1.dp, c.muted, RoundedCornerShape(4.dp))
         .padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).padding(vertical = Space.m)) {
             if (value.isEmpty()) Text(placeholder, style = Type.body, color = c.muted)

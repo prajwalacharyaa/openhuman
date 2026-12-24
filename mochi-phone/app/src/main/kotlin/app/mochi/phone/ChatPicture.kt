@@ -80,7 +80,7 @@ internal fun ChatPicture(id: String) {
         return
     }
     Image(img, contentDescription = "Screenshot, tap to open in full", contentScale = ContentScale.Fit,
-        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).clip(RoundedCornerShape(12.dp))
+        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).clip(RoundedCornerShape(4.dp))
             .clickable(role = Role.Button) { open = true })
     if (open) Dialog({ open = false }, DialogProperties(usePlatformDefaultWidth = false)) {
         var zoom by remember { mutableFloatStateOf(1f) }

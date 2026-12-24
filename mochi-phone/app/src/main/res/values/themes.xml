@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Always dark (deep space, 2026-12-04): Compose draws the screens; this is the window behind them. -->
-    <style name="Mochi" parent="android:Theme.Material.NoActionBar">
+    <!-- Compose and the page draw the screens; this is the window behind them. Light and dark (values-night) tell the page which one the phone is in. -->
+    <style name="Mochi" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

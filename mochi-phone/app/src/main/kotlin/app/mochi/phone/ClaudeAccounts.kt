@@ -83,7 +83,7 @@ internal fun ClaudeAccounts() {
         style = Type.small, color = c.muted)
     if (!loaded) Text("Loading…", style = Type.small, color = c.muted)
     rows.toList().forEach { r ->
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.field).padding(Space.m),
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.field).padding(Space.m),
             verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 Checkbox(checked = picked == r.ref, onCheckedChange = { picked = r.ref },
@@ -96,7 +96,7 @@ internal fun ClaudeAccounts() {
                 }
             }
             if (r.id == null) {
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).glassCard(c, RoundedCornerShape(24.dp)).padding(Space.l)) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).glassCard(c, RoundedCornerShape(4.dp)).padding(Space.l)) {
                     if (r.token.isEmpty()) Text("Paste the token", style = Type.body, color = c.muted)
                     androidx.compose.foundation.text.BasicTextField(r.token, { r.token = it.trim() }, singleLine = true,
                         textStyle = Type.body.copy(color = c.ink), cursorBrush = SolidColor(c.ink),

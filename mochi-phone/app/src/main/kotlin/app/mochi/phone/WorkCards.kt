@@ -102,7 +102,7 @@ import kotlin.math.sin
 @Composable
 internal fun TaskCard(t: Doing.TaskView, detailed: Boolean, onOpen: (Doing.StepView) -> Unit) {
     val c = LocalMochi.current
-    app.mochi.phone.ui.Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), padding = Space.m) {
+    app.mochi.phone.ui.Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(4.dp), padding = Space.m) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             Text(t.task?.text ?: "Mochi at work", style = Type.body.copy(fontWeight = Type.strong), color = c.ink, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -122,7 +122,7 @@ internal fun TaskCard(t: Doing.TaskView, detailed: Boolean, onOpen: (Doing.StepV
 
 @Composable
 private fun Chip(text: String, bg: Color, ink: Color) {
-    Text(text, style = Type.small, color = ink, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(bg)
+    Text(text, style = Type.small, color = ink, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(bg)
         .padding(horizontal = Space.s, vertical = 2.dp))
 }
 
@@ -134,7 +134,7 @@ private fun StepRow(s: Doing.StepView, detailed: Boolean, first: Boolean, last: 
     val beat = if (live) androidx.compose.animation.core.rememberInfiniteTransition(label = "step").animateFloat(0f, 1f,
         androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1100),
             androidx.compose.animation.core.RepeatMode.Reverse), label = "b").value else 0f
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button, onClick = onClick)
         .drawBehind {
             val x = 6.dp.toPx()
             val y = 14.dp.toPx()

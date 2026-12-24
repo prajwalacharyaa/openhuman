@@ -286,6 +286,10 @@ class RingService : Service() {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 where == "portfolio" -> withHome(c, code, Intent(c, ResearchActivity::class.java))
                 where == "room" -> withHome(c, code, Intent(c, RoomActivity::class.java))
+                // Nadia's drafts have their own screen; every other agent is on the page
+                where.startsWith("agent:") && where != "agent:linkedin" -> PendingIntent.getActivity(c, code, Intent(c, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_TAB, "agents:" + where.removePrefix("agent:")).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 where.startsWith("agent:") -> withHome(c, code, Intent(c, AgentsActivity::class.java)
                     .putExtra(AgentsActivity.EXTRA_AGENT, where.removePrefix("agent:")))
                 else -> withHome(c, code, Intent(c, ChatActivity::class.java))

@@ -53,6 +53,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true // only the debug build lets the page be the emulator test's own
     }
     // compressed inside the APK (2026-11-22): the voice check's runtime is 17.6 MB stored raw by default; compressed
     // the download goes from ~22 MB to ~9 MB (the phone unpacks it once at install)
@@ -74,4 +75,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // the page asks the phone through one channel, open only to this server's address (Shell.kt)
+    implementation("androidx.webkit:webkit:1.12.1")
 }

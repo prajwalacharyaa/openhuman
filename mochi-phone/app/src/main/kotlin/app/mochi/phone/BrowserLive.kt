@@ -171,10 +171,10 @@ private fun LivePage(url: String, created: (android.webkit.WebView) -> Unit, sim
                 Text("Live", style = Type.small, color = c.ok)
             }
             // the layout switch: two halves of one pill
-            Row(Modifier.clip(RoundedCornerShape(22.dp)).background(c.field)) {
+            Row(Modifier.clip(RoundedCornerShape(4.dp)).background(c.field)) {
                 listOf(false to "Phone", true to "Laptop").forEach { (v, label) ->
-                    Text(label, style = Type.small.copy(fontWeight = Type.strong), color = if (laptop == v) app.mochi.phone.ui.OnWhite else c.ink,
-                        modifier = Modifier.clip(RoundedCornerShape(22.dp)).background(if (laptop == v) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Transparent)
+                    Text(label, style = Type.small.copy(fontWeight = Type.strong), color = if (laptop == v) androidx.compose.ui.graphics.Color(0xFF19171C) else c.ink,
+                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (laptop == v) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Transparent)
                             .clickable(role = Role.Button) { setView(v) }.padding(horizontal = 14.dp, vertical = 10.dp))
                 }
             }
@@ -253,7 +253,7 @@ private fun LiveScreen(close: () -> Unit) {
             TextButton(close) { Text("Close") }
         }
         if (turn == "mochi-asked") Text("Mochi asks: " + st.optString("ask"), style = Type.body,
-            color = c.amberInk, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.amberBg)
+            color = c.amberInk, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.amberBg)
                 .padding(Space.m))
         pic?.let { bmp ->
             Image(bmp.asImageBitmap(), "The page in Mochi's browser", contentScale = ContentScale.Fit,
@@ -326,7 +326,7 @@ fun BrowsingStrip() {
     val s = LiveBrowser.state
     if (!s.optBoolean("active")) return
     val asked = s.optString("turn") == "mochi-asked"
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (asked) c.amberBg else c.violetBg)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(if (asked) c.amberBg else c.violetBg)
         .clickable(role = Role.Button) { LiveBrowser.open(ctx) }.padding(horizontal = Space.l, vertical = Space.m),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
         Column(Modifier.weight(1f)) {

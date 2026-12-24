@@ -152,3 +152,11 @@ object Doing {
         listOfNotNull(model.replaceFirstChar { it.uppercase() }.takeIf { it.isNotBlank() }, fmt(t.total),
             if (t.cacheRead > 0) "(${fmt(t.cacheRead)} cached)" else null, "${fmt(t.output)} out").joinToString(" · ")
 }
+
+/** No step for this long while a request is open: say so (Claude's limit, a stuck helper). */
+internal const val STUCK_MS = 150_000L
+
+internal fun secs(ms: Long): String {
+    val s = ms / 1000
+    return if (s < 90) "$s s" else "${s / 60} min"
+}

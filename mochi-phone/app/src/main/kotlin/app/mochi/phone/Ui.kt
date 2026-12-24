@@ -19,14 +19,18 @@ import android.widget.TextView
  * keyboard. Without that the status bar was white-on-white and the newest messages hid behind the keyboard.
  */
 object Ui {
-    val BG = Color.parseColor("#FFFFFF")
-    val CARD = Color.parseColor("#F7F7F8")
-    val TEXT = Color.parseColor("#111111")
-    val MUTED = Color.parseColor("#5F6368")
-    const val BLUE = "#2A55AE"
-    const val GREEN = "#1E7A45"
-    const val RED = "#B4472C"
-    const val GREY = "#3C4043"
+    /** The page's two plain looks, by the phone's light or dark. */
+    private val night get() = android.content.res.Resources.getSystem().configuration.uiMode and
+        android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    private fun of(light: String, dark: String) = Color.parseColor(if (night) dark else light)
+    val BG get() = of("#E9EAEC", "#141216")
+    val CARD get() = of("#F8F8F7", "#1E1B21")
+    val TEXT get() = of("#19171C", "#EFEDF1")
+    val MUTED get() = of("#5B5862", "#A8A3AE")
+    const val BLUE = "#AD1450"
+    const val GREEN = "#22633F"
+    const val RED = "#A3260F"
+    const val GREY = "#4A4159"
 
     /** A screen: [root] holds everything; [right] is the header's right-hand slot (status, RAM, a button). */
     class Screen(val root: LinearLayout, val right: LinearLayout)
@@ -42,7 +46,7 @@ object Ui {
         activity.setContentView(root)
         val window = activity.window
         window.setDecorFitsSystemWindows(false)
-        window.insetsController?.setSystemBarsAppearance(
+        window.insetsController?.setSystemBarsAppearance(if (night) 0 else
             WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
             WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
         @Suppress("DEPRECATION") run { window.statusBarColor = BG; window.navigationBarColor = BG } // Android 12-14
@@ -99,7 +103,7 @@ object Ui {
         setTextColor(Color.WHITE)
         stateListAnimator = null
         setPadding(dp(c, 18), dp(c, 10), dp(c, 18), dp(c, 10))
-        background = GradientDrawable().apply { cornerRadius = dp(c, 22).toFloat(); setColor(Color.parseColor(color)) }
+        background = GradientDrawable().apply { cornerRadius = dp(c, 4).toFloat(); setColor(Color.parseColor(color)) }
         setOnClickListener { onClick() }
     }
 
@@ -107,7 +111,7 @@ object Ui {
     fun card(c: Context) = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 12))
-        background = GradientDrawable().apply { cornerRadius = dp(c, 16).toFloat(); setColor(CARD) }
+        background = GradientDrawable().apply { cornerRadius = dp(c, 4).toFloat(); setColor(CARD) }
         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(c, 12) }
     }

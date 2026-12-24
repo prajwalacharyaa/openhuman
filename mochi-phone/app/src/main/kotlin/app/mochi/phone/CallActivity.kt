@@ -227,13 +227,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
             mood == Mood.Sleepy && !Call.frozen && !incoming -> "Listening (quiet for a while)"
             else -> status
         }
-        // the same being as Home behind the call, lit by the call: brighter and faster while someone talks
-        SideEffect {
-            FigureState.energy = if (Call.talking()) 1.6f else if (Call.active) 0.8f else 0.5f
-            FigureState.glow = if (Call.active && !(Call.muted || Call.frozen)) 1f else 0.5f
-        }
-        Box(Modifier.fillMaxSize()) {
-        FigureGL(Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             // top bar: back to Home (the call goes on; Home shows "Back to call"), and on Mochi's call the agent
             // working for it now (tap: pass the phone; hold: see what they're doing)
@@ -269,7 +263,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
                         val a = Call.agent
                         if (a == null) MainActivity.home(this@CallActivity) else AgentsActivity.open(this@CallActivity, a)
                     })
-                Text(speakerName, style = Type.display, color = c.ink, modifier = Modifier.padding(top = Space.s))
+                Text(speakerName, style = Type.huge, color = c.ink, modifier = Modifier.padding(top = Space.s))
                 Text(statusLine, style = Type.small, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                     // TalkBack says it when it changes: connecting, reconnecting, ended
@@ -282,7 +276,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
                         // stranger mode: a tap turns it on or off (also by voice: "stranger mode" / "turn off stranger mode")
                         if (VoiceId.enabled(this@CallActivity)) {
                             val on = Stranger.on
-                            Row(Modifier.clip(RoundedCornerShape(50)).background(if (on) c.blueBg else c.field)
+                            Row(Modifier.clip(RoundedCornerShape(4.dp)).background(if (on) c.blueBg else c.field)
                                 .toggleable(value = on, role = Role.Switch) { want ->
                                     val said = Stranger.set(this@CallActivity, want)
                                     strangerTaps++
@@ -319,7 +313,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
                 }
             }
             key(tick) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Color(0xB31A0F1F)).glassCard(c, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).glassCard(c, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                     .padding(start = Space.l, end = Space.l, top = Space.m, bottom = Space.l)) {
                     // while Mochi talks: one big tap stops the rest of that reply (no speech detection needed). Always laid
                     // out and only faded in and out: adding and removing it each time Mochi started or stopped talking
@@ -327,7 +321,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
                     if (!incoming) {
                         val shown = talking
                         Box(Modifier.padding(bottom = Space.m).fillMaxWidth().heightIn(min = 48.dp).alpha(if (shown) 1f else 0f)
-                            .clip(RoundedCornerShape(24.dp)).background(c.ink)
+                            .clip(RoundedCornerShape(4.dp)).background(c.ink)
                             .clickable(enabled = shown, role = Role.Button) { Call.holdOn() }
                             .semantics { contentDescription = "Hold on: stop Mochi's answer" }, contentAlignment = Alignment.Center) {
                             Text("Hold on", style = Type.body.copy(fontWeight = Type.strong), color = c.bg)
@@ -393,7 +387,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
                 modifier = Modifier.padding(start = Space.s, end = Space.s, top = Space.s, bottom = 2.dp))
             Text(text, style = Type.body, color = (if (user) c.onUserBubble else c.ink).copy(alpha = if (final) 1f else 0.6f),
                 modifier = Modifier.widthIn(max = 300.dp).clip(shape)
-                    .background(if (user) c.userBubble else Color(0xD9241528)).padding(horizontal = Space.l, vertical = Space.m))
+                    .background(if (user) c.userBubble else c.solid).padding(horizontal = Space.l, vertical = Space.m))
         }
     }
 
@@ -402,7 +396,7 @@ class CallActivity : ComponentActivity(), Call.Listener {
     private fun CallButton(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, label: String, bg: Color,
                            fg: Color, onClick: () -> Unit) {
         val c = LocalMochi.current
-        Column(Modifier.widthIn(min = 72.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick)
+        Column(Modifier.widthIn(min = 72.dp).clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = label }.padding(vertical = Space.xs),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(64.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {

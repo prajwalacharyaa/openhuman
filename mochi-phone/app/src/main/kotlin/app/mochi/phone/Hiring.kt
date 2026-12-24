@@ -100,7 +100,7 @@ private fun nameOf(p: JSONObject) = p.optString("display").ifBlank { p.optString
 
 @Composable
 private fun Chip(text: String, bg: Color, ink: Color) {
-    Text(text, style = Type.small, color = ink, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(10.dp))
+    Text(text, style = Type.small, color = ink, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(4.dp))
         .background(bg).padding(horizontal = Space.s, vertical = 2.dp))
 }
 
@@ -110,7 +110,7 @@ private fun ProposalCard(p: JSONObject, sent: Boolean, onOpen: () -> Unit, onApp
     val c = LocalMochi.current
     val kind = p.optString("kind", "hire")
     val revising = p.optString("status") == "revising"
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).glassCard(c, RoundedCornerShape(24.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).glassCard(c, RoundedCornerShape(4.dp))
         .clickable(role = Role.Button, onClickLabel = "Read the whole proposal", onClick = onOpen).padding(Space.m),
         verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
@@ -219,7 +219,7 @@ private fun ProposalSheet(p: JSONObject, sent: Boolean, onClose: () -> Unit, onA
             }
             if (p.optString("prompt").isNotBlank()) Section("Its instructions") {
                 Text(p.optString("prompt"), style = Type.small.copy(fontFamily = FontFamily.Monospace), color = c.ink,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.codeBg).padding(Space.s))
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.codeBg).padding(Space.s))
             }
             p.optJSONArray("remarks")?.takeIf { it.length() > 0 }?.let { rm ->
                 Section("Your remarks so far") {

@@ -116,10 +116,7 @@ class AgentsActivity : ComponentActivity() {
         const val EXTRA_AGENT = "agent"
 
         /** Opens the screen (on that agent's Doing page if [agent] is given), or brings it to the front. */
-        fun open(c: Context, agent: String? = null) = c.startActivity(Intent(c, AgentsActivity::class.java).apply {
-            if (agent != null) putExtra(EXTRA_AGENT, agent)
-            addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        })
+        fun open(c: Context, agent: String? = null) = MainActivity.page(c, "agents", agent ?: "") // on the page since 2026-12-24
     }
 }
 
@@ -236,10 +233,10 @@ private fun TeamPage(agents: List<Agents.Agent>, tokens: Map<String, Doing.Token
         items(shown, key = { it.name }) { a ->
             val busy = Agents.working(a.name, now)
             val last = Agents.latest(a.name)
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x17FFFFFF))))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp))
+                .background(c.solid)
                 .background(a.color.copy(alpha = if (busy) 0.14f else 0f))
-                .border(1.dp, a.color.copy(alpha = if (busy) 0.7f else 0.22f), RoundedCornerShape(24.dp))
+                .border(1.dp, a.color.copy(alpha = if (busy) 0.7f else 0.22f), RoundedCornerShape(4.dp))
                 .combinedClickable(role = Role.Button, onClickLabel = "See what ${a.display} is doing",
                     onLongClickLabel = "About ${a.display}", onClick = { onOpen(a) },
                     onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onProfile(a) })
@@ -367,7 +364,7 @@ private fun AgentDoingPage(name: String, agent: Agents.Agent?, tokens: Doing.Tok
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(Space.l),
         verticalArrangement = Arrangement.spacedBy(Space.s)) {
         item("who") {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).glassCard(c, RoundedCornerShape(24.dp)).padding(Space.m),
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).glassCard(c, RoundedCornerShape(4.dp)).padding(Space.m),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                 Mascot(Modifier.size(84.dp), mood = if (busy) Mood.Thinking else Mood.Sleepy, look = agent?.look,
                     label = Agents.display(name, listOfNotNull(agent)), onTap = onProfile)
@@ -456,7 +453,7 @@ private fun ProfileSheet(a: Agents.Agent, tokens: Doing.Tokens?, onClose: () -> 
                     a.skills.map { "Skill: $it" } +
                     listOfNotNull(tokens?.takeIf { it.total > 0 }?.let { "Today ${Doing.fmt(it.total)} tokens" })
                 items(chips) { t ->
-                    Text(t, style = Type.small, color = c.ink, modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                    Text(t, style = Type.small, color = c.ink, modifier = Modifier.clip(RoundedCornerShape(4.dp))
                         .background(c.field).padding(horizontal = Space.s, vertical = 2.dp))
                 }
             }
@@ -468,7 +465,7 @@ private fun ProfileSheet(a: Agents.Agent, tokens: Doing.Tokens?, onClose: () -> 
                 Pill("What ${a.display} is doing", false, Modifier.weight(1f), onClick = onDoing)
             }
             Text("What ${a.display} remembers", style = Type.title, color = c.ink, modifier = Modifier.padding(top = Space.s))
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).glassCard(c, RoundedCornerShape(20.dp)).padding(Space.m)) {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).glassCard(c, RoundedCornerShape(4.dp)).padding(Space.m)) {
                 if (a.notes.isBlank()) Text("Nothing yet. ${a.display} writes notes after each job.", style = Type.body,
                     color = c.muted)
                 else MarkdownText(a.notes.trim(), c.ink)
