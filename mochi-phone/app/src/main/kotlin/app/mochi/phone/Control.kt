@@ -23,8 +23,8 @@ import app.mochi.phone.ui.Type
 import app.mochi.phone.ui.wallpaper
 
 /**
- * The control page (https://<server>:6767, December's own Tailscale login only) inside the app (2026-12-17): the same
- * rooms, graphs, Browser room, jobs, search and voice as on the laptop, and a change to the page reaches the phone the
+ * Mochi's web UI (https://<server>/, December's own Tailscale login only) inside the app (2026-12-17; the old page on
+ * :6767 is gone since 24 Dec 2026): the same pages and voice as on the laptop, and a change to the page reaches the phone the
  * moment it goes live, with no app release. The web view stays on that one address: any other link opens nowhere.
  * No file or content access; the page's own microphone button works through the app's microphone permission.
  */
@@ -77,7 +77,7 @@ internal fun ControlScreen(close: () -> Unit) {
                     }
                 }
                 web = this
-                loadUrl("https://$host:6767/?app=1")
+                loadUrl("https://$host/?app=1")
             }
         })
     }
