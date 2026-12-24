@@ -90,6 +90,10 @@ fn questions_go_to_what_the_server_knows() {
         ("What's Sameer doing right now?", "mochi-now about samir"),
         ("What is Nadia working on today?", "mochi-now about linkedin"),
         ("JiguBites status", "mochi-now about jigubites"),
+        ("I'll check JiguBites site and tell me the log. Are there any recent log?", "mochi-now about jigubites"),
+        ("Is there any recent error on the JiguBites site?", "mochi-now about jigubites"),
+        ("So what ideas does Samir have for MNBBL?", "mochi-now about samir"),
+        ("Open Samir's latest idea for MNVBL.", "mochi-now about samir"),
         ("What is gigabytes status?", "mochi-now about jigubites"),
         ("What's the status of Jigu Bites?", "mochi-now about jigubites"),
         ("How is the server?", "mochi-now server"),
@@ -163,7 +167,8 @@ fn this_is_what_december_points_at() {
     heard(call, "What does this error mean?", t);
     assert_eq!(waiting(call), None, "nothing is pointed at");
     point(call, true, t);
-    for (n, said) in ["What is this?", "Okay, what does that error mean?", "Why is it so high?", "Can you explain this?", "What's this about?"].into_iter().enumerate() {
+    for (n, said) in ["What is this?", "Okay, what does that error mean?", "Why is it so high?", "Can you explain this?", "What's this about?",
+        "So what is this log that was here?", "So what is this error mean? What does this?"].into_iter().enumerate() {
         let at = t + Duration::from_secs(10 * (n as u64 + 1));
         heard(call, said, at);
         assert_eq!(take(call, at).as_deref(), Some("mochi-now this"), "{said}");
@@ -179,4 +184,11 @@ fn this_is_what_december_points_at() {
     heard(call, "What is this?", at);
     assert_eq!(waiting(call), None, "the mouse left it");
     clear(call);
+}
+
+#[test]
+fn a_log_or_an_idea_that_needs_thinking_goes_to_claude() {
+    for said in ["Fix the errors on JiguBites", "Tell me when there is an error on JiguBites", "Why is there an error on JiguBites?", "Ask Samir for a new idea", "I have an idea for Samir"] {
+        assert_eq!(command_for(said), None, "{said}");
+    }
 }

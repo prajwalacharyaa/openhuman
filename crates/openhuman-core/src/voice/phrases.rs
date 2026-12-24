@@ -104,6 +104,13 @@ fn question_for(said: &str) -> Option<String> {
             | "what is going on in X" | "what is going on at X" | "is X ok" | "is X okay" | "is X fine" | "is X up" | "is X down" | "is X working" | "is X running"
             | "X errors" | "X logs" | "show me X errors" | "show me X logs" | "show me the X logs" | "show me the X errors" | "any errors on X" | "any errors in X"
             | "are there any errors on X" | "are there any errors in X");
+        // 24 Dec 11:53: "I'll check JiguBites site and tell me the log. Are there any recent log?" started a watch and heard "nothing new"
+        let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+        let logs = has(&["log", "logs", "error", "errors"]) && has(&["check", "tell", "show", "any", "what", "open", "read", "see", "look", "is", "are"])
+            && !has(&["fix", "when", "if", "why", "watch", "send", "mail", "delete", "clear", "save", "write", "add", "yesterday"]);
+        // "what ideas does Samir have for MNBBL", "open Samir's latest idea"
+        let ideas = has(&["idea", "ideas"]) && has(&["what", "which", "any", "open", "show", "tell", "read"]) && !has(&["you", "i", "my", "new", "ask", "give", "think"]);
+        let known = known || words.len() <= 18 && (logs || ideas);
         return known.then(|| if id.is_empty() { "mochi-now server".to_string() } else { format!("mochi-now about {id}") });
     }
     None
