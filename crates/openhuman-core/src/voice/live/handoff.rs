@@ -181,18 +181,9 @@ pub(crate) fn has_more(answer: &str) -> bool {
     answer.chars().count() > short + 400
 }
 
-/// The answer note when December asked for all of it ("tell me everything", "read it", "पूरा"), or chose long
-/// answers in the app: read out whole, part by part, through mochi-ask --read (the same even pace as books).
-pub(crate) fn full_answer_note(note: &str) -> String {
-    let answer = note.split_once("\n\n").map_or("", |(_, answer)| answer);
-    format!(
-        "(Server note, not December speaking: {ANSWER_MARK} December asked for all of it, so don't shorten it: \
-         run mochi-ask --read --start now and tell December all of what it gives you, then mochi-ask --read for \
-         each next part until the end, unless December stops you or asks something else. Say it the way you'd tell \
-         a friend, not like reading: every fact, number, name and step kept, in your own natural spoken words, \
-         relaxed and even (2026-11-29: answers read word for word sounded robotic). Speak as yourself (never name \
-         Claude). If it asks December to decide something, name each choice and ask.)\n\n{answer}"
-    )
+/// The whole answer as it is told (voice/reader.rs): its labels off, the short part first.
+pub(crate) fn whole_answer(answer: &str) -> String {
+    without_labels(from_in_short(answer.trim())).replace("(more, only if asked) ", "")
 }
 
 /// How December asks for all of something (lowercased): the full news, the whole answer, read it out.
@@ -209,10 +200,27 @@ pub(crate) fn asks_full(text: &str) -> bool {
     FULL_ASKED.iter().any(|w| text.contains(w)) && !SHORT_ASKED.iter().any(|w| text.contains(w))
 }
 
+/// December wants a plan worked out ("make a plan for me", "plan my day"), not one asked about ("what's the plan?").
+pub(crate) fn asks_plan(text: &str) -> bool {
+    const PLAN: &[&str] = &["make a plan", "make me a plan", "make the plan", "make a proper plan", "give me a plan", "create a plan", "need a plan", "want a plan",
+        "proper plan", "plan my", "plan our", "plan the", "plan this", "plan it", "plan for me", "make a schedule", "make me a schedule", "make a routine",
+        "make me a routine", "योजना बना", "प्लान बना"];
+    const NOT: &[&str] = &["did you", "have you", "did i", "don't", "do not"];
+    let text = text.to_lowercase().replace('\u{2019}', "'");
+    PLAN.iter().any(|w| text.contains(w)) && !NOT.iter().any(|w| text.contains(w))
+}
+
+/// December wants it told properly: a plan, an explanation, the steps. Its answer is told whole.
+pub(crate) fn asks_told(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    asks_full(text) || asks_plan(text)
+        || ["explain", "step by step", "step-by-step", "the steps", "बुझाऊ", "बुझाइ"].iter().any(|w| lower.contains(w)) && !SHORT_ASKED.iter().any(|w| lower.contains(w))
+}
+
 /// Whether a note carries Claude's finished answer (the model's next words retell it: they aren't saved
 /// again, the answer is already in the chat).
 pub(crate) fn is_answer_note(note: &str) -> bool {
-    [ANSWER_MARK, EARLIER_ANSWER_MARK, TYPED_ANSWER_MARK].iter().any(|mark| note.contains(mark))
+    [ANSWER_MARK, EARLIER_ANSWER_MARK, TYPED_ANSWER_MARK, crate::voice::reader::PART_MARK].iter().any(|mark| note.contains(mark))
 }
 
 const ANSWER_MARK: &str = "Claude finished the request you handed it.";
@@ -860,6 +868,7 @@ pub(crate) struct CallChecks {
     done_claim: bool,
     /// December asked for all of it this turn; what the voice said this turn, in characters; whether it handed on.
     full_asked_turn: bool,
+    plan_asked_turn: bool,
     turn_said_chars: usize,
     turn_handed: bool,
     /// When the voice last handed a request on (`mochi-ask "<request>"`): a correction sent then stops the one
@@ -879,6 +888,12 @@ pub(crate) const FULL_NUDGE: &str = "(Server check, not December speaking: Decem
 gave a short version. Give the whole thing now: everything you have on it (what your tool returned, or the full \
 answer), at an even pace, nothing left out. For an answer that came from the chat, run mochi-ask --read --start and \
 read it part by part. If you have nothing more, say so in one sentence.)";
+
+/// Sent when December asked for a plan and the voice made up a line of its own (24 Dec 2026 18:26: "Maybe make a plan for me"
+/// got "a 10 PM bedtime and a 6 AM wake-up").
+pub(crate) const PLAN_NUDGE: &str = "(Server check, not December speaking: December asked for a plan, and a line from you isn't \
+one. Hand it on now: mochi-ask \"<the plan they want, with everything they told you about it on this call>\", and say only that \
+you're working it out properly. The whole plan comes into this call by itself, step by step.)";
 
 /// How the voice says the work is finished (lowercased, straight apostrophes).
 const DONE_SAID: &[&str] = &[
@@ -1150,7 +1165,7 @@ pub(crate) fn nudge_kind(nudge: &str) -> &'static str {
         (BOOK_NUDGE, "library book"), (WORK_NUDGE, "agent work"), (CANT_NUDGE, "said it can't"), (BROWSER_NUDGE, "browser asked, not handed on"), (NOT_FOUND_NUDGE, "found nothing, didn't hand on"), (LEARN_NUDGE, "said it's learning"),
         (PROJECT_NUDGE, "own project"), (VERDICT_NUDGE, "answered before the answer"),
         (CORRECTION_NUDGE, "wrong request"), (DONE_NUDGE, "said done while handed on"),
-        (FULL_NUDGE, "short when all was asked"),
+        (FULL_NUDGE, "short when all was asked"), (PLAN_NUDGE, "plan asked, not handed on"),
     ]
     .iter()
     .find(|(text, _)| *text == nudge)
@@ -1247,7 +1262,7 @@ pub(crate) const FORCE_AFTER: Duration = Duration::from_secs(8);
 
 /// The nudges that ask for a hand-on (mochi-ask): the ones the engine follows through on itself.
 fn asks_hand_on(nudge: &str) -> bool {
-    [NUDGE, BROWSER_NUDGE, WORK_NUDGE, PROJECT_NUDGE, NOT_FOUND_NUDGE].contains(&nudge)
+    [NUDGE, BROWSER_NUDGE, WORK_NUDGE, PROJECT_NUDGE, NOT_FOUND_NUDGE, PLAN_NUDGE].contains(&nudge)
 }
 
 /// December's words after the nudge that drop the request ("never mind", "stop"): nothing is handed on then.
@@ -1409,6 +1424,11 @@ pub(crate) fn keep_if_between_sessions(event: &WebChannelEvent, now: Instant) ->
         return false; // the open session passes it on itself
     }
     match claude_reply_note(event, &event.thread_id) {
+        Some(_) if crate::web_chat::tasks::whole(&event.request_id) => {
+            let text = whole_answer(event.full_response.as_deref().unwrap_or_default());
+            crate::voice::reader::ask(&event.thread_id, crate::voice::reader::Text { text, exact: false, next: None, from_start: true }, now);
+            true
+        }
         Some(note) if is_answer_note(&note) => {
             unspoken_set(&event.thread_id, &note, now);
             true
@@ -1419,7 +1439,7 @@ pub(crate) fn keep_if_between_sessions(event: &WebChannelEvent, now: Instant) ->
 
 /// Whether an answer kept for this chat is still waiting for a session to say it.
 pub(crate) fn unspoken_pending(thread_id: &str) -> bool {
-    UNSPOKEN.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(thread, _, _)| thread == thread_id)
+    crate::voice::reader::pending(thread_id) || UNSPOKEN.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(thread, _, _)| thread == thread_id)
 }
 
 /// Answers already passed to the voice, per chat: a second copy of the same answer is dropped. 2026-12-18: the same answer
@@ -1691,10 +1711,11 @@ impl CallChecks {
                 if self.brain_busy && corrects(text) {
                     self.correction = true;
                 }
-                if asks_full(text) {
+                if asks_told(text) {
                     self.full_asks.push(now);
-                    self.full_asked_turn = true;
                 }
+                self.full_asked_turn |= asks_full(text);
+                self.plan_asked_turn |= asks_plan(text);
                 if asks_learn(text) {
                     self.learn_asked = true;
                 }
@@ -1785,8 +1806,10 @@ impl CallChecks {
                 let said = std::mem::take(&mut self.turn_said_chars);
                 let handed = std::mem::take(&mut self.turn_handed);
                 let short_for_full = self.full_asked_turn && !handed && !answering && said > 0 && said < 300;
+                let plan = self.plan_asked_turn && !handed && !ran && !answering && said > 0;
                 if said > 0 {
                     self.full_asked_turn = false;
+                    self.plan_asked_turn = false;
                 }
                 let nudge = if learn {
                     Some(LEARN_NUDGE)
@@ -1816,6 +1839,8 @@ impl CallChecks {
                     Some(CANT_NUDGE)
                 } else if not_found {
                     Some(NOT_FOUND_NUDGE)
+                } else if plan {
+                    Some(PLAN_NUDGE)
                 } else if short_for_full {
                     Some(FULL_NUDGE)
                 } else {

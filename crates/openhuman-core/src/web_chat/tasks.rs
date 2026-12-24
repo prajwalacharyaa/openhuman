@@ -64,6 +64,9 @@ pub(crate) struct Task {
     /// December asked one of the agents ([`agent_in`]): its name and how it is called.
     #[serde(default)]
     agent: Option<(String, String)>,
+    /// The answer is told whole on the call ([`TOLD_WHOLE`]).
+    #[serde(default)]
+    whole: bool,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -76,6 +79,9 @@ fn key_of(message: &str) -> u64 {
     message.trim().hash(&mut hasher);
     hasher.finish()
 }
+
+/// In `mochi-ask`'s brief for a plan, an explanation or "tell me everything".
+const TOLD_WHOLE: &str = "December wants all of it, told properly";
 
 /// The agent a call's request is for: `mochi-ask` starts it with "(To the agent sy, SY.) ". Only at the very start.
 pub(crate) fn agent_in(message: &str) -> Option<(String, String)> {
@@ -151,6 +157,7 @@ impl Board {
             result: String::new(),
             key,
             agent: agent_in(message),
+            whole: message.contains(TOLD_WHOLE),
         });
         // the oldest finished ones go; an open task is never forgotten
         while self.tasks.len() > KEEP {
@@ -291,6 +298,11 @@ pub(crate) fn title(request_id: &str) -> Option<String> {
 /// The agent a request was asked of: (name, how it is called).
 pub(crate) fn agent(request_id: &str) -> Option<(String, String)> {
     with(|board| board.agent(request_id))
+}
+
+/// December wants the whole answer, not its first part.
+pub(crate) fn whole(request_id: &str) -> bool {
+    with(|board| board.tasks.iter().rev().find(|t| t.request_id == request_id).is_some_and(|t| t.whole))
 }
 
 /// Runs beside the chat's main turn: it needs a Claude session of its own.

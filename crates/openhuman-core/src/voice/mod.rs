@@ -35,6 +35,9 @@ pub(crate) mod phrases;
 // what a call knows about its requests; the chat side fills it in every build
 #[cfg_attr(not(feature = "voice"), allow(dead_code))]
 pub(crate) mod truth;
+// tells a long answer or a book to the end, part by part
+#[cfg_attr(not(feature = "voice"), allow(dead_code))]
+pub(crate) mod reader;
 pub use compile_status::VOICE_COMPILED_IN;
 
 #[cfg(feature = "voice")]

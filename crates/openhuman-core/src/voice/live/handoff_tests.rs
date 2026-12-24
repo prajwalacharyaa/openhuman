@@ -852,8 +852,33 @@ fn a_long_answer_offers_the_rest_and_a_full_one_reads_it_all() {
     let long = format!("In short: two repos are behind. Detail: {}", "Nepal Hazard Explorer is two commits behind. ".repeat(20));
     assert!(has_more(&long));
     assert!(!has_more("In short: all up to date. Detail: four repos checked."));
-    let note = full_answer_note(&format!("(Server note, not December speaking: x)\n\n{long}"));
-    assert!(is_answer_note(&note) && note.contains("mochi-ask --read --start") && note.ends_with(long.as_str()));
+    let whole = whole_answer(&long);
+    assert!(whole.starts_with("two repos are behind.\n\nNepal Hazard") && !whole.contains("only if asked"), "{whole}");
+}
+
+#[test]
+fn a_plan_is_worked_out_and_told_whole() {
+    // 24 Dec 2026 18:26-18:34, December's own sentences
+    for yes in ["I don't know. Maybe make a plan for me.", "And let's make a plan for the whole day thing then.", "Then plan my day. Like from waking up. To going to bed.",
+        "I want proper planning"] { assert!(asks_told(yes), "{yes}"); }
+    assert!(asks_told("Explain it to me step by step") && !asks_plan("Explain it to me step by step"));
+    for no in ["What's the plan for today?", "Currently, I have a plan like to make JiguBites successful.", "Did you make a plan?", "Okay, let's go with that then. 10 to 6 it is."] {
+        assert!(!asks_plan(no), "{no}");
+    }
+    assert!(!asks_told("Explain it simply") && !asks_told("What time is it?"));
+    let t0 = std::time::Instant::now();
+    let later = |s: u64| t0 + std::time::Duration::from_secs(s);
+    let mut checks = CallChecks::default();
+    checks.on_event(HandoffEvent::UserSaid("Then plan my day."), t0);
+    checks.on_event(HandoffEvent::AgentSaid("How about a 10 PM bedtime and a 6 AM wake-up to start?"), later(2));
+    assert_eq!(checks.on_event(HandoffEvent::TurnComplete, later(3)), Some(PLAN_NUDGE));
+    // handed on: its answer is told whole, and what came back isn't nudged again
+    checks.on_event(HandoffEvent::UserSaid("Make a plan for the week."), later(10));
+    checks.tool_call("shell", "mochi-ask \"a plan for the week\"", later(11));
+    checks.on_event(HandoffEvent::ToolStarted("shell"), later(11));
+    checks.on_event(HandoffEvent::AgentSaid("On it."), later(12));
+    assert_eq!(checks.on_event(HandoffEvent::TurnComplete, later(13)), None);
+    assert!(checks.wants_full_answer(later(40)));
 }
 
 #[test]

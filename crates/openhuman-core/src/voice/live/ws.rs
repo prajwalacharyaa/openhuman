@@ -20,7 +20,7 @@ use tinyagents_live::LiveAgentEvent;
 
 use super::error::LiveVoiceError;
 use super::handoff::{
-    asks_december, claude_reply_note, earlier_reply_note, earlier_threads, full_answer_note, hung_up,
+    asks_december, claude_reply_note, earlier_reply_note, earlier_threads, hung_up,
     is_answer_note, resume_handle_clear, typed_text_note, wants_long_answers, ASK_CLIENT, TYPED_NOTE,
     resume_handle_set, CallChecks, ForcedHandOn, HandoffEvent, NoteGate, NudgeDelay, Retelling, NUDGE, nudge_kind,
     unspoken_clear, forced_note, browser_ask_note,
@@ -333,9 +333,9 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
             }
         }
     }
-    // reading aloud: the next part is asked for once per part, and only after the voice has said the last one
-    // (2026-11-15: "keep reading" went out after the tool turn too, the same part was read two and three times over)
-    let mut read_spoke = false;
+    // a long answer or a book being told, part by part, to its end (voice/reader.rs)
+    let mut reader: Option<crate::voice::reader::Reader> = None;
+    let (more_tx, mut more_rx) = tokio::sync::mpsc::channel::<Result<crate::voice::reader::Text, String>>(2);
     // Claude may already be working in this chat (the call was redialled or the phone passed back mid-task):
     // 2026-11-12 the new session said "I haven't started" while the fix was being built.
     if crate::web_chat::channel_web_queue_status(&thread_id)
@@ -596,14 +596,12 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                             note = None;
                             tracing::info!(session_id, "{LOG_PREFIX} the request December corrected was stopped: nothing said about it");
                         }
+                        let mut whole = false;
                         if chat.thread_id == thread_id && chat.client_id == ASK_CLIENT
                             && matches!(chat.event.as_str(), "chat_done" | "chat_error")
                         {
-                            let full = checks.wants_full_answer(std::time::Instant::now());
-                            if full && chat.event == "chat_done" {
-                                note = note.filter(|n| is_answer_note(n)).map(|n| full_answer_note(&n));
-                                tracing::info!(session_id, "{LOG_PREFIX} December asked for all of it: the answer is read whole");
-                            }
+                            let full = checks.wants_full_answer(std::time::Instant::now()) || crate::web_chat::tasks::whole(&chat.request_id);
+                            whole = full && chat.event == "chat_done" && note.as_deref().is_some_and(is_answer_note);
                         }
                         if chat.thread_id == thread_id && matches!(chat.event.as_str(), "chat_done" | "chat_error")
                             && chat.error_type.as_deref() != Some("cancelled")
@@ -640,7 +638,12 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                             }
                             !twice
                         });
-                        if let Some(note) = note {
+                        if whole && note.is_some() {
+                            let now = std::time::Instant::now();
+                            let who = crate::web_chat::tasks::agent(&chat.request_id).map(|(_, who)| who);
+                            reader = crate::voice::reader::Reader::new(&super::handoff::whole_answer(chat.full_response.as_deref().unwrap_or_default()), who, now);
+                            tracing::info!(session_id, "{LOG_PREFIX} December wants all of it: the server tells the answer part by part");
+                        } else if let Some(note) = note {
                             tracing::info!(session_id, "{LOG_PREFIX} Claude's answer arrived: passing it to the call");
                             unspoken_set(&thread_id, &note, std::time::Instant::now());
                             if let Some(now) = notes.offer(note, std::time::Instant::now()) {
@@ -652,6 +655,13 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     // Lagged: a burst of other chats' events went past. The bus is a
                     // process-wide static, so it never closes.
                     Err(_) => {}
+                }
+            }
+            Some(more) = more_rx.recv() => {
+                match (more, reader.as_mut()) {
+                    (Ok(more), Some(reader)) => reader.follow(more, std::time::Instant::now()),
+                    (Err(_), _) => tracing::warn!(session_id, "{LOG_PREFIX} the next part of the book didn't come"),
+                    _ => {}
                 }
             }
             Some((found, secs)) = update_rx.recv() => {
@@ -792,10 +802,32 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     let _ = sender.send_text(forced_note(&words)).await;
                 }
                 if let Some(waited) = notes.tick(std::time::Instant::now()) {
+                    if let Some(reader) = reader.as_mut() { reader.aside(); }
                     retell.note_sent(&waited);
                     let _ = sender.send_text(waited).await;
                 }
-                if notes.idle(now) {
+                if let Some(asked) = crate::voice::reader::asked(&thread_id, now) {
+                    match reader.as_mut().filter(|r| !asked.from_start && !r.done()) {
+                        Some(reader) => reader.go_on(now),
+                        None => reader = crate::voice::reader::Reader::of(asked, now),
+                    }
+                }
+                if let Some(command) = reader.as_mut().and_then(|r| r.take_next()) {
+                    let tx = more_tx.clone();
+                    tokio::spawn(async move {
+                        let more = crate::voice::phrases::run(&command).await
+                            .and_then(|out| crate::voice::reader::from_result(&command, &out).ok_or(out));
+                        let _ = tx.send(more).await;
+                    });
+                }
+                let quiet_now = !voice_on && notes.idle(now) && !timing.words_coming(now) && !status_hold.on() && !table.hush
+                    && crate::agent::tinyagents::middleware::guest_on().is_none();
+                if let Some(part) = reader.as_mut().and_then(|r| r.due(now, quiet_now)) {
+                    tracing::info!(session_id, chars = part.len(), "{LOG_PREFIX} telling it: the next part");
+                    checks.answer_passed();
+                    retell.note_sent(&part);
+                    let _ = sender.send_text(part).await;
+                } else if notes.idle(now) && !reader.as_ref().is_some_and(|r| r.telling()) {
                     if let Some(line) = waiting.due(now) {
                         tracing::info!(session_id, "{LOG_PREFIX} Claude is still working: a line to fill the wait");
                         let _ = sender.send_text(line).await;
@@ -867,6 +899,17 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     }
                     _ => {}
                 }
+                let mut told_next = false;
+                if let Some(reader) = reader.as_mut() {
+                    let now = std::time::Instant::now();
+                    match &event {
+                        LiveAgentEvent::Live(LiveEvent::OutputTranscript { text, is_final }) if super::persist::is_speech(text) => reader.mochi(text, *is_final),
+                        LiveAgentEvent::Live(LiveEvent::InputTranscript { text, is_final }) if !table.hush => reader.december(text, *is_final, now),
+                        LiveAgentEvent::Live(LiveEvent::TurnComplete { .. }) => reader.turn_over(true, now),
+                        LiveAgentEvent::Live(LiveEvent::Interrupted) => reader.turn_over(false, now),
+                        _ => {}
+                    }
+                }
                 match &event {
                     LiveAgentEvent::Live(LiveEvent::Audio(_)) => {
                         notes.agent_audio();
@@ -878,8 +921,6 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         waiting.sound(std::time::Instant::now());
                         if *is_final {
                             retell.user_spoke();
-                            // December said something: reading pauses ("carry on" starts it again)
-                            crate::agent::tinyagents::middleware::reading_stop(&thread_id);
                         }
                     }
                     LiveAgentEvent::Live(LiveEvent::Interrupted) => {
@@ -895,16 +936,17 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         }
                         retell.turn_over();
                         if let Some(waited) = notes.turn_over(std::time::Instant::now()) {
+                            if let Some(reader) = reader.as_mut() { reader.aside(); }
                             retell.note_sent(&waited);
                             let _ = sender.send_text(waited).await;
-                        } else if let Some(next) = crate::agent::tinyagents::middleware::reading_next(&thread_id)
-                            .filter(|_| std::mem::take(&mut read_spoke))
+                        } else if let Some(part) = reader.as_mut().and_then(|r| r.due(std::time::Instant::now(),
+                            !status_hold.on() && !table.hush && crate::agent::tinyagents::middleware::guest_on().is_none()
+                                && notes.idle(std::time::Instant::now()) && !timing.words_coming(std::time::Instant::now())))
                         {
-                            // reading aloud: the next part, by itself, until December speaks or it ends
-                            tracing::info!(session_id, "{LOG_PREFIX} reading on: the next part");
-                            let _ = sender.send_text(format!(
-                                "(Server note, not December speaking: keep reading. Run {next} now and read the next part \
-                                 aloud, with no words of your own before it.)")).await;
+                            tracing::info!(session_id, chars = part.len(), "{LOG_PREFIX} telling it: the next part");
+                            told_next = true;
+                            retell.note_sent(&part);
+                            let _ = sender.send_text(part).await;
                         }
                     }
                     _ => {}
@@ -927,6 +969,9 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     let command = args.get("command").and_then(serde_json::Value::as_str).unwrap_or_default();
                     let query = call.args.get("query").and_then(serde_json::Value::as_str).unwrap_or_default();
                     // a project search: the voice gate hands it to Claude itself (voice_shell), so it is a hand-on
+                    if command.trim_start().starts_with("mochi-books read") {
+                        handing.insert(call.call_id.clone()); // the server reads it: the voice has nothing to say now
+                    }
                     if command.trim_start().starts_with("mochi-ask") {
                         handing.insert(call.call_id.clone());
                         forced.handed();
@@ -953,14 +998,6 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     if reads_phone(name, &args) {
                         persister.mark_private(); // December's phone data stays out of memory
                     }
-                }
-                match &event {
-                    // a tool started: what the voice says next is that tool's part, not the last one
-                    LiveAgentEvent::ToolStarted { .. } => read_spoke = false,
-                    LiveAgentEvent::Live(LiveEvent::OutputTranscript { text, is_final: true }) if !text.trim().is_empty() => {
-                        read_spoke = true
-                    }
-                    _ => {}
                 }
                 match &event {
                     LiveAgentEvent::ToolFinished { call_id, is_error, .. } => {
@@ -1119,6 +1156,9 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         }
                     }
                 }
+                if told_next {
+                    checks.answer_passed();
+                }
                 let turn_end = match &event {
                     LiveAgentEvent::Live(LiveEvent::TurnComplete { .. }) => Some(true),
                     LiveAgentEvent::Live(LiveEvent::Interrupted) => Some(false),
@@ -1199,6 +1239,10 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     crate::voice::spoke::reset(&thread_id);
     crate::voice::spoke::browser_asked(&thread_id, None);
     crate::voice::phrases::clear(&thread_id);
+    // the connection dropped in the middle of a long answer: the next session goes on with the rest
+    if let Some(rest) = reader.and_then(|r| r.rest()).filter(|_| !dry_run && !hung_up(&ended_because)) {
+        crate::voice::reader::ask(&thread_id, rest, std::time::Instant::now());
+    }
     // a call long enough to have said it: the next one doesn't open with the same
     if opens && !dry_run && began.elapsed() >= Duration::from_secs(20) {
         let _ = tokio::time::timeout(Duration::from_secs(5), crate::voice::phrases::run("mochi-now told")).await;

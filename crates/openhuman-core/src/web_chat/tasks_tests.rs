@@ -135,3 +135,11 @@ fn a_request_for_an_agent_is_marked() {
     assert_eq!(board.agent("a2").map(|(name, _)| name).as_deref(), Some("sy"));
     assert_eq!(board.title("a2"), Some("Did you do any research?"));
 }
+
+#[test]
+fn a_plan_is_marked_to_be_told_whole() {
+    let mut board = Board::default();
+    board.accepted("a", "mochi-ask", "t", "(Asked on a voice call; December wants all of it, told properly: x) Plan my day", Taken::Started, 1);
+    board.accepted("b", "mochi-ask", "t", ASKED, Taken::Parallel, 2);
+    assert_eq!(board.tasks.iter().map(|t| t.whole).collect::<Vec<_>>(), [true, false]);
+}

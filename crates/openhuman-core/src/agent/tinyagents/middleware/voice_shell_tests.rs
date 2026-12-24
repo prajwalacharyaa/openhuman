@@ -111,25 +111,6 @@ fn a_call_may_read_books_but_not_change_the_library() {
 }
 
 #[test]
-fn reading_goes_on_part_after_part_until_the_end() {
-    let more = "Animal Farm: Chapter I, continuing.\n\nRead this part aloud...";
-    assert_eq!(next_part("mochi-books read \"Animal Farm\" --chapter 1 --start", more).as_deref(),
-        Some("mochi-books read \"Animal Farm\""));
-    assert_eq!(next_part("mochi-books read 20261114-c0e9a4", more).as_deref(), Some("mochi-books read 20261114-c0e9a4"));
-    assert_eq!(next_part("mochi-books read 20261114-c0e9a4", "...(End of the book.)"), None);
-    assert_eq!(next_part("mochi-books list", more), None);
-    assert_eq!(next_part("mochi-ask --thread t-1 --read", "Read this part aloud... run mochi-ask --read again").as_deref(),
-        Some("mochi-ask --read"));
-    assert_eq!(next_part("mochi-ask --read", "... stop: it's the end."), None);
-    assert_eq!(next_part("mochi-ask --read --start", "There's no long answer in this chat to read out."), None);
-    assert_eq!(next_part("mochi-ask --read", "mochi-ask: the server didn't answer"), None);
-    reading_set("t1", Some("mochi-books read x".into()));
-    assert_eq!(reading_next("t1").as_deref(), Some("mochi-books read x"));
-    reading_stop("t1");
-    assert_eq!(reading_next("t1"), None);
-}
-
-#[test]
 fn a_search_for_a_book_in_the_library_goes_to_the_library() {
     let cat = r#"{"books":[{"title":"Animal Farm"},{"title":"Man's Search For Meaning"},{"title":"It"}]}"#;
     assert_eq!(library_book("summary of Animal Farm by George Orwell", cat).as_deref(), Some("Animal Farm"));
