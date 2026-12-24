@@ -222,7 +222,7 @@ fun UnlockCard() {
         } else if (countdown > 1) countdown -= 1
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        Text(when (locked) { null -> "Checking…"; true -> "Locked: Tiny waits until you unlock it."; false -> "Unlocked: Tiny is running." },
+        Text(when (locked) { null -> "Checking…"; true -> "Locked: Mochi waits until you unlock it."; false -> "Unlocked: Mochi is running." },
             style = Type.small, color = if (locked == true) c.danger else c.muted)
         if (!enrolled) {
             Text("Set up once: type your vault phrase. The phone makes its own key and keeps it behind your fingerprint; " +
@@ -254,12 +254,12 @@ fun UnlockCard() {
                 val opening = locked == true
                 val after: (String?) -> Unit = { error ->
                     busy = false
-                    note = error ?: if (opening) "Unlocked. Tiny starts within a minute." else "Locked. Tiny is stopped until you unlock it."
+                    note = error ?: if (opening) "Unlocked. Mochi starts within a minute." else "Locked. Mochi is stopped until you unlock it."
                     refresh()
                 }
                 if (opening) VaultUnlock.unlock(a, after) else VaultUnlock.lock(a, after)
             }
-            if (locked == false) Text("Locking stops Tiny (and a Claude session on the server) until it's unlocked again.",
+            if (locked == false) Text("Locking stops Mochi (and a Claude session on the server) until it's unlocked again.",
                 style = Type.small, color = c.muted)
             when {
                 countdown > 0 -> {
