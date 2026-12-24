@@ -232,6 +232,18 @@ fn a_call_keeps_routines_but_never_removes_them() {
     }
 }
 
+/// 2026-12-24: December's calendar by voice, all of it; nothing else of the command line comes along.
+#[test]
+fn a_call_keeps_decembers_calendar() {
+    for ok in ["mochi-life day", "mochi-life free \"fri 15:00\"", "mochi-life add Dentist --at \"fri 15:00\"", "mochi-life move gym --on fri --to 08:00",
+               "mochi-life remove dentist", "mochi-life undo", "mochi-life habit Gym --days mon,wed --at 06:00", "mochi-life missed 7"] {
+        assert!(voice_may_run(ok), "{ok}");
+    }
+    for no in ["mochi-life", "mochi-life --help", "mochi-life day > /tmp/x", "mochi-life day; rm x", "mochi-life add \"$(id)\" --at fri"] {
+        assert!(!voice_may_run(no), "{no}");
+    }
+}
+
 #[test]
 fn a_project_search_goes_to_claude() {
     // the voice's own queries on 2026-12-01
