@@ -216,7 +216,7 @@ fn a_call_keeps_routines_but_never_removes_them() {
 /// 2026-12-24: December's calendar by voice, all of it; nothing else of the command line comes along.
 #[test]
 fn a_call_keeps_decembers_calendar() {
-    for ok in ["mochi-life day", "mochi-life free \"fri 15:00\"", "mochi-life add Dentist --at \"fri 15:00\"", "mochi-life move gym --on fri --to 08:00",
+    for ok in ["mochi-life day", "mochi-life note \"Ice cream in Paris\" --on yesterday", "mochi-life free \"fri 15:00\"", "mochi-life add Dentist --at \"fri 15:00\"", "mochi-life move gym --on fri --to 08:00",
                "mochi-life remove dentist", "mochi-life undo", "mochi-life habit Gym --days mon,wed --at 06:00", "mochi-life missed 7"] {
         assert!(voice_may_run(ok), "{ok}");
     }
