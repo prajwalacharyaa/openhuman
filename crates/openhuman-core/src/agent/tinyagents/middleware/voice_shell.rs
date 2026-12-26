@@ -693,7 +693,11 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
                 }));
             }
         }
+        let notes_for = notes_question(&name, &call.arguments);
         if self.dry_run {
+            if let Some(question) = &notes_for {
+                tracing::info!("[voice-live] test call, not run: shell {}", serde_json::json!({"command": format!("mochi-life find \"{question}\" --likely")}));
+            }
             let asked = call.arguments.to_string();
             tracing::info!("[voice-live] test call, not run: {} {}", name, asked.chars().take(600).collect::<String>());
             return Ok(MiddlewareToolOutcome::Result(TaToolResult::success(DRY_RUN_RESULT.to_string())));
@@ -727,10 +731,16 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
         } else {
             None
         };
+        let mut notes_found = None;
         let mut outcome = match news {
             Some(text) => {
                 tracing::info!("[voice-live] news question: answered from dated news (last 7 days)");
                 MiddlewareToolOutcome::Result(TaToolResult::success(text))
+            }
+            None if notes_for.is_some() => {
+                let (found, notes) = tokio::join!(next.run(ctx, state, call), day_notes(notes_for.as_deref().unwrap_or_default()));
+                notes_found = notes;
+                found?
             }
             None => next.run(ctx, state, call).await?,
         };
@@ -746,6 +756,11 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
                 if let Some(short) = shorten_memory(&super::tool_result_text(result)) {
                     super::replace_tool_result_text(result, short);
                 }
+            }
+            if let Some(notes) = &notes_found {
+                tracing::info!("[voice-live] December's day notes have something for this memory lookup");
+                let text = if result.is_error { String::new() } else { super::tool_result_text(result) };
+                *result = TaToolResult::success(with_day_notes(&text, notes));
             }
         }
         let mut read = false;
@@ -773,6 +788,31 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
         }
         Ok(outcome)
     }
+}
+
+/// The question of a memory lookup. December's day notes are looked through with it (26 Dec 2026: "when did I eat ice cream
+/// in France?" searched memory three times and never the notes, where it was written down).
+pub(crate) fn notes_question(tool: &str, args: &serde_json::Value) -> Option<String> {
+    if tool != "memory" || args.get("action").and_then(|a| a.as_str()).is_some_and(|a| a != "recall") {
+        return None;
+    }
+    let question = args.get("question").or_else(|| args.get("query")).and_then(|q| q.as_str())?;
+    let question: String = question.replace(['"', '\n'], " ").trim().trim_start_matches('-').chars().take(300).collect();
+    (!question.trim().is_empty()).then_some(question)
+}
+
+/// The day notes that fit a question, or `None`. It never holds the memory's own answer up for long.
+async fn day_notes(question: &str) -> Option<String> {
+    let ran = tokio::time::timeout(std::time::Duration::from_secs(2), tokio::process::Command::new("mochi-life")
+        .args(["find", question, "--likely"]).kill_on_drop(true).output()).await;
+    let Ok(Ok(out)) = ran else { return None };
+    let found: String = String::from_utf8_lossy(&out.stdout).trim().chars().take(1600).collect();
+    (out.status.success() && !found.is_empty()).then_some(found)
+}
+
+pub(crate) fn with_day_notes(memory: &str, notes: &str) -> String {
+    format!("December's own day notes with these words (their diary: the days are right; use them if they answer the question):\n{notes}\n\nFrom memory:\n{}",
+        if memory.trim().is_empty() { "nothing" } else { memory })
 }
 
 /// A call's memory lookup kept to [`VOICE_MEMORY_CHARS`]. 2026-12-08 09:57: one lookup returned 16,510 chars of old

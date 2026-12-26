@@ -47,9 +47,12 @@ pub(crate) fn learn(workspace_dir: &std::path::Path) {
     *NAMES.lock().unwrap_or_else(|e| e.into_inner()) = names;
 }
 
+/// "Where am I?": only the name of the place comes back, never the numbers.
+const WHERE: &str = "mochi-phone location --place";
+
 /// Whether this command's output is an answer to say, not something that was done.
 pub(crate) fn answers(command: &str) -> bool {
-    command.starts_with("mochi-now ")
+    command.starts_with("mochi-now ") || command == WHERE
 }
 
 /// A question `mochi-now` answers. `said`: the sentence without its politeness, in lower case.
@@ -176,6 +179,10 @@ fn phone_command(said: &str) -> Option<&'static str> {
         | "talk a bit slower" => "mochi-phone speed 0.9",
         "read faster" | "speak faster" | "talk faster" | "read a little faster" | "read a bit faster" | "speak a little faster"
         | "speak a bit faster" => "mochi-phone speed 1.1",
+        // 26 Dec 2026: "I don't have access to your GPS", every time, with the phone right there
+        "where am i" | "where am i right" /* "right now", `bare` */ | "where am i at" | "where am i at the moment" | "where am i currently" | "what's my location"
+        | "what is my location" | "what's my current location" | "what is my current location" | "tell me where i am" | "do you know where i am"
+        | "which place am i in" | "which place is this where i am" => WHERE,
         _ => return None,
     })
 }

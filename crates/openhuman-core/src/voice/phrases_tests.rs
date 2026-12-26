@@ -303,6 +303,17 @@ fn a_question_about_the_screen_after_other_words() {
 }
 
 #[test]
+fn where_am_i_asks_the_phone_and_is_answered() {
+    for said in ["Where am I right now?", "Where am I?", "Mochi, can you tell me where I am?", "What's my location?"] {
+        assert_eq!(command_for(said).as_deref(), Some("mochi-phone location --place"), "{said}");
+    }
+    assert!(answers("mochi-phone location --place"), "the place is said, not \"Done.\"");
+    for said in ["Where am I supposed to be at three?", "Where am I going tomorrow?", "Where am I in the book?"] {
+        assert_eq!(command_for(said), None, "{said}");
+    }
+}
+
+#[test]
 fn the_same_lookup_twice_in_a_breath_runs_once() {
     // 24 Dec 2026 18:08:40: a reminder and "what are those things?" each ran it, and each was answered in full
     let (call, t) = ("phrases-twice", Instant::now());

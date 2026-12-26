@@ -393,3 +393,17 @@ fn a_browse_task_by_voice_is_a_browser_request_to_hand_on() {
     // not on the allowed list, so without a browser request in this call it is still refused
     assert!(!voice_may_run("mochi-browse start --show"));
 }
+
+#[test]
+fn a_memory_lookup_takes_the_day_notes_along() {
+    // 26 Dec 2026: "when did I eat ice cream in France?" searched memory again and again, never the day notes
+    let q = |v: serde_json::Value| notes_question("memory", &v);
+    assert_eq!(q(serde_json::json!({"action": "recall", "question": "When did I eat ice cream in France?"})).as_deref(), Some("When did I eat ice cream in France?"));
+    assert_eq!(q(serde_json::json!({"action": "recall", "question": "--on \"today\""})).as_deref(), Some("on  today "), "never read as an option");
+    assert_eq!(q(serde_json::json!({"action": "learn", "text": "likes tea", "question": "x"})), None);
+    assert_eq!(q(serde_json::json!({"action": "recall", "question": " "})), None);
+    assert_eq!(notes_question("shell", &serde_json::json!({"question": "x"})), None);
+    let both = with_day_notes(r#"{"answer":"nothing about France"}"#, "- Thu 3 Dec: ate ice cream in France");
+    assert!(both.find("ate ice cream").unwrap() < both.find("nothing about France").unwrap(), "the diary first, memory kept");
+    assert!(with_day_notes("", "- a").ends_with("From memory:\nnothing"));
+}
