@@ -1196,7 +1196,7 @@ something, but you ran no command, so nothing was cancelled. If December wants C
 /// Sent when the model said it does or did something and no command ran (25 Dec 2026 13:57: "I will make that switch", and
 /// nothing was switched). When it still runs nothing, the server hands December's words to Mochi.
 pub(crate) const PROMISE_NUDGE: &str = "(Server check, not December speaking: you said you are doing or have done something, but no \
-command ran, so nothing happened. If December asked for it, do it now with the command that does it, or hand it on with mochi-ask, \
+command ran, so nothing happened. If December asked for it or corrected something (a name, a time), do it now with the command that does it, or hand it on with mochi-ask, \
 then say it in a few words. If it can't be done, say so. If it was only talk, or it was really done earlier in this call, say nothing.)";
 
 /// Whether the line (lowercased) says the model changes something for December now, or has: "I'll switch it", "I've added that".
@@ -1204,7 +1204,8 @@ then say it in a few words. If it can't be done, say so. If it was only talk, or
 pub(crate) fn promises(text: &str) -> bool {
     const NOW: &[&str] = &["switch", "make that switch", "make the switch", "make that change", "make the change", "change", "add", "move", "cancel", "turn", "set",
         "update", "remove", "delete", "mark", "save", "schedule", "remind", "write that down", "note that down", "note it down"];
-    const DID: &[&str] = &["switched", "changed", "added", "moved", "turned", "set", "updated", "removed", "deleted", "marked", "saved", "scheduled", "noted", "written"];
+    const DID: &[&str] = &["switched", "changed", "added", "moved", "turned", "set", "updated", "removed", "deleted", "marked", "saved", "scheduled", "noted", "written",
+        "corrected", "renamed", "made a note", "made note", "made the change", "made that change"];
     const TALK: &[&str] = &[" if ", " unless ", " when ", " once ", " whenever ", " already ", " earlier ", " yesterday ", " update you", " remind you that ", " set the scene",
         " change the subject", " move on ", " add that ", " would ", " should ", " could ", " never ", " set aside "];
     text.split_inclusive(['.', '!', '?', '\u{2026}', '\n']).any(|sentence| {

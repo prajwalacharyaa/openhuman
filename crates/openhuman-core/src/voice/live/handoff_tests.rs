@@ -374,7 +374,9 @@ fn a_cancel_needs_a_command() {
 
 #[test]
 fn a_promise_needs_a_command() {
-    for yes in ["Sure, I will make that switch.", "Okay, I'll add it to your list.", "I'll just move the gym to eight.", "Done, I've changed the voice.", "I have added that to your calendar."] {
+    for yes in ["Sure, I will make that switch.", "Okay, I'll add it to your list.", "I'll just move the gym to eight.", "Done, I've changed the voice.", "I have added that to your calendar.",
+        // 26 Dec 2026 11:29: a name was put right by December, and nothing ran
+        "My mistake, thanks for correcting me. It's Rojan. I've made a note of it."] {
         assert!(promises(&yes.to_lowercase()), "{yes}");
     }
     for no in ["I'll switch it if you like.", "Shall I add it?", "I'll move it to eight, okay?", "I'll let you know when it's done.", "I've already added it.", "You could change it in Settings.",
