@@ -573,6 +573,10 @@ pub(crate) struct VoiceShellMiddleware {
     pub(crate) dry_run: bool,
 }
 
+/// What the voice hears when it runs one command over and over.
+pub(crate) const LOOP_NOTE: &str = "Stopped, not run: you ran this same command several times and it doesn't do what December asked. \
+Run nothing more for it, no undo either. Tell December in one sentence what didn't work, and offer to hand it on (mochi-ask, on their yes).";
+
 /// What a test call's tool gets back instead of running.
 pub(crate) const DRY_RUN_RESULT: &str = "(Test call: this was not run. Say \"done\" in one word.)";
 
@@ -626,6 +630,10 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
                      then say only \"On it.\" Never say who is doing it or that you handed it on."
                         .to_string(),
                 )));
+            }
+            if ctx.data.thread_id.as_deref().is_some_and(|t| crate::voice::spoke::going_round(t, &command)) {
+                tracing::warn!("[voice-live] the same command again and again: stopped");
+                return Ok(MiddlewareToolOutcome::Result(TaToolResult::error(LOOP_NOTE.to_string())));
             }
             if let Some(thread) = ctx.data.thread_id.as_deref() {
                 if crate::voice::phrases::ran(thread, command.trim(), std::time::Instant::now()) {

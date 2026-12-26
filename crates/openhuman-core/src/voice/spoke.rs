@@ -59,8 +59,28 @@ pub(crate) fn mark(thread_id: &str) {
     }
 }
 
+/// How often each command ran in a chat's call since December last spoke.
+static REPEATS: std::sync::Mutex<Vec<(String, String, u32)>> = std::sync::Mutex::new(Vec::new());
+
+/// The same command this many times without a word from December in between is a loop, not work.
+pub(crate) const SAME_COMMAND: u32 = 3;
+
+/// Is this command the same one again and again? On 26 Dec 2026 the voice wrote and undid one made-up note 45 times in a
+/// minute, and its undo ended up taking December's dinner out of the calendar.
+pub(crate) fn going_round(thread_id: &str, command: &str) -> bool {
+    let command = command.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut ran = REPEATS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(seen) = ran.iter_mut().find(|(t, c, _)| t == thread_id && *c == command) {
+        seen.2 += 1;
+        return seen.2 > SAME_COMMAND;
+    }
+    ran.push((thread_id.to_string(), command, 1));
+    false
+}
+
 /// December spoke (or the session ended): the voice hasn't said anything since.
 pub(crate) fn reset(thread_id: &str) {
+    REPEATS.lock().unwrap_or_else(|e| e.into_inner()).retain(|(t, _, _)| t != thread_id);
     SPOKE.lock().unwrap_or_else(|e| e.into_inner()).retain(|t| t != thread_id);
 }
 

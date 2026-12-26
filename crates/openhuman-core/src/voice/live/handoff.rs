@@ -1207,7 +1207,8 @@ pub(crate) fn promises(text: &str) -> bool {
     const DID: &[&str] = &["switched", "changed", "added", "moved", "turned", "set", "updated", "removed", "deleted", "marked", "saved", "scheduled", "noted", "written",
         "corrected", "renamed", "made a note", "made note", "made the change", "made that change"];
     const TALK: &[&str] = &[" if ", " unless ", " when ", " once ", " whenever ", " already ", " earlier ", " yesterday ", " update you", " remind you that ", " set the scene",
-        " change the subject", " move on ", " add that ", " would ", " should ", " could ", " never ", " set aside "];
+        " change the subject", " move on ", " add that ", " would ", " should ", " could ", " never ", " set aside ",
+        " i said ", " i told you "];
     text.split_inclusive(['.', '!', '?', '\u{2026}', '\n']).any(|sentence| {
         let s = format!(" {} ", sentence.split(|c: char| !(c.is_alphanumeric() || c == '\'')).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "));
         if sentence.trim_end().ends_with('?') || TALK.iter().any(|w| s.contains(w)) {

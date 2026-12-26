@@ -380,7 +380,9 @@ fn a_promise_needs_a_command() {
         assert!(promises(&yes.to_lowercase()), "{yes}");
     }
     for no in ["I'll switch it if you like.", "Shall I add it?", "I'll move it to eight, okay?", "I'll let you know when it's done.", "I've already added it.", "You could change it in Settings.",
-        "I'll update you soon.", "It has changed since Monday.", "I'll never delete that."] {
+        "I'll update you soon.", "It has changed since Monday.", "I'll never delete that.",
+        // 26 Dec 2026 19:23: asked to say it again, and Mochi was sent off to do it again
+        "I said I've added breakfast with your friend for tomorrow at 8:30 a.m."] {
         assert!(!promises(&no.to_lowercase()), "{no}");
     }
     let t0 = std::time::Instant::now();

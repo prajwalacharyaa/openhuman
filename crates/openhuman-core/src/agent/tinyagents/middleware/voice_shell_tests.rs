@@ -407,3 +407,19 @@ fn a_memory_lookup_takes_the_day_notes_along() {
     assert!(both.find("ate ice cream").unwrap() < both.find("nothing about France").unwrap(), "the diary first, memory kept");
     assert!(with_day_notes("", "- a").ends_with("From memory:\nnothing"));
 }
+
+#[test]
+fn the_same_command_over_and_over_is_stopped_until_december_speaks() {
+    use crate::voice::spoke;
+    let chat = "voice-going-round";
+    let note = "mochi-life note \"<none>\" --as note 2026-12-26-d6b27d09";
+    for _ in 0..spoke::SAME_COMMAND {
+        assert!(!spoke::going_round(chat, note));
+    }
+    assert!(spoke::going_round(chat, note), "26 Dec 2026: 45 times in a minute");
+    assert!(spoke::going_round(chat, &note.replace(" --as", "  --as")), "spaces make no new command");
+    assert!(!spoke::going_round(chat, "mochi-life day"), "another command runs");
+    assert!(!spoke::going_round("voice-other", note), "another call has its own count");
+    spoke::reset(chat);
+    assert!(!spoke::going_round(chat, note), "December said something: it may be tried again");
+}
