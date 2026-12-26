@@ -18,6 +18,8 @@
 //! Provider protocols live in `tinyliveagents`; nothing here speaks a
 //! provider's wire format.
 
+#[cfg(feature = "http-server")]
+mod day;
 mod embedder;
 mod error;
 #[cfg(feature = "http-server")]

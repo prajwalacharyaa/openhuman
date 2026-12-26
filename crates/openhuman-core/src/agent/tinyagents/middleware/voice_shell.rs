@@ -58,7 +58,7 @@ const VOICE_READ_ONLY: &[(&str, &[&str])] = &[
     // 2026-12-24: December's own calendar ("am I free Friday at 3", "move the dentist"; "Mochi should be able to do all of it").
     // Changing and removing too: every change can be taken back (`undo`), an overlap is refused and something that repeats
     // asks which days, by the command itself. Its reading of a habit's rule stays the command's too.
-    ("mochi-life", &["day", "today", "tomorrow", "week", "free", "missed", "find", "note", "add", "habit", "todo", "goal", "move", "change", "remove",
+    ("mochi-life", &["day", "today", "tomorrow", "week", "free", "missed", "find", "note", "mark", "unmark", "highlights", "cancel", "add", "habit", "todo", "goal", "move", "change", "remove",
                      "done", "undone", "pause", "resume", "suggest", "keep", "drop", "undo"]),
 ];
 

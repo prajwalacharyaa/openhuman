@@ -217,7 +217,7 @@ fn a_call_keeps_routines_but_never_removes_them() {
 #[test]
 fn a_call_keeps_decembers_calendar() {
     for ok in ["mochi-life day", "mochi-life note \"Ice cream in Paris\" --on yesterday", "mochi-life free \"fri 15:00\"", "mochi-life add Dentist --at \"fri 15:00\"", "mochi-life move gym --on fri --to 08:00",
-               "mochi-life remove dentist", "mochi-life undo", "mochi-life habit Gym --days mon,wed --at 06:00", "mochi-life missed 7"] {
+               "mochi-life remove dentist", "mochi-life cancel prabesh --why \"he is ill\"", "mochi-life mark nice \"a walk\"", "mochi-life highlights --whole", "mochi-life undo", "mochi-life habit Gym --days mon,wed --at 06:00", "mochi-life missed 7"] {
         assert!(voice_may_run(ok), "{ok}");
     }
     for no in ["mochi-life", "mochi-life --help", "mochi-life day > /tmp/x", "mochi-life day; rm x", "mochi-life add \"$(id)\" --at fri"] {

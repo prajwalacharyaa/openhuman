@@ -275,6 +275,9 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     let mut notes = NoteGate::default();
     let mut status_hold = super::truth::StatusHold::default();
     let (update_tx, mut update_rx) = tokio::sync::mpsc::channel::<(String, u64)>(2);
+    // a quiet moment: one thing of December's day to ask about (day.rs; what and whether is mochi-ring's)
+    let mut day = super::day::DayCheck::new(std::time::Instant::now());
+    let (day_tx, mut day_rx) = tokio::sync::mpsc::channel::<String>(2);
     let (status_tx, mut status_rx) = tokio::sync::mpsc::channel::<Option<String>>(2);
     let mut retell = Retelling::default();
     let mut nudges = NudgeDelay::default();
@@ -686,6 +689,15 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     let _ = sender.send_text(note).await;
                 }
             }
+            Some(question) = day_rx.recv() => {
+                // somebody spoke while it was looked up: it isn't asked, and stays for the next quiet moment
+                if day.quiet(std::time::Instant::now()) && !voice_on {
+                    tracing::info!(session_id, "{LOG_PREFIX} a quiet moment: the voice may ask about December's day");
+                    day.busy();
+                    let _ = sender.send_text(super::handoff::strip_phone_numbers(&question)).await;
+                    tokio::spawn(crate::voice::phrases::run("mochi-now asked"));
+                }
+            }
             Some((note, found)) = phrase_rx.recv() => {
                 if status_hold.on() {
                     let _ = status_hold.checked(std::time::Instant::now());   // the guess was held back: this is the one answer
@@ -836,6 +848,16 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                 }
                 let quiet_now = !voice_on && notes.idle(now) && !timing.words_coming(now) && !status_hold.on() && !table.hush
                     && crate::agent::tinyagents::middleware::guest_on().is_none();
+                let nothing_on = quiet_now && !agent_call && !dry_run && opens_at.is_none() && phrase_due.is_none() && !waiting.is_waiting()
+                    && !checks.brain_busy() && !reader.as_ref().is_some_and(|r| r.telling());
+                if day.due(now, nothing_on) {
+                    let tx = day_tx.clone();
+                    tokio::spawn(async move {
+                        if let Some(question) = crate::voice::phrases::run("mochi-now check").await.ok().filter(|q| !q.is_empty()) {
+                            let _ = tx.send(question).await;
+                        }
+                    });
+                }
                 if let Some(part) = reader.as_mut().and_then(|r| r.due(now, quiet_now)) {
                     tracing::info!(session_id, chars = part.len(), "{LOG_PREFIX} telling it: the next part");
                     checks.answer_passed();
@@ -932,6 +954,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     }
                     LiveAgentEvent::Live(LiveEvent::InputTranscript { is_final, .. }) => {
                         notes.heard(std::time::Instant::now());
+                        day.heard(std::time::Instant::now());
                         waiting.sound(std::time::Instant::now());
                         if *is_final {
                             retell.user_spoke();
