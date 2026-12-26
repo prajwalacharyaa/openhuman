@@ -995,6 +995,9 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         }
                     }
                     let wrong = crate::agent::tinyagents::middleware::wrong_for_browser(name, command);
+                    if name == "shell" && !wrong {
+                        forced.ran();
+                    }
                     if name == "shell" && (wrong || nudges.plan_waits_through(command)) {
                         reads.insert(call.call_id.clone());
                     }

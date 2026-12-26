@@ -91,6 +91,13 @@ fn question_for(said: &str) -> Option<String> {
     let mut names = NAMES.lock().unwrap_or_else(|e| e.into_inner()).clone();
     names.push(("the server".into(), String::new()));
     names.push(("server".into(), String::new()));
+    // 25 Dec 2026: "is Hermes finished?" got the status of Mochi's own job, twice wrong. The workshop keeps its own records.
+    for said in ["hermes", "openmochi", "open mochi", "the workshop", "the openmochi workshop"] {
+        names.push((said.into(), "hermes".into()));
+    }
+    for said in ["my shares", "my portfolio", "my holdings"] {
+        names.push((said.into(), "shares".into()));
+    }
     names.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
     for (name, id) in names {
         let shape = format!(" {s} ").replace(&format!(" {name}'s "), " X ").replace(&format!(" {name} "), " X ");
@@ -112,7 +119,14 @@ fn question_for(said: &str) -> Option<String> {
             && !has(&["fix", "when", "if", "why", "watch", "send", "mail", "delete", "clear", "save", "write", "add", "yesterday"]);
         // "what ideas does Samir have for MNBBL", "open Samir's latest idea"
         let ideas = has(&["idea", "ideas"]) && has(&["what", "which", "any", "open", "show", "tell", "read"]) && !has(&["you", "i", "my", "new", "ask", "give", "think"]);
-        let known = known || words.len() <= 18 && (logs || ideas);
+        // "has Hermes finished the clothing store website", "how far is Hermes": a question, not work to pass on
+        let finished = id == "hermes" && words.len() <= 14
+            && ["is ", "has ", "did ", "how ", "what ", "when will ", "any ", "tell me if ", "check if ", "check whether "].iter().any(|start| s.starts_with(start))
+            && has(&["finished", "finish", "done", "complete", "completed", "ready", "progress", "far", "update", "updates", "doing", "status", "working", "still"])
+            && !has(&["ask", "and", "then", "make", "add", "send", "why", "you", "should"]);
+        let worth = id == "shares" && matches!(shape.trim(), "how are X" | "how are X doing" | "how are X today" | "what are X worth" | "what is X worth" | "how much are X worth"
+            | "how much is X worth" | "anything about X" | "is there anything i need to know about X" | "is there anything i should know about X");
+        let known = known || finished || worth || words.len() <= 18 && (logs || ideas);
         return known.then(|| if id.is_empty() { "mochi-now server".to_string() } else { format!("mochi-now about {id}") });
     }
     None

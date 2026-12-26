@@ -186,3 +186,18 @@ fn only_a_still_open_session_is_worth_another_try() {
     assert!(!still_connected("Requested entity was not found"));
     assert!(RESUME_AGAIN.iter().sum::<std::time::Duration>() < std::time::Duration::from_secs(3));
 }
+
+#[test]
+fn a_dropped_call_goes_on_from_what_was_said() {
+    let now = chrono::Utc::now();
+    let mut recent: Vec<ConversationMessage> = (0..50).map(|n| message(if n % 2 == 0 { "user" } else { "agent" }, &format!("line {n} {}", "x".repeat(400)))).collect();
+    for m in &mut recent {
+        m.created_at = now.to_rfc3339();
+    }
+    recent[20].created_at = (now - chrono::Duration::hours(9)).to_rfc3339();
+    let so_far = call_so_far(&recent, now);
+    assert!(so_far.contains("line 14 ") && so_far.contains("line 43 "), "the thirty before the ones already shown");
+    assert!(!so_far.contains("line 13 ") && !so_far.contains("line 44 ") && !so_far.contains("line 20 "), "not older, not shown twice, not from another call");
+    assert!(so_far.len() < 10_000);
+    assert!(call_so_far(&[], now).contains("Don't greet"));
+}

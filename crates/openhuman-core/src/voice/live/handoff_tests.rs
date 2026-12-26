@@ -359,9 +359,61 @@ fn a_cancel_needs_a_command() {
     assert_eq!(checks.on_event(HandoffEvent::TurnComplete, later(2)), Some(CANCEL_NUDGE));
     // with mochi-ask --cancel run, it's true
     checks.on_event(HandoffEvent::UserSaid("Stop it."), later(60));
+    checks.tool_call("shell", "mochi-ask --cancel", later(61));
     checks.on_event(HandoffEvent::ToolStarted("shell"), later(61));
     checks.on_event(HandoffEvent::AgentSaid("I cancelled it."), later(62));
     assert_eq!(checks.on_event(HandoffEvent::TurnComplete, later(63)), None);
+    // 25 Dec 2026 20:12: a look at the calendar isn't a cancel, and the plan came 20 seconds later
+    let mut checks = CallChecks::default();
+    checks.on_event(HandoffEvent::UserSaid("No, I don't need the plan."), t0);
+    checks.tool_call("shell", "mochi-life day", later(1));
+    checks.on_event(HandoffEvent::ToolStarted("shell"), later(1));
+    checks.on_event(HandoffEvent::AgentSaid("Okay, I've canceled the planning request."), later(2));
+    assert_eq!(checks.on_event(HandoffEvent::TurnComplete, later(3)), Some(CANCEL_NUDGE));
+}
+
+#[test]
+fn a_promise_needs_a_command() {
+    for yes in ["Sure, I will make that switch.", "Okay, I'll add it to your list.", "I'll just move the gym to eight.", "Done, I've changed the voice.", "I have added that to your calendar."] {
+        assert!(promises(&yes.to_lowercase()), "{yes}");
+    }
+    for no in ["I'll switch it if you like.", "Shall I add it?", "I'll move it to eight, okay?", "I'll let you know when it's done.", "I've already added it.", "You could change it in Settings.",
+        "I'll update you soon.", "It has changed since Monday.", "I'll never delete that."] {
+        assert!(!promises(&no.to_lowercase()), "{no}");
+    }
+    let t0 = std::time::Instant::now();
+    let later = |s: u64| t0 + std::time::Duration::from_secs(s);
+    let mut checks = CallChecks::default();
+    checks.on_event(HandoffEvent::UserSaid("Use the other one instead."), t0);
+    checks.on_event(HandoffEvent::AgentSaid("Sure, I will make that switch."), later(1));
+    assert_eq!(checks.on_event(HandoffEvent::TurnComplete, later(2)), Some(PROMISE_NUDGE));
+    // it ran: nothing to say
+    checks.on_event(HandoffEvent::UserSaid("Move the gym to eight."), later(60));
+    checks.tool_call("shell", "mochi-life move \"gym\" --to 08:00", later(61));
+    checks.on_event(HandoffEvent::ToolStarted("shell"), later(61));
+    checks.on_event(HandoffEvent::AgentSaid("I've moved it to eight."), later(62));
+    assert_eq!(checks.on_event(HandoffEvent::TurnComplete, later(63)), None);
+    // reminded and still nothing: the server hands it on; a command of its own settles it
+    let mut forced = ForcedHandOn::default();
+    forced.nudged(PROMISE_NUDGE, "Use the other one instead.", t0);
+    assert_eq!(forced.due(later(9)), Some("Use the other one instead.".to_string()));
+    forced.nudged(PROMISE_NUDGE, "Use the other one instead.", t0);
+    forced.ran();
+    assert_eq!(forced.due(later(9)), None);
+    forced.nudged(PLAN_NUDGE, "Plan my day.", t0);
+    forced.ran();
+    assert!(forced.due(later(9)).is_some(), "a look at the calendar isn't the plan");
+}
+
+#[test]
+fn an_hour_long_call_starts_fresh_instead_of_resuming() {
+    let thread = "worn-out-test";
+    let now = std::time::Instant::now();
+    started_fresh(thread, now);
+    assert!(!worn_out(thread, now + std::time::Duration::from_secs(40 * 60)));
+    assert!(worn_out(thread, now + std::time::Duration::from_secs(58 * 60)));
+    started_fresh(thread, now + std::time::Duration::from_secs(58 * 60));
+    assert!(!worn_out(thread, now + std::time::Duration::from_secs(60 * 60)), "the fresh one counts from its own start");
 }
 
 #[test]

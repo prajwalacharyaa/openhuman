@@ -55,6 +55,33 @@ pub(crate) const OTHER_THREAD_MESSAGES: usize = 4;
 pub(crate) const OTHER_CHARS: usize = 300;
 const OTHER_WINDOW_HOURS: i64 = 48;
 
+/// A call that lost its line and can't be resumed goes on from what was said: this many messages before the latest ones, each cut.
+const CARRY_MESSAGES: usize = 30;
+const CARRY_CHARS: usize = 260;
+/// Only what was said this recently belongs to the call that dropped.
+const CARRY_HOURS: i64 = 3;
+
+/// The call so far, for a session that takes over a dropped one: the messages before those `prompt_for` already shows.
+pub(crate) fn call_so_far(recent: &[ConversationMessage], now: chrono::DateTime<chrono::Utc>) -> String {
+    let shown: Vec<_> = recent.iter().filter(|m| !m.content.trim().is_empty()).collect();
+    let end = shown.len().saturating_sub(CONTEXT_MESSAGES);
+    let lines: Vec<String> = shown[end.saturating_sub(CARRY_MESSAGES)..end].iter()
+        .filter(|m| chrono::DateTime::parse_from_rfc3339(&m.created_at)
+            .map_or(true, |at| now.signed_duration_since(at.with_timezone(&chrono::Utc)).num_hours() < CARRY_HOURS))
+        .map(|m| {
+            let who = if m.sender == "user" { "User" } else { "You" };
+            let text: String = m.content.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(CARRY_CHARS).collect();
+            format!("{who}: {text}")
+        })
+        .collect();
+    let mut out = String::from("This call is already going on: the line dropped for a moment and is back. Don't greet, don't start over and don't mention it; go on where you were.");
+    if !lines.is_empty() {
+        out.push_str(" Earlier in this call, shortened (oldest first):\n");
+        out.push_str(&lines.join("\n"));
+    }
+    out
+}
+
 const BASE_PROMPT: &str = include_str!("prompt.md");
 /// Workspace file that replaces [`BASE_PROMPT`] when present and not blank.
 pub(crate) const VOICE_PROMPT_FILE: &str = "VOICE.md";
@@ -469,6 +496,10 @@ pub(crate) async fn start(
         prompt.push_str("\n\nRight now, as the call starts (the server's facts): ");
         prompt.push_str(&moment);
     }
+    if request.reconnect && !request.dry_run {
+        prompt.push_str("\n\n");
+        prompt.push_str(&call_so_far(&recent, chrono::Utc::now()));
+    }
     let mut live = providers::live_config(&config, &provider, &prompt, request.input_sample_rate);
     if let Some(voice) = agent.as_ref().and_then(|a| a.voice.clone()) {
         live.voice = Some(voice);
@@ -491,6 +522,9 @@ pub(crate) async fn start(
                 setup.entry("sessionResumption").or_insert_with(|| serde_json::json!({}));
             }
         }
+    }
+    if !resumed && !request.dry_run {
+        super::handoff::started_fresh(&thread_id, std::time::Instant::now());
     }
     tracing::info!(
         session_id,
@@ -586,6 +620,7 @@ pub(crate) async fn start(
                     Some(session) => session,
                     None => {
                         tracing::info!(session_id, error = %why, "[voice-live] resuming failed: starting fresh at once");
+                        super::handoff::started_fresh(&thread_id, std::time::Instant::now());
                         agent
                             .start(prepared.provider.as_ref(), fresh, make_ctx(), LiveAgentOptions::default())
                             .await?

@@ -817,6 +817,10 @@ pub(crate) struct CallChecks {
     asked_at: Option<Instant>,
     last_tool: Option<Instant>,
     last_shell: Option<Instant>,
+    /// When a command that cancels, stops or takes back something last ran.
+    cancel_ran: Option<Instant>,
+    /// This turn the voice said it does or did something for December.
+    promised: bool,
     /// December named a book in their library this turn (2026-11-15: "the summary of Kafka" was answered from the
     /// voice model's memory in one sentence).
     book_asked: bool,
@@ -1164,7 +1168,7 @@ pub(crate) fn nudge_kind(nudge: &str) -> &'static str {
         (ANSWER_NUDGE, "answer not sent on"), (BUSY_NUDGE, "busy"), (CANCEL_NUDGE, "cancel"), (HANGING_NUDGE, "hanging"),
         (BOOK_NUDGE, "library book"), (WORK_NUDGE, "agent work"), (CANT_NUDGE, "said it can't"), (BROWSER_NUDGE, "browser asked, not handed on"), (NOT_FOUND_NUDGE, "found nothing, didn't hand on"), (LEARN_NUDGE, "said it's learning"),
         (PROJECT_NUDGE, "own project"), (VERDICT_NUDGE, "answered before the answer"),
-        (CORRECTION_NUDGE, "wrong request"), (DONE_NUDGE, "said done while handed on"),
+        (PROMISE_NUDGE, "promised, nothing ran"), (CORRECTION_NUDGE, "wrong request"), (DONE_NUDGE, "said done while handed on"),
         (FULL_NUDGE, "short when all was asked"), (PLAN_NUDGE, "plan asked, not handed on"),
     ]
     .iter()
@@ -1188,6 +1192,35 @@ asks how far it is, run mochi-ask --result.)";
 pub(crate) const CANCEL_NUDGE: &str = "(Server check, not December speaking: you said you cancelled or stopped \
 something, but you ran no command, so nothing was cancelled. If December wants Claude's work stopped, run mochi-ask \
 --cancel now and say what it shows. If the work had already finished, tell December that instead.)";
+
+/// Sent when the model said it does or did something and no command ran (25 Dec 2026 13:57: "I will make that switch", and
+/// nothing was switched). When it still runs nothing, the server hands December's words to Mochi.
+pub(crate) const PROMISE_NUDGE: &str = "(Server check, not December speaking: you said you are doing or have done something, but no \
+command ran, so nothing happened. If December asked for it, do it now with the command that does it, or hand it on with mochi-ask, \
+then say it in a few words. If it can't be done, say so. If it was only talk, or it was really done earlier in this call, say nothing.)";
+
+/// Whether the line (lowercased) says the model changes something for December now, or has: "I'll switch it", "I've added that".
+/// An offer or a condition ("I'll move it if you like", "shall I…?") isn't one.
+pub(crate) fn promises(text: &str) -> bool {
+    const NOW: &[&str] = &["switch", "make that switch", "make the switch", "make that change", "make the change", "change", "add", "move", "cancel", "turn", "set",
+        "update", "remove", "delete", "mark", "save", "schedule", "remind", "write that down", "note that down", "note it down"];
+    const DID: &[&str] = &["switched", "changed", "added", "moved", "turned", "set", "updated", "removed", "deleted", "marked", "saved", "scheduled", "noted", "written"];
+    const TALK: &[&str] = &[" if ", " unless ", " when ", " once ", " whenever ", " already ", " earlier ", " yesterday ", " update you", " remind you that ", " set the scene",
+        " change the subject", " move on ", " add that ", " would ", " should ", " could ", " never ", " set aside "];
+    text.split_inclusive(['.', '!', '?', '\u{2026}', '\n']).any(|sentence| {
+        let s = format!(" {} ", sentence.split(|c: char| !(c.is_alphanumeric() || c == '\'')).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "));
+        if sentence.trim_end().ends_with('?') || TALK.iter().any(|w| s.contains(w)) {
+            return false;
+        }
+        let after = |starts: &[&str], verbs: &[&str]| starts.iter().any(|start| {
+            s.split(start).skip(1).any(|rest| {
+                let rest = rest.trim_start_matches("just ").trim_start_matches("go ahead and ").trim_start_matches("now ");
+                verbs.iter().any(|v| rest.starts_with(&format!("{v} ")))
+            })
+        });
+        after(&[" i'll ", " i will "], NOW) || after(&[" i've ", " i have "], DID)
+    })
+}
 
 /// Sent when the model searched, then said it's still checking and stopped without an answer.
 pub(crate) const HANGING_NUDGE: &str = "(Server check, not December speaking: you searched, then said you're \
@@ -1262,7 +1295,7 @@ pub(crate) const FORCE_AFTER: Duration = Duration::from_secs(8);
 
 /// The nudges that ask for a hand-on (mochi-ask): the ones the engine follows through on itself.
 fn asks_hand_on(nudge: &str) -> bool {
-    [NUDGE, BROWSER_NUDGE, WORK_NUDGE, PROJECT_NUDGE, NOT_FOUND_NUDGE, PLAN_NUDGE].contains(&nudge)
+    [NUDGE, BROWSER_NUDGE, WORK_NUDGE, PROJECT_NUDGE, NOT_FOUND_NUDGE, PLAN_NUDGE, PROMISE_NUDGE].contains(&nudge)
 }
 
 /// December's words after the nudge that drop the request ("never mind", "stop"): nothing is handed on then.
@@ -1277,6 +1310,8 @@ fn drops_it(words: &str) -> bool {
 #[derive(Default)]
 pub(crate) struct ForcedHandOn {
     due: Option<(Instant, String)>,
+    /// Any command the voice runs itself settles it, not only a hand-on.
+    any_command: bool,
 }
 
 impl ForcedHandOn {
@@ -1287,6 +1322,7 @@ impl ForcedHandOn {
         let browser = nudge == BROWSER_NUDGE && !heard.is_empty();
         if browser {
             self.due = Some((now, heard.to_string()));
+            self.any_command = false;
         }
         browser
     }
@@ -1296,12 +1332,20 @@ impl ForcedHandOn {
         let heard = heard.trim();
         if asks_hand_on(nudge) && !heard.is_empty() {
             self.due = Some((now + FORCE_AFTER, heard.to_string()));
+            self.any_command = nudge == PROMISE_NUDGE;
         }
     }
 
     /// The voice handed something on (mochi-ask): nothing for the engine to do.
     pub(crate) fn handed(&mut self) {
         self.due = None;
+    }
+
+    /// The voice ran a command of its own: what it promised is being done.
+    pub(crate) fn ran(&mut self) {
+        if self.any_command {
+            self.due = None;
+        }
     }
 
     /// December spoke again: "never mind" drops it; anything else leaves it waiting.
@@ -1547,6 +1591,24 @@ static RESUME_HANDLES: std::sync::Mutex<Vec<(String, String, Instant)>> = std::s
 /// Google keeps a handle valid for two hours; a little less, to be safe.
 const RESUME_LASTS: Duration = Duration::from_secs(110 * 60);
 
+/// When each call's session last started fresh, not resumed. Google ends a conversation after about an hour however often it
+/// is resumed: the handle still opens, and the line dies two minutes later (24 and 25 Dec 2026, every long call: 58 minutes,
+/// 2 more, then a cold start). Past [`RESUME_UNTIL`] a dropped call starts fresh at once, with what was said so far.
+static FRESH_AT: std::sync::Mutex<Vec<(String, Instant)>> = std::sync::Mutex::new(Vec::new());
+const RESUME_UNTIL: Duration = Duration::from_secs(50 * 60);
+
+pub(crate) fn started_fresh(thread_id: &str, now: Instant) {
+    let mut held = FRESH_AT.lock().unwrap_or_else(|e| e.into_inner());
+    held.retain(|(thread, at)| thread != thread_id && now.saturating_duration_since(*at) < RESUME_LASTS);
+    held.push((thread_id.to_string(), now));
+}
+
+/// Whether this call's conversation is near Google's limit: resuming it would only last minutes.
+pub(crate) fn worn_out(thread_id: &str, now: Instant) -> bool {
+    FRESH_AT.lock().unwrap_or_else(|e| e.into_inner()).iter()
+        .any(|(thread, at)| thread == thread_id && now.saturating_duration_since(*at) > RESUME_UNTIL)
+}
+
 /// A new handle for this call's chat (from a `sessionResumptionUpdate`).
 pub(crate) fn resume_handle_set(thread_id: &str, handle: &str) {
     let mut held = RESUME_HANDLES.lock().unwrap_or_else(|e| e.into_inner());
@@ -1559,7 +1621,7 @@ pub(crate) fn resume_handle_take(thread_id: &str, reconnect: bool) -> Option<Str
     let mut held = RESUME_HANDLES.lock().unwrap_or_else(|e| e.into_inner());
     let at = held.iter().position(|(thread, _, _)| thread == thread_id)?;
     let (_, handle, when) = held.remove(at);
-    (reconnect && when.elapsed() < RESUME_LASTS).then_some(handle)
+    (reconnect && when.elapsed() < RESUME_LASTS && !worn_out(thread_id, Instant::now())).then_some(handle)
 }
 
 /// The call is over (December hung up): nothing to resume.
@@ -1583,7 +1645,10 @@ pub(crate) fn call_voice(thread_id: &str, reconnect: bool, wanted: Option<String
 
 /// A tool started this soon before "checking" was said is the check it announced.
 const CHECK_GRACE: Duration = Duration::from_secs(3);
-/// A shell command this recent can be the cancel the model talks about.
+/// A command that stops or takes something back this recently is the cancel the model talks about. Any command counted until
+/// 25 Dec 2026 20:12: "I've cancelled the planning request" passed because of a look at the calendar, and the plan came.
+const CANCEL_LASTS: Duration = Duration::from_secs(120);
+/// A shell command this recent can be what the model says it did.
 const CANCEL_COVERS: Duration = Duration::from_secs(30);
 
 impl CallChecks {
@@ -1617,6 +1682,9 @@ impl CallChecks {
         // nudge came and nothing was sent)
         self.handoff.next_only_reads = name == "shell" && (shell_only_reads(command) || !is_ask_command(command));
         self.next_wrong_for_browser = crate::agent::tinyagents::middleware::wrong_for_browser(name, command);
+        if name == "shell" && ["cancel", "stop", "undo", "remove", "drop", "delete", "close", "off"].iter().any(|w| command.split(|c: char| !c.is_alphanumeric()).any(|x| x == *w)) {
+            self.cancel_ran = Some(now);
+        }
         if name == "shell" && command.starts_with("mochi-phone learn") {
             self.turn_learned = true;
         }
@@ -1726,6 +1794,7 @@ impl CallChecks {
                 }
                 self.said_not_started = false;
                 self.said_cancelled = false;
+                self.promised = false;
                 self.checking_at = None;
                 self.asked_at = Some(now);
             }
@@ -1754,6 +1823,7 @@ impl CallChecks {
                 if CANCEL_SAID.iter().any(|w| text.contains(w)) {
                     self.said_cancelled = true;
                 }
+                self.promised |= promises(&text);
                 if only_announces(&text) {
                     self.checking_at.get_or_insert(now);
                 } else if text.chars().count() > 40 {
@@ -1774,6 +1844,7 @@ impl CallChecks {
                 self.checking_at = None;
             }
             HandoffEvent::TurnComplete => {
+                let cancelled = self.cancel_ran.is_some_and(|at| now.duration_since(at) < CANCEL_LASTS);
                 let shelled = self.last_shell.is_some_and(|at| now.duration_since(at) < CANCEL_COVERS);
                 // searched before saying "checking", nothing after it: the answer never came. Not after a helper
                 // (shell): "I'm on it, checking…" is the right line once mochi-ask has the request, and "Checking
@@ -1809,6 +1880,7 @@ impl CallChecks {
                 let corrected = std::mem::take(&mut self.correction) && !ran;
                 let done = std::mem::take(&mut self.done_claim);
                 let said = std::mem::take(&mut self.turn_said_chars);
+                let promised = std::mem::take(&mut self.promised) && !ran && !shelled && !answering && !self.turn_handed;
                 let handed = std::mem::take(&mut self.turn_handed);
                 let short_for_full = self.full_asked_turn && !handed && !answering && said > 0 && said < 300;
                 // a look at the calendar first (`ran`) isn't the plan: only handing it on is (24 Dec 2026, practice on tiny.128)
@@ -1825,13 +1897,15 @@ impl CallChecks {
                     Some(DONE_NUDGE)
                 } else if self.said_not_started {
                     Some(BUSY_NUDGE)
-                } else if self.said_cancelled && !shelled {
+                } else if self.said_cancelled && !cancelled {
                     Some(CANCEL_NUDGE)
                 } else if corrected {
                     Some(CORRECTION_NUDGE)
                 } else if plan {
                     // before the general ones: "let me check. What kind of plan?" got the lookup reminder, which plans nothing
                     Some(PLAN_NUDGE)
+                } else if promised {
+                    Some(PROMISE_NUDGE)
                 } else if self.answer_due && !ran {
                     Some(ANSWER_NUDGE)
                 } else if hanging {
