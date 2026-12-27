@@ -330,6 +330,17 @@ pub(crate) fn wrong_for_plan(tool: &str, command: &str) -> bool {
     tool == "shell" && matches!(program.rsplit('/').next().unwrap_or(program), "mochi-life" | "mochi-now" | "mochi-notes" | "mochi-recall" | "cat")
 }
 
+/// Passing the phone, or looking up who is on the team, when December wants an agent asked something.
+pub(crate) fn wrong_for_agent(tool: &str, command: &str) -> bool {
+    let words: Vec<&str> = command.split_whitespace().collect();
+    tool == "shell" && words.first().is_some_and(|p| p.rsplit('/').next() == Some("mochi-phone"))
+        && (words.get(1) == Some(&"team") || words.get(1) == Some(&"talk-to") && !words.get(2).is_some_and(|who| who.eq_ignore_ascii_case("mochi")))
+}
+
+/// What the voice gets back for it.
+pub(crate) const AGENT_HANDED_NOTE: &str = "Not run: December wants that agent asked, not on the line, so the server handed them the question. \
+Say only \"On it.\" Don't pass the phone, don't hand it on again, don't answer for the agent. Their answer comes on this call.";
+
 /// What the voice gets back for it.
 pub(crate) const PLAN_HANDED_NOTE: &str = "Not run: December asked for a plan, so the server handed it to Mochi, who has their calendar \
 and works it out properly. Say only that you're working it out. Don't look anything up, don't plan it yourself, don't hand it on again. The whole plan \
@@ -580,6 +591,24 @@ Run nothing more for it, no undo either. Tell December in one sentence what didn
 /// What a test call's tool gets back instead of running.
 pub(crate) const DRY_RUN_RESULT: &str = "(Test call: this was not run. Say \"done\" in one word.)";
 
+/// What a look into the calendar finds in a test call: made-up plans, in mochi-life's own form, never December's. Without them the
+/// voice looked three times and never got to the change it was asked for (26 Dec 2026).
+pub(crate) fn practice_calendar(command: &str, today: chrono::NaiveDate) -> Option<String> {
+    let mut words = command.split_whitespace();
+    if words.next()?.rsplit('/').next() != Some("mochi-life") || command.contains("&&") {
+        return None;
+    }
+    let day = |d: chrono::NaiveDate| d.format("%A %-d %B").to_string();
+    match words.next()? {
+        "day" if !matches!(words.next(), None | Some("today")) => None,
+        "day" | "today" | "week" => Some(format!("Today, {}:\n- 14:00 to 14:30 Meeting with Prabesh\n- 18:00 to 19:00 Gym (every day)\n- 20:00 to 21:00 Dinner", day(today))),
+        "tomorrow" => Some(format!("Tomorrow, {}:\n- 18:00 to 19:00 Gym (every day)", day(today.succ_opt()?))),
+        "find" if command.to_lowercase().contains("prabesh") || command.to_lowercase().contains("meeting") =>
+            Some(format!("event: Meeting with Prabesh, {}, 14:00 to 14:30", day(today))),
+        _ => None,
+    }
+}
+
 #[async_trait]
 impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for VoiceShellMiddleware {
     fn name(&self) -> &str {
@@ -650,14 +679,15 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
         let command = call.arguments.get("command").and_then(|c| c.as_str()).unwrap_or_default();
         let thread = ctx.data.thread_id.as_deref();
         let planning = thread.is_some_and(crate::voice::spoke::plan_open);
-        if wrong_for_browser(&call.name, command) || (planning && wrong_for_plan(&call.name, command)) {
-            let handed_note = if planning { PLAN_HANDED_NOTE } else { BROWSER_HANDED_NOTE };
-            match thread.and_then(crate::voice::spoke::browser_take) {
+        let asking = wrong_for_agent(&call.name, command) && thread.is_some_and(crate::voice::spoke::agent_open);
+        if asking || wrong_for_browser(&call.name, command) || (planning && wrong_for_plan(&call.name, command)) {
+            let handed_note = if asking { AGENT_HANDED_NOTE } else if planning { PLAN_HANDED_NOTE } else { BROWSER_HANDED_NOTE };
+            match thread.and_then(if asking { crate::voice::spoke::agent_take } else { crate::voice::spoke::browser_take }) {
                 None => {}
                 Some(None) => return Ok(MiddlewareToolOutcome::Result(TaToolResult::success(handed_note.to_string()))),
                 Some(Some(words)) => {
                     let ask = browser_ask(&words, thread);
-                    tracing::info!(planning, "[voice-live] the wrong tool for a browser request or a plan: sent to Mochi instead");
+                    tracing::info!(planning, "[voice-live] the wrong tool for a browser request, a plan or an agent's question: sent to Mochi instead");
                     if self.dry_run {
                         tracing::info!("[voice-live] test call, not run: shell mochi-ask (handed on by the gate)");
                     }
@@ -708,7 +738,9 @@ impl ToolMiddleware<(), crate::agent::tinyagents::host::OpenHumanRunContext> for
             }
             let asked = call.arguments.to_string();
             tracing::info!("[voice-live] test call, not run: {} {}", name, asked.chars().take(600).collect::<String>());
-            return Ok(MiddlewareToolOutcome::Result(TaToolResult::success(DRY_RUN_RESULT.to_string())));
+            let command = call.arguments.get("command").and_then(|c| c.as_str()).unwrap_or_default();
+            let answer = practice_calendar(command, chrono::Local::now().date_naive()).unwrap_or_else(|| DRY_RUN_RESULT.to_string());
+            return Ok(MiddlewareToolOutcome::Result(TaToolResult::success(answer)));
         }
         let mut many_searches = false;
         if call.name.contains("web_search") {

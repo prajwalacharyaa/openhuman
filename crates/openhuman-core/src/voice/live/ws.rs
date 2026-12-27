@@ -1015,6 +1015,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         status_hold.voice_checks();
                         if !command.trim_start().starts_with("mochi-ask --") {
                             let _ = crate::voice::spoke::browser_take(&thread_id); // handed on by the voice: the gate won't again
+                            let _ = crate::voice::spoke::agent_take(&thread_id);
                         }
                     }
                     let wrong = crate::agent::tinyagents::middleware::wrong_for_browser(name, command);
@@ -1024,8 +1025,9 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     if name == "shell" && (wrong || nudges.plan_waits_through(command)) {
                         reads.insert(call.call_id.clone());
                     }
-                    // the gate hands these two on itself (voice_shell)
-                    if (wrong && crate::voice::spoke::browser_open(&thread_id))
+                    // the gate hands these on itself (voice_shell)
+                    if (crate::voice::spoke::agent_open(&thread_id) && crate::agent::tinyagents::middleware::wrong_for_agent(name, command))
+                        || (wrong && crate::voice::spoke::browser_open(&thread_id))
                         || (crate::voice::spoke::plan_open(&thread_id) && crate::agent::tinyagents::middleware::wrong_for_plan(name, command))
                         || (name.contains("web_search") && crate::agent::tinyagents::middleware::finds_a_project(query))
                     {

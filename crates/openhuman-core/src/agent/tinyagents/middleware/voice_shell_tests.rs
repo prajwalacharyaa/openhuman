@@ -423,3 +423,30 @@ fn the_same_command_over_and_over_is_stopped_until_december_speaks() {
     spoke::reset(chat);
     assert!(!spoke::going_round(chat, note), "December said something: it may be tried again");
 }
+
+#[test]
+fn a_question_for_an_agent_is_handed_on_once_not_the_phone() {
+    use crate::voice::spoke;
+    let chat = "voice-agent-gate-test";
+    assert!(wrong_for_agent("shell", "mochi-phone talk-to SY") && wrong_for_agent("shell", "mochi-phone team"));
+    assert!(!wrong_for_agent("shell", "mochi-phone talk-to mochi") && !wrong_for_agent("shell", "mochi-phone screen agents") && !wrong_for_agent("shell", "mochi-ask \"x\""));
+    assert!(!spoke::agent_open(chat));
+    spoke::agent_asked(chat, Some(" ask SY if they did any research"));
+    assert!(spoke::agent_open(chat) && !spoke::browser_open(chat));
+    assert_eq!(spoke::agent_take(chat), Some(Some("ask SY if they did any research".to_string())));
+    spoke::agent_asked(chat, Some("ask SY if they did any research, please"));
+    assert_eq!(spoke::agent_take(chat), Some(None), "never handed on twice");
+    spoke::work_asked(chat, "", false, false);
+    assert!(!spoke::agent_open(chat), "the turn is over");
+}
+
+#[test]
+fn a_test_call_has_a_made_up_calendar() {
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+    let day = practice_calendar("mochi-life day", today).unwrap();
+    assert!(day.contains("Sunday 27 December") && day.contains("Meeting with Prabesh") && day.contains("Dinner"));
+    assert!(practice_calendar("mochi-life find Prabesh", today).unwrap().contains("14:00"));
+    for other in ["mochi-life day friday", "mochi-life move dinner --to 18:30", "mochi-life find \"ice cream\"", "mochi-remind list", ""] {
+        assert!(practice_calendar(other, today).is_none(), "{other}");
+    }
+}

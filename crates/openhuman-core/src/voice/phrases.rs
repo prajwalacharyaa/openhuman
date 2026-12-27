@@ -135,6 +135,15 @@ fn question_for(said: &str) -> Option<String> {
     None
 }
 
+/// "Ask SY why ...": one of the agents is to answer, not to come on the line ("ask Samir to talk to me").
+pub(crate) fn asks_agent(words: &str) -> bool {
+    let said = format!(" {} ", bare(words));
+    if [" talk ", " speak ", " phone ", " pass ", " put ", " line ", " don't ask ", " not ask ", " never ask "].iter().any(|w| said.contains(w)) {
+        return false;
+    }
+    NAMES.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(name, _)| said.contains(&format!(" ask {name} ")))
+}
+
 /// The command a whole sentence means, or `None`.
 pub(crate) fn command_for(words: &str) -> Option<String> {
     let said = bare(words);
@@ -179,6 +188,11 @@ fn phone_command(said: &str) -> Option<&'static str> {
         | "talk a bit slower" => "mochi-phone speed 0.9",
         "read faster" | "speak faster" | "talk faster" | "read a little faster" | "read a bit faster" | "speak a little faster"
         | "speak a bit faster" => "mochi-phone speed 1.1",
+        // 26 Dec 2026: "nothing is running right now", and the page stayed shut
+        "show me what you are working on" | "show me what you're working on" | "show me what you are working on right" /* "right now", `bare` */
+        | "show me what you're working on right" | "show me what you are doing" | "show me what you're doing" | "show me what you are doing right"
+        | "show me what you're doing right" | "show me your work" | "show your work" | "show me the work you are doing"
+        | "show me the work you're doing" => "mochi-phone screen doing",
         // 26 Dec 2026: "I don't have access to your GPS", every time, with the phone right there
         "where am i" | "where am i right" /* "right now", `bare` */ | "where am i at" | "where am i at the moment" | "where am i currently" | "what's my location"
         | "what is my location" | "what's my current location" | "what is my current location" | "tell me where i am" | "do you know where i am"

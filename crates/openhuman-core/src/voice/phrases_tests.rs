@@ -334,3 +334,24 @@ fn the_same_lookup_twice_in_a_breath_runs_once() {
     assert!(!ran(call, "mochi-now next", t + Duration::from_secs(2)), "next, next");
     clear(call);
 }
+
+#[test]
+fn an_agent_is_asked_not_put_on_the_line() {
+    learned();
+    for said in ["Can you ask Samir if they did any research before proposing it?", "Ask Nadia why.", "Hey Mochi, please ask Samir what NABIL is at"] {
+        assert!(asks_agent(said), "{said}");
+    }
+    for said in ["Pass the phone to Samir", "Ask Samir to talk to me", "Let me talk to Nadia", "What is Samir doing?", "Don't ask Samir", "Ask me tomorrow"] {
+        assert!(!asks_agent(said), "{said}");
+    }
+}
+
+#[test]
+fn show_your_work_opens_the_page() {
+    for said in ["Show me what you are working on.", "Mochi, show me what you\u{2019}re working on right now", "Can you show me what you're doing?"] {
+        assert_eq!(command_for(said).as_deref(), Some("mochi-phone screen doing"), "{said}");
+    }
+    for said in ["What are you working on?", "Show me what you are working on for JiguBites"] {
+        assert_ne!(command_for(said).as_deref(), Some("mochi-phone screen doing"), "{said}");
+    }
+}
