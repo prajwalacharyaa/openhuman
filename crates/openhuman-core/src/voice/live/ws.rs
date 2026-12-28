@@ -471,6 +471,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                             // every practice call, which types) had no reminder behind it (25 Dec 2026)
                             if std::mem::take(&mut heard_ended) {
                                 heard.clear();
+                                crate::voice::spoke::new_words(&thread_id);
                             }
                             heard.push(' ');
                             heard.push_str(&text);
@@ -1157,6 +1158,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     Some(HandoffEvent::UserSaid(text)) => {
                         if std::mem::take(&mut heard_ended) {
                             heard.clear();
+                            crate::voice::spoke::new_words(&thread_id);
                         }
                         heard.push(' ');
                         heard.push_str(text);
@@ -1170,7 +1172,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     }
                     Some(HandoffEvent::TurnComplete) => {
                         heard_ended = true;
-                        crate::voice::spoke::work_asked(&thread_id, "", false, false);
+                        crate::voice::spoke::turn_over(&thread_id);
                         if crate::voice::phrases::waiting(&thread_id).is_some() {
                             phrase_due = Some(std::time::Instant::now() + Duration::from_millis(1500));
                         }
@@ -1279,7 +1281,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     }
     tracing::info!(session_id, provider = %provider, reason = %ended_because, "{LOG_PREFIX} session ended");
     crate::voice::spoke::reset(&thread_id);
-    crate::voice::spoke::work_asked(&thread_id, "", false, false);
+    crate::voice::spoke::new_words(&thread_id);
     crate::voice::phrases::clear(&thread_id);
     // the connection dropped in the middle of a long answer: the next session goes on with the rest
     if let Some(rest) = reader.and_then(|r| r.rest()).filter(|_| !dry_run && !hung_up(&ended_because)) {

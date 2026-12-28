@@ -1339,3 +1339,30 @@ fn the_nudges_never_ask_the_voice_to_say_what_it_is_doing() {
         assert!(!nudge.contains("in a few words what you're doing") && !nudge.contains("so in a few words"), "{nudge}");
     }
 }
+
+#[test]
+fn a_day_told_in_passing_reaches_the_calendar() {
+    let t0 = Instant::now();
+    let dinner = "I didn't have dinner at 8, I had it at 6:30.";
+    let off = "Today's meeting with Prabesh got cancelled because he is ill.";
+    for said in [dinner, off, "I skipped lunch today", "The appointment was cancelled"] {
+        assert!(tells_day(said), "{said}");
+    }
+    for said in ["Did I have dinner?", "What did I eat for dinner?", "Cancel the meeting", "If the meeting is cancelled tell me", "The order got cancelled", "I had a good idea"] {
+        assert!(!tells_day(said), "{said}");
+    }
+    let turn = |tool: bool, said: &str, reply: &str| {
+        let mut checks = CallChecks::default();
+        checks.on_event(HandoffEvent::UserSaid(said), t0);
+        if tool {
+            checks.on_event(HandoffEvent::ToolStarted("shell"), t0);
+        }
+        // a turn that ends before anything was said or run decides nothing
+        checks.on_event(HandoffEvent::TurnComplete, t0);
+        checks.on_event(HandoffEvent::AgentSaid(reply), t0);
+        checks.on_event(HandoffEvent::TurnComplete, t0)
+    };
+    assert_eq!(turn(false, dinner, "Got it, thanks for letting me know."), Some(DAY_NUDGE));
+    assert_eq!(turn(false, off, "Okay, I've cancelled the meeting."), Some(DAY_NUDGE));
+    assert_eq!(turn(true, dinner, "Dinner is at 6:30 now."), None);
+}

@@ -73,6 +73,21 @@ pub(crate) fn work_asked(thread_id: &str, words: &str, browser: bool, plan: bool
     }
 }
 
+/// The model ended a turn. Gemini sometimes ends one BEFORE the command it leads to (28 Dec 2026: "ask SY ..." was forgotten
+/// there, and the phone was passed on), so a browser request or a plan stays open until the voice has said something, and a
+/// question for an agent until December speaks again ([`new_words`]).
+pub(crate) fn turn_over(thread_id: &str) {
+    if since_december(thread_id) {
+        browser_asked(thread_id, None);
+        PLAN_ASKED.lock().unwrap_or_else(|e| e.into_inner()).retain(|t| t != thread_id);
+    }
+}
+
+/// December starts a new turn (or the call ended): nothing they asked before is open.
+pub(crate) fn new_words(thread_id: &str) {
+    work_asked(thread_id, "", false, false);
+}
+
 /// Is a plan asked for in this chat's turn?
 pub(crate) fn plan_open(thread_id: &str) -> bool {
     PLAN_ASKED.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|t| t == thread_id)

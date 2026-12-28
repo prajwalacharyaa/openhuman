@@ -873,6 +873,8 @@ pub(crate) struct CallChecks {
     /// December asked for all of it this turn; what the voice said this turn, in characters; whether it handed on.
     full_asked_turn: bool,
     plan_asked_turn: bool,
+    /// December told how a meal or a meeting went, and no command has run since.
+    day_told: bool,
     turn_said_chars: usize,
     turn_handed: bool,
     /// When the voice last handed a request on (`mochi-ask "<request>"`): a correction sent then stops the one
@@ -1161,6 +1163,27 @@ library and you answered without opening it. Answer from the library now: the su
 --summary, a review with --report, reading with mochi-books read \"<book>\", a question with mochi-books search. Never \
 from your own memory of the book.)";
 
+/// December told how a meal or a meeting of their day really went: the calendar has to follow.
+pub(crate) fn tells_day(text: &str) -> bool {
+    let text = text.to_lowercase().replace('\u{2019}', "'");
+    let has = |list: &[&str]| list.iter().any(|w| text.contains(w));
+    if text.contains('?') || has(&["did i ", "when i ", "if i ", "if the ", "remember when", "last year", "last month", "last week"]) {
+        return false;
+    }
+    let meal = has(&["breakfast", "lunch", "dinner"])
+        && has(&["i had ", "i ate ", "i've had ", "i didn't have ", "i did not have ", "i haven't had ", "i skipped "]);
+    let off = has(&["meeting", "appointment", "lunch", "dinner"])
+        && has(&["got cancelled", "got canceled", "was cancelled", "was canceled", "is cancelled", "is canceled", "been cancelled", "been canceled"]);
+    meal || off
+}
+
+/// Sent when December told that and no command ran (28 Dec 2026: "I didn't have dinner at 8, I had it at 6:30" got "Got it, thanks
+/// for letting me know", and the calendar kept eight o'clock).
+pub(crate) const DAY_NUDGE: &str = "(Server check, not December speaking: December told you how something of their day went, and you ran \
+no command, so their calendar still has it wrong. Change it now: mochi-life done \"<what>\" --at \"<when>\" for something they had or did, \
+mochi-life cancel \"<what>\" --why \"<reason>\" for something that is off. Then say what changed in a few words. If it isn't about \
+their own day, say nothing.)";
+
 /// A short name for a nudge, for the log (which check fired is what decides whether it earns its place).
 pub(crate) fn nudge_kind(nudge: &str) -> &'static str {
     [
@@ -1170,6 +1193,7 @@ pub(crate) fn nudge_kind(nudge: &str) -> &'static str {
         (PROJECT_NUDGE, "own project"), (VERDICT_NUDGE, "answered before the answer"),
         (PROMISE_NUDGE, "promised, nothing ran"), (CORRECTION_NUDGE, "wrong request"), (DONE_NUDGE, "said done while handed on"),
         (FULL_NUDGE, "short when all was asked"), (PLAN_NUDGE, "plan asked, not handed on"),
+        (DAY_NUDGE, "calendar not changed"),
     ]
     .iter()
     .find(|(text, _)| *text == nudge)
@@ -1791,6 +1815,7 @@ impl CallChecks {
                 }
                 self.full_asked_turn |= asks_full(text);
                 self.plan_asked_turn |= asks_plan(text);
+                self.day_told |= !self.agent_call && tells_day(text);
                 if asks_learn(text) {
                     self.learn_asked = true;
                 }
@@ -1840,6 +1865,7 @@ impl CallChecks {
                     self.last_shell = Some(now);
                     self.answer_due = false;
                     self.book_asked = false;
+                    self.day_told = false;
                     self.work_asked = false;
                     self.turn_shell = true;
                 }
@@ -1887,7 +1913,9 @@ impl CallChecks {
                 let short_for_full = self.full_asked_turn && !handed && !answering && said > 0 && said < 300;
                 // a look at the calendar first (`ran`) isn't the plan: only handing it on is (24 Dec 2026, practice on tiny.128)
                 let plan = self.plan_asked_turn && !handed && !answering && said > 0;
+                let day = self.day_told && !ran && !shelled && !answering && said > 0;
                 if said > 0 {
+                    self.day_told = false;
                     self.full_asked_turn = false;
                     self.plan_asked_turn = false;
                 }
@@ -1899,6 +1927,9 @@ impl CallChecks {
                     Some(DONE_NUDGE)
                 } else if self.said_not_started {
                     Some(BUSY_NUDGE)
+                } else if day {
+                    // before "cancel", which is about Claude's work, not a meeting
+                    Some(DAY_NUDGE)
                 } else if self.said_cancelled && !cancelled {
                     Some(CANCEL_NUDGE)
                 } else if corrected {

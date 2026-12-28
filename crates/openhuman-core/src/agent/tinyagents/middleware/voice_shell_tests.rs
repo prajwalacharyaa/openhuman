@@ -436,8 +436,27 @@ fn a_question_for_an_agent_is_handed_on_once_not_the_phone() {
     assert_eq!(spoke::agent_take(chat), Some(Some("ask SY if they did any research".to_string())));
     spoke::agent_asked(chat, Some("ask SY if they did any research, please"));
     assert_eq!(spoke::agent_take(chat), Some(None), "never handed on twice");
-    spoke::work_asked(chat, "", false, false);
-    assert!(!spoke::agent_open(chat), "the turn is over");
+    // Gemini can end the turn before the command it leads to (28 Dec 2026): the question stays until December speaks again
+    spoke::turn_over(chat);
+    assert!(spoke::agent_open(chat));
+    spoke::new_words(chat);
+    assert!(!spoke::agent_open(chat));
+    spoke::agent_asked(chat, Some("ask SY about the budget"));
+    assert_eq!(spoke::agent_take(chat), Some(Some("ask SY about the budget".to_string())), "a new question is handed on again");
+    spoke::new_words(chat);
+}
+
+#[test]
+fn a_turn_that_ends_before_its_command_forgets_nothing() {
+    use crate::voice::spoke;
+    let chat = "voice-early-turn-end-test";
+    spoke::work_asked(chat, "plan my day", false, true);
+    spoke::turn_over(chat);
+    assert!(spoke::plan_open(chat) && spoke::browser_open(chat), "nothing said yet: the command is still coming");
+    spoke::mark(chat);
+    spoke::turn_over(chat);
+    assert!(!spoke::plan_open(chat) && !spoke::browser_open(chat), "answered: the calendar opens as always");
+    spoke::reset(chat);
 }
 
 #[test]
