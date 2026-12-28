@@ -1173,6 +1173,10 @@ pub(crate) fn tells_day(text: &str) -> bool {
     if text.contains('?') || has(&["did i ", "when i ", "if i ", "if the ", "remember when", "last year", "last month", "last week"]) {
         return false;
     }
+    // they asked for a note themselves: the note is all they want
+    if has(&[" note", "note "]) && !text.contains("calendar") {
+        return false;
+    }
     let meal = has(&["breakfast", "lunch", "dinner"])
         && has(&["i had ", "i ate ", "i've had ", "i didn't have ", "i did not have ", "i haven't had ", "i skipped "]);
     let off = has(&["meeting", "appointment", "lunch", "dinner"])
@@ -1189,12 +1193,13 @@ pub(crate) fn tells_day(text: &str) -> bool {
     meal || off || finished || timed && was
 }
 
-/// Does this command change the calendar, or hand it on? A look at the day isn't it.
+/// Does this command change the calendar, or hand it on? A look at the day isn't it, and neither is a note or a mark: those are only
+/// December's own record (28 Dec 2026: "I had it at 6:30" became a note, and the calendar kept eight o'clock).
 pub(crate) fn changes_day(command: &str) -> bool {
     let mut words = command.split_whitespace();
     is_ask_command(command)
         || words.next() == Some("mochi-life")
-            && !words.next().is_none_or(|w| matches!(w, "day" | "today" | "tomorrow" | "week" | "free" | "find" | "missed" | "highlights"))
+            && !words.next().is_none_or(|w| matches!(w, "day" | "today" | "tomorrow" | "week" | "free" | "find" | "missed" | "highlights" | "note" | "mark" | "unmark"))
 }
 
 /// What goes to Mochi with December's own words about their day, when the voice changed nothing.
@@ -1202,12 +1207,12 @@ const DAY_ASK: &str = " (December told this about their own day on the call, and
 mochi-life: look at that day first, tick what was planned and done with its real times, add what wasn't planned, keep the rest. \
 EOD is their late office shift. Without am or pm take the half of the day that fits the rest of what they said. After midnight \
 still belongs to the evening before when they talk about going to bed. Ask only what you can't work out. If there is nothing in it for the calendar, change \
-nothing. Say what changed in one or two short sentences.)";
+nothing. A note about it may be there already: don't write another. Say what changed in one or two short sentences.)";
 
 /// Sent when December told that and no command ran (28 Dec 2026: "I didn't have dinner at 8, I had it at 6:30" got "Got it, thanks
 /// for letting me know", and the calendar kept eight o'clock).
-pub(crate) const DAY_NUDGE: &str = "(Server check, not December speaking: December told you how something of their day went, and you ran \
-no command, so their calendar still has it wrong. Change it now: mochi-life done \"<what>\" --on <day> [--at <when> --to <end>] for something they had or did, \
+pub(crate) const DAY_NUDGE: &str = "(Server check, not December speaking: December told you how something of their day went, and \
+nothing in their calendar changed (a note doesn't change it), so it still has it wrong. Change it now: mochi-life done \"<what>\" --on <day> [--at <when> --to <end>] for something they had or did, \
 mochi-life cancel \"<what>\" --why \"<reason>\" for something that is off. Then say what changed in a few words. If it isn't about \
 their own day, say nothing.)";
 

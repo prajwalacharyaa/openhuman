@@ -1369,12 +1369,17 @@ fn a_day_told_in_passing_reaches_the_calendar() {
     assert_eq!(turn("", off, "Okay, I've cancelled the meeting."), Some(DAY_NUDGE));
     assert_eq!(turn("mochi-life done dinner --at 18:30", dinner, "Dinner is at 6:30 now."), None);
     assert_eq!(turn("mochi-life day yesterday", dinner, "Dinner was planned at 8."), Some(DAY_NUDGE), "a look changes nothing");
+    // 28 Dec 2026: only a note was written, and the calendar stayed wrong
+    assert_eq!(turn("mochi-life note \"Had dinner at 6:30\"", dinner, "Got it, just updated your note."), Some(DAY_NUDGE), "a note changes no event");
+    assert!(!changes_day("mochi-life note \"x\"") && !changes_day("mochi-life mark nice") && changes_day("mochi-life add \"x\" --at 18:30"));
+    assert!(!tells_day("Make a note that I had dinner at 6:30") && tells_day("I had dinner at 6:30, put it in my calendar, not in the notes"));
     assert!(changes_day("mochi-ask \"x\"") && !changes_day("mochi-ask --result") && !changes_day("mochi-life week") && !changes_day("cat mochi-life"));
     // reminded, looked, still nothing changed: the server sends December's words to Mochi
     let later = t0 + Duration::from_secs(9);
     let mut forced = ForcedHandOn::default();
     forced.nudged(DAY_NUDGE, dinner, t0);
     forced.ran("mochi-life day");
+    forced.ran("mochi-life note \"Had dinner at 6:30\"");
     assert!(forced.due(later).is_some_and(|words| words.starts_with(dinner) && words.contains("mochi-life")));
     forced.nudged(DAY_NUDGE, dinner, t0);
     forced.ran("mochi-life done dinner --at 18:30");
