@@ -873,8 +873,10 @@ pub(crate) struct CallChecks {
     /// December asked for all of it this turn; what the voice said this turn, in characters; whether it handed on.
     full_asked_turn: bool,
     plan_asked_turn: bool,
-    /// December told how a meal or a meeting went, and no command has run since.
+    /// December told how something of their day went; whether the calendar was changed (or it was handed on) this turn. The words
+    /// can come after the command they led to, so both are looked at when the turn ends.
     day_told: bool,
+    day_changed: bool,
     turn_said_chars: usize,
     turn_handed: bool,
     /// When the voice last handed a request on (`mochi-ask "<request>"`): a correction sent then stops the one
@@ -1163,7 +1165,8 @@ library and you answered without opening it. Answer from the library now: the su
 --summary, a review with --report, reading with mochi-books read \"<book>\", a question with mochi-books search. Never \
 from your own memory of the book.)";
 
-/// December told how a meal or a meeting of their day really went: the calendar has to follow.
+/// December told how something of their day really went: the calendar has to follow. 28 Dec 2026 08:56: "I completed my EOD, went to
+/// bed at 2, woke up at 7:30" was only chatted about, and December had to ask for the calendar three times.
 pub(crate) fn tells_day(text: &str) -> bool {
     let text = text.to_lowercase().replace('\u{2019}', "'");
     let has = |list: &[&str]| list.iter().any(|w| text.contains(w));
@@ -1174,13 +1177,37 @@ pub(crate) fn tells_day(text: &str) -> bool {
         && has(&["i had ", "i ate ", "i've had ", "i didn't have ", "i did not have ", "i haven't had ", "i skipped "]);
     let off = has(&["meeting", "appointment", "lunch", "dinner"])
         && has(&["got cancelled", "got canceled", "was cancelled", "was canceled", "is cancelled", "is canceled", "been cancelled", "been canceled"]);
-    meal || off
+    // finished something of theirs: the shift (EOD is their late one), a workout, a class
+    let finished = has(&["i completed ", "i've completed ", "i finished ", "i've finished ", "i did my ", "i'm done with ", "i am done with "])
+        && has(&[" eod", " shift", " office", " duty", " workout", " gym", " run", " yoga", " exercise", " meeting", " class", " reading"]);
+    // where they were and when: only with a time or a day in it
+    let timed = text.chars().any(|c| c.is_ascii_digit())
+        || has(&["yesterday", "today", "this morning", "last night", "this afternoon", "this evening", "o'clock"]);
+    let was = has(&["i went to bed", "i slept at", "i slept from", "i slept around", "i woke up", "i got home", "i got back home", "i came home", "i arrived home",
+        "i arrived back home", "i reached home", "i rode back home", "i rode home", "i was with ", "i met ", "i was at the office", "my office was", "my shift was",
+        "my eod was", "my meeting was", "i went to the gym", "i went for a "]);
+    meal || off || finished || timed && was
 }
+
+/// Does this command change the calendar, or hand it on? A look at the day isn't it.
+pub(crate) fn changes_day(command: &str) -> bool {
+    let mut words = command.split_whitespace();
+    is_ask_command(command)
+        || words.next() == Some("mochi-life")
+            && !words.next().is_none_or(|w| matches!(w, "day" | "today" | "tomorrow" | "week" | "free" | "find" | "missed" | "highlights"))
+}
+
+/// What goes to Mochi with December's own words about their day, when the voice changed nothing.
+const DAY_ASK: &str = " (December told this about their own day on the call, and nothing was changed yet. Put it in their calendar with \
+mochi-life: look at that day first, tick what was planned and done with its real times, add what wasn't planned, keep the rest. \
+EOD is their late office shift. Without am or pm take the half of the day that fits the rest of what they said. After midnight \
+still belongs to the evening before when they talk about going to bed. Ask only what you can't work out. If there is nothing in it for the calendar, change \
+nothing. Say what changed in one or two short sentences.)";
 
 /// Sent when December told that and no command ran (28 Dec 2026: "I didn't have dinner at 8, I had it at 6:30" got "Got it, thanks
 /// for letting me know", and the calendar kept eight o'clock).
 pub(crate) const DAY_NUDGE: &str = "(Server check, not December speaking: December told you how something of their day went, and you ran \
-no command, so their calendar still has it wrong. Change it now: mochi-life done \"<what>\" --at \"<when>\" for something they had or did, \
+no command, so their calendar still has it wrong. Change it now: mochi-life done \"<what>\" --on <day> [--at <when> --to <end>] for something they had or did, \
 mochi-life cancel \"<what>\" --why \"<reason>\" for something that is off. Then say what changed in a few words. If it isn't about \
 their own day, say nothing.)";
 
@@ -1321,7 +1348,7 @@ pub(crate) const FORCE_AFTER: Duration = Duration::from_secs(8);
 
 /// The nudges that ask for a hand-on (mochi-ask): the ones the engine follows through on itself.
 fn asks_hand_on(nudge: &str) -> bool {
-    [NUDGE, BROWSER_NUDGE, WORK_NUDGE, PROJECT_NUDGE, NOT_FOUND_NUDGE, PLAN_NUDGE, PROMISE_NUDGE].contains(&nudge)
+    [NUDGE, BROWSER_NUDGE, WORK_NUDGE, PROJECT_NUDGE, NOT_FOUND_NUDGE, PLAN_NUDGE, PROMISE_NUDGE, DAY_NUDGE].contains(&nudge)
 }
 
 /// December's words after the nudge that drop the request ("never mind", "stop"): nothing is handed on then.
@@ -1338,6 +1365,8 @@ pub(crate) struct ForcedHandOn {
     due: Option<(Instant, String)>,
     /// Any command the voice runs itself settles it, not only a hand-on.
     any_command: bool,
+    /// It is about December's day: only a command that changes the calendar settles it.
+    day: bool,
 }
 
 impl ForcedHandOn {
@@ -1349,6 +1378,7 @@ impl ForcedHandOn {
         if browser {
             self.due = Some((now, heard.to_string()));
             self.any_command = false;
+            self.day = false;
         }
         browser
     }
@@ -1357,7 +1387,9 @@ impl ForcedHandOn {
     pub(crate) fn nudged(&mut self, nudge: &str, heard: &str, now: Instant) {
         let heard = heard.trim();
         if asks_hand_on(nudge) && !heard.is_empty() {
-            self.due = Some((now + FORCE_AFTER, heard.to_string()));
+            self.day = nudge == DAY_NUDGE;
+            let words = if self.day { format!("{heard}{DAY_ASK}") } else { heard.to_string() };
+            self.due = Some((now + FORCE_AFTER, words));
             self.any_command = nudge == PROMISE_NUDGE;
         }
     }
@@ -1368,8 +1400,8 @@ impl ForcedHandOn {
     }
 
     /// The voice ran a command of its own: what it promised is being done.
-    pub(crate) fn ran(&mut self) {
-        if self.any_command {
+    pub(crate) fn ran(&mut self, command: &str) {
+        if self.any_command || self.day && changes_day(command) {
             self.due = None;
         }
     }
@@ -1407,9 +1439,9 @@ impl NudgeDelay {
         self.waiting = Some((nudge, now + NUDGE_WAIT));
     }
 
-    /// Whether the plan December asked for still has to be handed on after `command`: a look at the calendar isn't it.
+    /// Whether the plan December asked for, or the day they told, is still open after `command`: a look at the calendar isn't it.
     pub(crate) fn plan_waits_through(&self, command: &str) -> bool {
-        self.waiting.is_some_and(|(nudge, _)| nudge == PLAN_NUDGE) && !is_ask_command(command)
+        self.waiting.is_some_and(|(nudge, _)| nudge == PLAN_NUDGE && !is_ask_command(command) || nudge == DAY_NUDGE && !changes_day(command))
     }
 
     /// A tool started or December spoke: the turn wasn't over, or a new one began. Returns what was dropped.
@@ -1420,7 +1452,7 @@ impl NudgeDelay {
     /// A tool started. A web search isn't a hand-on (2026-12-16 23:44: "handing this over" ran only a search, which
     /// dropped the reminder, and nothing was handed on for five minutes): those reminders stay.
     pub(crate) fn tool_started(&mut self, name: &str) -> Option<&'static str> {
-        let kept = self.waiting.is_some_and(|(nudge, _)| [BROWSER_NUDGE, WORK_NUDGE, PROJECT_NUDGE, PLAN_NUDGE].contains(&nudge));
+        let kept = self.waiting.is_some_and(|(nudge, _)| [BROWSER_NUDGE, WORK_NUDGE, PROJECT_NUDGE, PLAN_NUDGE, DAY_NUDGE].contains(&nudge));
         if kept && !HANDOFF_TOOLS.contains(&name) {
             return None;
         }
@@ -1715,6 +1747,7 @@ impl CallChecks {
             self.turn_learned = true;
         }
         self.status_tool = name == "shell" && command.starts_with("mochi-ask --");
+        self.day_changed |= name == "shell" && changes_day(command);
         let handed = name == "spawn_async_subagent" || (name == "shell" && command.starts_with("mochi-ask") && !self.status_tool);
         if handed {
             self.handed_at.push_back(now);
@@ -1815,7 +1848,7 @@ impl CallChecks {
                 }
                 self.full_asked_turn |= asks_full(text);
                 self.plan_asked_turn |= asks_plan(text);
-                self.day_told |= !self.agent_call && tells_day(text);
+                self.day_told |= !self.agent_call && tells_day(text) && crate::agent::tinyagents::middleware::guest_on().is_none();
                 if asks_learn(text) {
                     self.learn_asked = true;
                 }
@@ -1865,7 +1898,6 @@ impl CallChecks {
                     self.last_shell = Some(now);
                     self.answer_due = false;
                     self.book_asked = false;
-                    self.day_told = false;
                     self.work_asked = false;
                     self.turn_shell = true;
                 }
@@ -1913,9 +1945,10 @@ impl CallChecks {
                 let short_for_full = self.full_asked_turn && !handed && !answering && said > 0 && said < 300;
                 // a look at the calendar first (`ran`) isn't the plan: only handing it on is (24 Dec 2026, practice on tiny.128)
                 let plan = self.plan_asked_turn && !handed && !answering && said > 0;
-                let day = self.day_told && !ran && !shelled && !answering && said > 0;
+                let day = self.day_told && !self.day_changed && !answering && said > 0;
                 if said > 0 {
                     self.day_told = false;
+                    self.day_changed = false;
                     self.full_asked_turn = false;
                     self.plan_asked_turn = false;
                 }
