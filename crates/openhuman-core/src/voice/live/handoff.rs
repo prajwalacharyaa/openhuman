@@ -1190,7 +1190,12 @@ pub(crate) fn tells_day(text: &str) -> bool {
     let was = has(&["i went to bed", "i slept at", "i slept from", "i slept around", "i woke up", "i got home", "i got back home", "i came home", "i arrived home",
         "i arrived back home", "i reached home", "i rode back home", "i rode home", "i was with ", "i met ", "i was at the office", "my office was", "my shift was",
         "my eod was", "my meeting was", "i went to the gym", "i went for a "]);
-    meal || off || finished || timed && was
+    // the day's usual things and how they went (28 Dec 2026 19:43: "I did the shower, breakfast and got ready today, and leave for
+    // office was after 11:00 and I'm still at office": nothing ran)
+    let usual = has(&["shower", "breakfast", "lunch", "dinner", "office", "shift", " eod", " gym", "workout", " nap", "ride home", "meeting"])
+        && has(&["i did ", "i got ready", "i left ", "i've left ", "i reached ", "i started ", "i'm still at", "i am still at", " was after ",
+            " was at ", " was around ", " was before ", " was from "]);
+    meal || off || finished || timed && (was || usual)
 }
 
 /// Does this command change the calendar, or hand it on? A look at the day isn't it, and neither is a note or a mark: those are only

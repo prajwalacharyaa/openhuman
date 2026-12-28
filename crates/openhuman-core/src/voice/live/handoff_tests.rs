@@ -1346,11 +1346,14 @@ fn a_day_told_in_passing_reaches_the_calendar() {
     let dinner = "I didn't have dinner at 8, I had it at 6:30.";
     let off = "Today's meeting with Prabesh got cancelled because he is ill.";
     for said in [dinner, off, "I skipped lunch today", "The appointment was cancelled", "yesterday I completed my EOD.",
-        "I arrived back home properly and I went to bed at about I think 2:00", "I met with my friends yesterday", "yesterday my office was from 6:00 to 9:00"] {
+        "I arrived back home properly and I went to bed at about I think 2:00", "I met with my friends yesterday", "yesterday my office was from 6:00 to 9:00",
+        "No, okay. I did the sour breakfast and get it ready today and leave for office was after 11:00 and I'm still at office. Okay.",
+        "I left for the office at 11:15"] {
         assert!(tells_day(said), "{said}");
     }
     for said in ["Did I have dinner?", "What did I eat for dinner?", "Cancel the meeting", "If the meeting is cancelled tell me", "The order got cancelled", "I had a good idea",
-        "I met a problem", "I finished the website", "When did I go to bed?", "Did you mark what I did yesterday as done?"] {
+        "I met a problem", "I finished the website", "When did I go to bed?", "Did you mark what I did yesterday as done?",
+        "I will leave for the office at 11", "Remind me about lunch at 1", "I did the design today", "Show me the office shift for Friday"] {
         assert!(!tells_day(said), "{said}");
     }
     let turn = |tool: &str, said: &str, reply: &str| {
