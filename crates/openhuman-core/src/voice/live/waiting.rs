@@ -65,6 +65,16 @@ impl Waiting {
         self.since = None;
     }
 
+    /// What the task list says, once a second. The engine's "started" event never came for Claude's turns (30 Dec 2026: in none of
+    /// 1,216 recorded runs), so no call ever heard one of these lines: 25 minutes of silence, then a made-up answer.
+    pub(crate) fn work_runs(&mut self, runs: bool, now: Instant) {
+        match (runs, self.is_waiting()) {
+            (true, false) => self.handed(now),
+            (false, true) => self.answered(),
+            _ => {}
+        }
+    }
+
     pub(crate) fn is_waiting(&self) -> bool {
         self.since.is_some()
     }
@@ -106,7 +116,7 @@ pub(crate) fn still_working_note(step: Option<String>, secs: u64) -> String {
 pub(crate) fn long_job_note(found: &str, secs: u64) -> String {
     let found: String = found.chars().take(1200).collect();
     format!("(Server note, not December speaking: the request you handed on has been running for {} minutes. Looked up now, \
-             this is true: \"{found}\" Tell December in one short sentence what it's doing, from this only, then stop. \
+             this is true: \"{found}\" Tell December in one short sentence, in the language they last spoke, what it's doing, from this only, then stop. \
              No question, no guess at the answer or at how long it will take.)", (secs / 60).max(1))
 }
 

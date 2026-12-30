@@ -750,6 +750,13 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     let _ = sender.send_audio(silence).await;
                 }
                 status_hold.tick(now);
+                // the task list knows what runs, whether or not a "started" event came
+                if !dry_run {
+                    if !checks.brain_busy() && crate::web_chat::tasks::running(&thread_id) > 0 {
+                        checks.brain_started();
+                    }
+                    waiting.work_runs(crate::web_chat::tasks::running_for(&thread_id, ASK_CLIENT) > 0, now);
+                }
                 if !dry_run && super::truth::take_approval(&thread_id) {
                     tracing::info!(session_id, "{LOG_PREFIX} December approved on the phone: the call is told");
                     notes.approved();

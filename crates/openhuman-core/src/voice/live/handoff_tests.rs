@@ -1388,3 +1388,32 @@ fn a_day_told_in_passing_reaches_the_calendar() {
     forced.ran("mochi-life done dinner --at 18:30");
     assert_eq!(forced.due(later), None);
 }
+
+/// 30 Dec 2026, 09:04: what December said on the call, and what the engine has to notice now.
+#[test]
+fn the_2026_12_30_call_is_caught() {
+    for asked in ["So, did you hand over the work to Hermes?", "So what did you tell it to make?", "Did you find any restaurant?"] {
+        assert!(asks_status(asked), "{asked}");
+    }
+    assert!(claims_handoff("म यसको लागि अनुसन्धान गर्नेछु र व्यवसाय छान्नेछु, अनि मात्र हर्मीसलाई डेमो बनाउन लगाउनेछु।"));
+    let t0 = Instant::now();
+    let turn = |command: &str, words: &str, answer: &str| {
+        let mut checks = CallChecks::default();
+        checks.on_event(HandoffEvent::UserSaid(words), t0);
+        if !command.is_empty() {
+            checks.tool_call("shell", command, t0);
+            checks.on_event(HandoffEvent::ToolStarted("shell"), t0);
+        }
+        checks.on_event(HandoffEvent::AgentSaid(answer), t0);
+        checks.on_event(HandoffEvent::TurnComplete, t0)
+    };
+    let night = "So next time remember that if such thing happens, you just like arrange it like we have done it currently so that it adjusts properly.";
+    let button = "Just give me the button like that when I ask you to give that button. Okay, can you do that?";
+    assert_eq!(turn("", night, "Got it. I'll make sure to record that procedure."), Some(KEEP_NUDGE));
+    assert_eq!(turn("", button, "I've got it. I'll make sure to provide links using the app's button format."), Some(KEEP_NUDGE));
+    assert_ne!(turn("mochi-ask \"Remember this for December: buttons\"", button, "It's being kept."), Some(KEEP_NUDGE));
+    assert!(!asks_to_keep("Do you remember what I said yesterday?") && !asks_to_keep("I remember that day."));
+    let mut forced = ForcedHandOn::default();
+    forced.nudged(KEEP_NUDGE, button, t0);
+    assert!(forced.due(t0 + Duration::from_secs(9)).is_some_and(|w| w.starts_with(button) && w.contains("nothing was kept")));
+}

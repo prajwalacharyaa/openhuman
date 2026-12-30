@@ -142,7 +142,7 @@ impl StatusHold {
 pub(crate) fn status_note(result: &str) -> String {
     let result: String = result.trim().chars().take(1500).collect();
     format!("(Server note, not December speaking: December just asked how the work is going. This was looked up now and \
-             is what's true: \"{result}\" Answer them from this only, in one short sentence (if it's finished, its main \
+             is what's true: \"{result}\" Answer them from this only, in the language they just spoke, in one short sentence (if it's finished, its main \
              point). Forget anything you were about to say about it; don't run a command for it, and never say it's \
              waiting for their approval unless this says so.)")
 }

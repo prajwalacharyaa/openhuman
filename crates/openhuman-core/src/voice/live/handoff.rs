@@ -501,6 +501,7 @@ const SELF_HANDOFF: &[&str] = &[
     "i'm on it", "i am on it", "on it.", "looking into it", "look into it", "get back to you", "i'll find out",
     "i'll get that", "i'll get it", "i'll get started", "i'll go with", "i'll start", "i'll fix", "i'll make that",
     "i'll handle", "i'll take care", "i'll set that up", "i'll set it up", "getting that ready", "i'll kick",
+    "हेर्नेछु", "खोज्नेछु", "गर्नेछु", "छान्नेछु", "लगाउनेछु",   // 2026-12-30 09:59: "अनुसन्धान गर्नेछु", and nothing was started
     "हेर्छु", "पत्ता लगाउँछु", "गरिदिन्छु", "मिलाइदिन्छु", "सुरु गर्छु",
     // passing it to someone on the team (2026-11-18: "I'm passing your request to Iris", nothing was sent)
     "passing your request", "passing it to", "passing this to", "passing that to", "passing it on",
@@ -644,6 +645,9 @@ const STATUS_ASKED: &[&str] = &[
     "what are you searching", "what are you checking", "what are you looking", "what are you working",
     "are you still working", "are you still searching", "are you still checking", "did you check that",
     "भयो कि", "भयो त", "बाँकी छ", "के हुँदै", "कहाँ पुग्यो",
+    // 2026-12-30 09:58: "did you hand over the work to Hermes?" and "what did you tell it to make?" were answered with made-up words
+    "did you hand", "have you handed", "did you pass", "have you passed", "what did you tell", "did you tell hermes", "did you ask hermes",
+    "did you start", "have you started", "did you find any", "have you found",
 ];
 /// ...unless December asks about something already said ("yesterday's news from our last chat").
 const PAST_WORDS: &[&str] = &["yesterday", "previous", "earlier", "last time", "हिजो", "अघिल्लो", "पहिले"];
@@ -876,6 +880,9 @@ pub(crate) struct CallChecks {
     /// December told how something of their day went; whether the calendar was changed (or it was handed on) this turn. The words
     /// can come after the command they led to, so both are looked at when the turn ends.
     day_told: bool,
+    /// December said how something is to be done from now on; whether a command kept it.
+    keep_asked: bool,
+    kept: bool,
     day_changed: bool,
     turn_said_chars: usize,
     turn_handed: bool,
@@ -1198,6 +1205,32 @@ pub(crate) fn tells_day(text: &str) -> bool {
     meal || off || finished || timed && (was || usual)
 }
 
+/// December says how something is to be done from now on. 30 Dec 2026: "next time remember that..." and "just give me the button when I
+/// ask" got "I'll make sure to record that", and nothing was kept.
+pub(crate) fn asks_to_keep(text: &str) -> bool {
+    let text = text.to_lowercase().replace('\u{2019}', "'");
+    let has = |list: &[&str]| list.iter().any(|w| text.contains(w));
+    !has(&["do you remember", "did you remember", "you remember when", "remember when", "can't remember", "don't remember", "i remember"])
+        && has(&["next time remember", "remember that next time", "remember this for", "remember for next time", "remember it for next time", "from now on",
+            "keep that in mind", "keep this in mind", "keep in mind", "whenever i ask", "when i ask you to", "every time i ask", "remember that i ",
+            "always remember", "please remember", "remember this", "remember that if", "अर्को पटक", "अबदेखि", "याद राख"])
+}
+
+/// Does this command keep something, or hand it on?
+fn keeps(command: &str) -> bool {
+    changes_day(command) || ["mochi-notes", "mochi-remind"].iter().any(|c| command.trim_start().starts_with(c))
+}
+
+/// What goes to Mochi with December's words when the voice kept nothing.
+const KEEP_ASK: &str = " (December said on the call how they want something done from now on, and nothing was kept yet. Save it now as one short \
+rule in your memory, in their words and with today's date; if a rule about the same thing is there, change that one. What they mean by \"that\" is in this \
+chat, just before. Change nothing else. If it isn't a wish for later, save nothing. Say in one short sentence what you saved, or that there was nothing to save.)";
+
+/// Sent when December asked for something to be remembered and nothing was.
+pub(crate) const KEEP_NUDGE: &str = "(Server check, not December speaking: December told you how to do something from now on, and nothing was kept: you forget it when this \
+call ends. Hand it on now with mochi-ask \"Remember this for December: <what they want, whole>\", then say in a few words that it's being kept. If it wasn't a wish for \
+later, say nothing.)";
+
 /// Does this command change the calendar, or hand it on? A look at the day isn't it, and neither is a note or a mark: those are only
 /// December's own record (28 Dec 2026: "I had it at 6:30" became a note, and the calendar kept eight o'clock).
 pub(crate) fn changes_day(command: &str) -> bool {
@@ -1230,7 +1263,7 @@ pub(crate) fn nudge_kind(nudge: &str) -> &'static str {
         (PROJECT_NUDGE, "own project"), (VERDICT_NUDGE, "answered before the answer"),
         (PROMISE_NUDGE, "promised, nothing ran"), (CORRECTION_NUDGE, "wrong request"), (DONE_NUDGE, "said done while handed on"),
         (FULL_NUDGE, "short when all was asked"), (PLAN_NUDGE, "plan asked, not handed on"),
-        (DAY_NUDGE, "calendar not changed"),
+        (DAY_NUDGE, "calendar not changed"), (KEEP_NUDGE, "asked to remember, nothing kept"),
     ]
     .iter()
     .find(|(text, _)| *text == nudge)
@@ -1358,7 +1391,7 @@ pub(crate) const FORCE_AFTER: Duration = Duration::from_secs(8);
 
 /// The nudges that ask for a hand-on (mochi-ask): the ones the engine follows through on itself.
 fn asks_hand_on(nudge: &str) -> bool {
-    [NUDGE, BROWSER_NUDGE, WORK_NUDGE, PROJECT_NUDGE, NOT_FOUND_NUDGE, PLAN_NUDGE, PROMISE_NUDGE, DAY_NUDGE].contains(&nudge)
+    [NUDGE, BROWSER_NUDGE, WORK_NUDGE, PROJECT_NUDGE, NOT_FOUND_NUDGE, PLAN_NUDGE, PROMISE_NUDGE, DAY_NUDGE, KEEP_NUDGE].contains(&nudge)
 }
 
 /// December's words after the nudge that drop the request ("never mind", "stop"): nothing is handed on then.
@@ -1398,7 +1431,7 @@ impl ForcedHandOn {
         let heard = heard.trim();
         if asks_hand_on(nudge) && !heard.is_empty() {
             self.day = nudge == DAY_NUDGE;
-            let words = if self.day { format!("{heard}{DAY_ASK}") } else { heard.to_string() };
+            let words = if self.day { format!("{heard}{DAY_ASK}") } else if nudge == KEEP_NUDGE { format!("{heard}{KEEP_ASK}") } else { heard.to_string() };
             self.due = Some((now + FORCE_AFTER, words));
             self.any_command = nudge == PROMISE_NUDGE;
         }
@@ -1758,6 +1791,7 @@ impl CallChecks {
         }
         self.status_tool = name == "shell" && command.starts_with("mochi-ask --");
         self.day_changed |= name == "shell" && changes_day(command);
+        self.kept |= name == "shell" && keeps(command);
         let handed = name == "spawn_async_subagent" || (name == "shell" && command.starts_with("mochi-ask") && !self.status_tool);
         if handed {
             self.handed_at.push_back(now);
@@ -1859,6 +1893,7 @@ impl CallChecks {
                 self.full_asked_turn |= asks_full(text);
                 self.plan_asked_turn |= asks_plan(text);
                 self.day_told |= !self.agent_call && tells_day(text) && crate::agent::tinyagents::middleware::guest_on().is_none();
+                self.keep_asked |= asks_to_keep(text) && crate::agent::tinyagents::middleware::guest_on().is_none();
                 if asks_learn(text) {
                     self.learn_asked = true;
                 }
@@ -1956,7 +1991,10 @@ impl CallChecks {
                 // a look at the calendar first (`ran`) isn't the plan: only handing it on is (24 Dec 2026, practice on tiny.128)
                 let plan = self.plan_asked_turn && !handed && !answering && said > 0;
                 let day = self.day_told && !self.day_changed && !answering && said > 0;
+                let keep = self.keep_asked && !self.kept && !answering && said > 0;
                 if said > 0 {
+                    self.keep_asked = false;
+                    self.kept = false;
                     self.day_told = false;
                     self.day_changed = false;
                     self.full_asked_turn = false;
@@ -1973,6 +2011,8 @@ impl CallChecks {
                 } else if day {
                     // before "cancel", which is about Claude's work, not a meeting
                     Some(DAY_NUDGE)
+                } else if keep {
+                    Some(KEEP_NUDGE)
                 } else if self.said_cancelled && !cancelled {
                     Some(CANCEL_NUDGE)
                 } else if corrected {

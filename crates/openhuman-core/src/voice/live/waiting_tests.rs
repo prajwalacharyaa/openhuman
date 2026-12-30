@@ -63,3 +63,16 @@ fn a_long_job_gets_a_looked_up_update_then_goes_quiet() {
     assert_eq!(w.update_due(t0 + Duration::from_secs(5000)), None);
     assert!(long_job_note("reading a page", 121).contains("2 minutes"));
 }
+
+/// 30 Dec 2026: a 26-minute job without one word. No "started" event comes: the task list alone has to start and end the wait.
+#[test]
+fn the_task_list_starts_and_ends_the_wait() {
+    let t0 = Instant::now();
+    let mut w = Waiting::default();
+    w.work_runs(true, t0);
+    w.work_runs(true, at(t0, 100)); // still the same wait
+    assert_eq!(w.update_due(at(t0, 121)), Some(121));
+    assert!(w.update_due(at(t0, 301)).is_some() && w.update_due(at(t0, 601)).is_some() && w.update_due(at(t0, 1201)).is_some());
+    w.work_runs(false, at(t0, 1300));
+    assert!(!w.is_waiting());
+}

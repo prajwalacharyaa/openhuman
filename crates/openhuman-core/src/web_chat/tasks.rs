@@ -314,6 +314,11 @@ pub(crate) fn running(thread_id: &str) -> usize {
     with(|board| board.running(thread_id))
 }
 
+/// Tasks a call handed on (`client`) running right now in its chat.
+pub(crate) fn running_for(thread_id: &str, client: &str) -> usize {
+    with(|board| board.tasks.iter().filter(|t| t.thread_id == thread_id && t.client_id == client && t.state == State::Working).count())
+}
+
 #[cfg(test)]
 #[path = "tasks_tests.rs"]
 mod tests;
