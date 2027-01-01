@@ -24,7 +24,7 @@ use super::handoff::{
     is_answer_note, resume_handle_clear, typed_text_note, wants_long_answers, ASK_CLIENT, TYPED_NOTE,
     resume_handle_set, CallChecks, ForcedHandOn, HandoffEvent, NoteGate, NudgeDelay, Retelling, NUDGE, nudge_kind,
     unspoken_clear, forced_note, browser_ask_note,
-    unspoken_set, unspoken_take,
+    unspoken_set, unspoken_take, in_steps, is_noise, is_stage_direction, BACK_NOTE, FULL_NUDGE, STEPS_NOTE,
 };
 use super::persist::{reads_phone, TranscriptPersister};
 use super::timing::{self, TimingEvent, VoiceTiming};
@@ -365,6 +365,8 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
     let mut last_ping = std::time::Instant::now();
     // December's words in the current turn (for a nudge that asks for a hand-on: handoff::with_turn_words)
     let (mut heard, mut heard_ended) = (String::new(), false);
+    // who the call screen shows as having the phone
+    let mut guest_shown: Option<String> = None;
     // project searches the voice gate hands to Claude itself: their start counts as a hand-on (handoff checks)
     let mut handed_searches: std::collections::HashSet<String> = std::collections::HashSet::new();
     // file reads: a shell command, but no hand-on
@@ -461,6 +463,23 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         sender.send_audio(pcm).await
                     }
                     Message::Text(text) => match serde_json::from_str::<ClientFrame>(&text) {
+                        // the app's own direction to the voice: no words of December's, so no check looks at it
+                        Ok(ClientFrame::Text { text }) if is_stage_direction(&text) => {
+                            opens_at = None;
+                            persister.save(TranscriptRole::User, &text).await;
+                            sender.send_text(text).await
+                        }
+                        Ok(ClientFrame::GuestOver) => {
+                            if crate::agent::tinyagents::middleware::guest_on().is_some() {
+                                tracing::info!(session_id, "{LOG_PREFIX} December's fingerprint: the guest's turn is over");
+                                crate::agent::tinyagents::middleware::guest_end();
+                                reader = None;
+                                let _ = nudges.drop_waiting();
+                                sender.send_text(BACK_NOTE).await
+                            } else {
+                                Ok(())
+                            }
+                        }
                         Ok(ClientFrame::Text { text }) => {
                             opens_at = None;
                             persister.save(TranscriptRole::User, &text).await;
@@ -656,7 +675,24 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                             }
                             !twice
                         });
-                        if whole && note.is_some() {
+                        let answer = chat.full_response.as_deref().unwrap_or_default();
+                        let guest = crate::agent::tinyagents::middleware::guest_on().is_some();
+                        let mine = chat.thread_id == thread_id && chat.client_id == ASK_CLIENT && chat.event == "chat_done"
+                            && note.as_deref().is_some_and(is_answer_note);
+                        let agents = mine && !whole && (agent_call || crate::web_chat::tasks::agent(&chat.request_id).is_some());
+                        let first = if agents {
+                            let who = crate::web_chat::tasks::agent(&chat.request_id).map(|(_, who)| who);
+                            crate::voice::reader::Reader::first_part(&super::handoff::without_labels(super::handoff::from_in_short(answer.trim())), who, std::time::Instant::now())
+                        } else {
+                            None
+                        };
+                        if mine && guest && in_steps(answer) {
+                            tracing::info!(session_id, "{LOG_PREFIX} the guest's how-to is ready: one step at a time");
+                            let _ = sender.send_text(STEPS_NOTE).await;
+                        } else if first.is_some() {
+                            reader = first;
+                            tracing::info!(session_id, "{LOG_PREFIX} an agent's answer: the server has its first part told as it is");
+                        } else if whole && note.is_some() {
                             let now = std::time::Instant::now();
                             let who = crate::web_chat::tasks::agent(&chat.request_id).map(|(_, who)| who);
                             reader = crate::voice::reader::Reader::new(&super::handoff::whole_answer(chat.full_response.as_deref().unwrap_or_default()), who, now);
@@ -750,6 +786,11 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     let _ = sender.send_audio(silence).await;
                 }
                 status_hold.tick(now);
+                let guest_now = crate::agent::tinyagents::middleware::guest_on();
+                if guest_now != guest_shown {
+                    let _ = sink.send(json_message(&ServerFrame::Guest { name: guest_now.clone() })).await;
+                    guest_shown = guest_now;
+                }
                 // the task list knows what runs, whether or not a "started" event came
                 if !dry_run {
                     if !checks.brain_busy() && crate::web_chat::tasks::running(&thread_id) > 0 {
@@ -805,6 +846,8 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                     }
                 }
                 if let Some(nudge) = nudges.due(std::time::Instant::now(), timing.words_coming(std::time::Instant::now()))
+                    // a guest's steps come one at a time: "all of it" isn't wanted in one go
+                    .filter(|nudge| *nudge != FULL_NUDGE || crate::agent::tinyagents::middleware::guest_on().is_none())
                     .filter(|nudge| !forced.now(nudge, &heard, std::time::Instant::now()))
                 {
                     if nudge == NUDGE {
@@ -1152,6 +1195,11 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                         Some(HandoffEvent::ToolStarted("shell"))
                     }
                     LiveAgentEvent::ToolStarted { name, .. } => Some(HandoffEvent::ToolStarted(name.as_str())),
+                    // a noise written down as Japanese isn't December: it reaches no check and no request
+                    LiveAgentEvent::Live(LiveEvent::InputTranscript { text, is_final: true }) if is_noise(text) => {
+                        tracing::info!(session_id, "{LOG_PREFIX} a noise, not speech: left out");
+                        None
+                    }
                     LiveAgentEvent::Live(LiveEvent::InputTranscript { text, is_final: true }) => {
                         Some(HandoffEvent::UserSaid(text.as_str()))
                     }
@@ -1263,6 +1311,7 @@ pub async fn handle_live_voice_ws(socket: WebSocket, config: Arc<Config>) {
                                 text.chars().count()));
                             Ok(())
                         }
+                        Outbound::Persist(TranscriptRole::User, text) if is_noise(&text) => Ok(()),
                         Outbound::Persist(role, text) => {
                             persister.save(role, &text).await;
                             Ok(())

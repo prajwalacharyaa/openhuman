@@ -157,6 +157,9 @@ pub enum ClientFrame {
     /// December points at something on the web page (on), or no longer (off): "what is this" then means it. The words of
     /// what is pointed at stay with mochi-ring (`mochi-now this`).
     Point { on: bool },
+    /// December had their fingerprint read on the call screen: the guest's turn on the phone is over. Never by voice:
+    /// anybody can say "it's me" (1 Jan 2027).
+    GuestOver,
     /// End the session.
     Stop,
     /// A camera frame December is showing Mochi (base64 JPEG, about one a second). The phone sends these only while
@@ -209,6 +212,8 @@ pub enum ServerFrame {
     },
     Interrupted,
     TurnComplete,
+    /// A guest has the phone (their name), or no longer (`None`): the call screen shows "I'm back".
+    Guest { name: Option<String> },
     /// December paused mid-thought: the phone plays a short listening sound ("mm-hmm", nod.rs).
     Backchannel,
     Error {

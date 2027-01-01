@@ -55,6 +55,7 @@ import app.mochi.phone.ui.wallpaper
 import app.mochi.phone.ui.Mascot
 import app.mochi.phone.ui.MochiTheme
 import app.mochi.phone.ui.Mood
+import app.mochi.phone.ui.Pill
 import app.mochi.phone.ui.Space
 import app.mochi.phone.ui.Type
 import androidx.compose.foundation.shape.CircleShape
@@ -322,6 +323,18 @@ class CallActivity : ComponentActivity(), Call.Listener {
                     // while Mochi talks: one big tap stops the rest of that reply (no speech detection needed). Always laid
                     // out and only faded in and out: adding and removing it each time Mochi started or stopped talking
                     // crashed the call screen (phone-v67, NullPointerException in a layout pass, 4 times on 2026-11-14)
+                    // a voice can't prove who is speaking, a fingerprint can (1 Jan 2027)
+                    val guest = Call.guest
+                    if (!incoming && guest != null) {
+                        Text("$guest has the phone", style = Type.small, color = c.muted, modifier = Modifier.padding(bottom = Space.xs))
+                        Pill("I'm back", true, Modifier.padding(bottom = Space.m).fillMaxWidth()) {
+                            if (!AppLock.available(this@CallActivity)) {
+                                status = "This phone has no fingerprint or screen lock set: hang up and call again."
+                            } else AppLock.ask(this@CallActivity, "Take the phone back from $guest") { failed ->
+                                if (failed == null) Call.guestOver() else status = "Still $guest's turn: $failed"
+                            }
+                        }
+                    }
                     if (!incoming) {
                         val shown = talking
                         Box(Modifier.padding(bottom = Space.m).fillMaxWidth().heightIn(min = 48.dp).alpha(if (shown) 1f else 0f)

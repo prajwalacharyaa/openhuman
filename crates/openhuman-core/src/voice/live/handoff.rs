@@ -68,6 +68,35 @@ pub(crate) fn typed_text_note(typed: &str) -> String {
     )
 }
 
+/// What the app itself sends as text when the phone is picked up or passed on ("(December was just handed over to you on
+/// this call. ..."): a direction for the voice, not December's words. 1 Jan 2027: it was handed to Claude as Samir's request.
+pub(crate) fn is_stage_direction(text: &str) -> bool {
+    text.trim_start().starts_with("(December ")
+}
+
+/// Words in a writing December never speaks (Japanese, Korean, Chinese, Thai, Arabic, Russian, Hebrew, Ethiopic...): a noise in the
+/// room that was turned into words (1 Jan 2027: a Japanese and a Korean line in a Nepali call). One Latin or Devanagari
+/// letter and it counts as speech.
+pub(crate) fn is_noise(text: &str) -> bool {
+    let mut letters = text.chars().filter(|c| c.is_alphabetic()).peekable();
+    letters.peek().is_some()
+        && letters.all(|c| matches!(c as u32, 0x0400..=0x07FF | 0x0E00..=0x0E7F | 0x1100..=0x139F | 0x3040..=0x30FF | 0x3130..=0x318F
+            | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xAC00..=0xD7AF))
+}
+
+/// The answer for a guest is a how-to in numbered steps: told one at a time (`mochi-ask --step`), not as a speech.
+pub(crate) fn in_steps(answer: &str) -> bool {
+    let has = |n: &str| answer.lines().any(|l| l.trim_start_matches(['#', '*', ' ']).starts_with(n));
+    has("1.") && has("2.")
+}
+
+pub(crate) const STEPS_NOTE: &str = "(Server note, not December speaking: what your guest asked for is ready, in written steps. \
+Run mochi-ask --step next now and say only the step it gives you; the next one only after they say this one is done.)";
+
+pub(crate) const BACK_NOTE: &str = "(Server note, not December speaking: December is back, their fingerprint was read on this phone. \
+The guest's turn is over: everything of December's is yours to use and to talk about again, and your commands work. Say hello in a \
+few words, then listen.)";
+
 /// Digits that look like a phone number (eight or more, with spaces, dashes, dots or a leading +) become
 /// "[number]": December's phone data never goes to the voice model. Dates (2026-11-21) stay.
 pub(crate) fn strip_phone_numbers(text: &str) -> String {
@@ -115,7 +144,8 @@ pub(crate) fn claude_reply_note(event: &WebChannelEvent, thread_id: &str) -> Opt
                 "(Server note, not December speaking: Claude finished the request you handed it. \
                  Tell December now, without waiting to be asked, as yourself (never name Claude): say only its \
                  first part, the lines before \"(more, only if asked)\", in your own words (or, without that mark, \
-                 its main point in one or two sentences), then stop. Never say \"in short\". Keep the \
+                 its main point in one or two sentences), then stop. Who can or can't do something, every number, date and \
+                 warning stay as written (\"I can't advise\" is never \"you can't sell\"). Never say \"in short\". Keep the \
                  rest: when December asks for more (\"more\", \"why\", \"which ones\"), answer from it, without \
                  handing anything on again. If December asks for all of it, run mochi-ask --read --start. \
                  If it asks December to decide something, name each choice and ask; never drop a choice or a \

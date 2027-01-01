@@ -1417,3 +1417,22 @@ fn the_2026_12_30_call_is_caught() {
     forced.nudged(KEEP_NUDGE, button, t0);
     assert!(forced.due(t0 + Duration::from_secs(9)).is_some_and(|w| w.starts_with(button) && w.contains("nothing was kept")));
 }
+
+#[test]
+fn the_apps_directions_and_noises_are_not_decembers_words() {
+    // 1 Jan 2027: both reached Claude as what December had asked
+    assert!(is_stage_direction("(December was just handed over to you on this call. Answer like someone handed the phone.)"));
+    assert!(!is_stage_direction("December wants the report"));
+    for noise in ["こてだわ", "이따가 언제 갈 테니까", "Привет."] {
+        assert!(is_noise(noise), "{noise}");
+    }
+    for speech in ["के छ हालखबर?", "Chango", "what does こんにちは mean", "ক্লাউড", "...", ""] {
+        assert!(!is_noise(speech), "{speech}");
+    }
+}
+
+#[test]
+fn a_guests_how_to_is_told_in_steps() {
+    assert!(in_steps("You need a paid plan.\n\n1. Update Windows.\n\n**2. Open PowerShell.**"));
+    assert!(!in_steps("It costs 1.5 dollars.\n1. Only one thing."));
+}

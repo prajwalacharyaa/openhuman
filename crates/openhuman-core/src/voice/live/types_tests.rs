@@ -20,6 +20,11 @@ fn client_frames_use_snake_case_tags_and_defaults() {
     let text: ClientFrame = serde_json::from_value(json!({"type": "text", "text": "hi"})).unwrap();
     assert_eq!(text, ClientFrame::Text { text: "hi".into() });
     assert_eq!(
+        serde_json::from_value::<ClientFrame>(json!({"type": "guest_over"})).unwrap(),
+        ClientFrame::GuestOver
+    );
+    assert_eq!(serde_json::to_value(ServerFrame::Guest { name: Some("Prabesh".into()) }).unwrap(), json!({"type": "guest", "name": "Prabesh"}));
+    assert_eq!(
         serde_json::from_value::<ClientFrame>(json!({"type": "interrupt"})).unwrap(),
         ClientFrame::Interrupt
     );

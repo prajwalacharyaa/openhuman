@@ -93,6 +93,8 @@ pub(crate) struct Reader {
     exact: bool,
     /// The command that gives what comes after this text (a book).
     next: Option<String>,
+    /// What the answer has besides this part: offered after it, in one line.
+    rest: Option<String>,
 }
 
 /// A text to tell, and what comes after it.
@@ -160,7 +162,17 @@ impl Reader {
     pub(crate) fn new(text: &str, who: Option<String>, now: Instant) -> Option<Self> {
         let left = sentences(text);
         (!left.is_empty()).then(|| Self { left, part: 0, who, said: String::new(), now: String::new(), state: State::Ready(now, Duration::ZERO), started: false,
-            out: false, again: false, asked: false, others: 0, tries: 0, stopping: false, exact: false, next: None })
+            out: false, again: false, asked: false, others: 0, tries: 0, stopping: false, exact: false, next: None, rest: None })
+    }
+
+    /// An agent's answer: its first part told as it stands, the rest offered. 1 Jan 2027: Samir wrote that HE can't advise, and the
+    /// voice, left to its own words, told December that THEY can't buy or sell, and left the dividend's risk out. `None` when the
+    /// answer has no first part of its own.
+    pub(crate) fn first_part(answer: &str, who: Option<String>, now: Instant) -> Option<Self> {
+        let (first, rest) = answer.split_once("(more, only if asked)")?;
+        let mut reader = Self::new(first, who, now)?;
+        reader.rest = Some(rest.trim().chars().take(4000).collect::<String>()).filter(|r| !r.is_empty());
+        Some(reader)
     }
 
     /// A text the voice asked for with a command: once that command's own turn is over.
@@ -349,18 +361,23 @@ impl Reader {
         } else {
             "Go straight on from where you were, without an opening line.".to_string()
         };
-        let end = if self.part == self.left.len() && self.next.is_none() { "This is the end of it: after it, stop." } else {
+        let last = self.part == self.left.len() && self.next.is_none();
+        let rest = self.rest.as_ref().filter(|_| last).map(|rest| format!("\n\n(more, only if asked) {rest}")).unwrap_or_default();
+        let end = if !rest.is_empty() {
+            "After it, one short line that names what the rest below is about, above all a risk, a deadline or money (\"there's more on the risk, and the \
+             date, if you want it\"), then stop. Their questions: answer from the rest. All of it wanted: run mochi-ask --read --start."
+        } else if last { "This is the end of it: after it, stop." } else {
             "After it stop talking; the next part comes by itself, so don't ask whether to go on and don't say there is more." };
         let how = if self.exact {
             "word for word, at an easy, even pace with a short pause at each full stop"
         } else {
-            "the way you'd explain it to a friend, calmly: every step, time, number and name stays, nothing shortened or summed up"
+            "the way you'd explain it to a friend, calmly: every step, time, number and name stays, and who can or can't do something stays exactly as written (\"I can't advise\" is never \"you can't sell\"); nothing shortened or summed up"
         };
         self.asked = false;
         self.state = State::Telling(now);
         self.out = true;
         Some(format!("(Server note, not December speaking: December wants all of this, told properly, and {PART_MARK}. Say ALL of the part below now, to its last \
-                      sentence, {how}. {lead} {end} Run no command for it.)\n\n{}", part.trim()))
+                      sentence, {how}. {lead} {end} Run no command for it.)\n\n{}{rest}", part.trim()))
     }
 }
 

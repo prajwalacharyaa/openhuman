@@ -196,3 +196,19 @@ fn a_dropped_call_goes_on_with_the_rest() {
     r.december("stop", true, t);
     assert_eq!(r.rest(), None);
 }
+
+#[test]
+fn an_agents_first_part_is_told_as_it_is_and_the_rest_offered() {
+    // 1 Jan 2027: "I can't advise" came out as "you can't sell", and the dividend's risk was left out
+    let t = Instant::now();
+    let answer = "I can't advise you to hold or sell. If you sell today you may lose the dividend.\n\n(more, only if asked) The dividend is about 7 rupees a share.";
+    let mut r = Reader::first_part(answer, Some("Samir".into()), t).unwrap();
+    let note = r.due(t, true).unwrap();
+    assert!(note.contains("I can't advise you to hold or sell.") && note.contains("Samir says"), "{note}");
+    assert!(note.contains("about 7 rupees") && note.contains("names what the rest below is about"), "{note}");
+    r.mochi("You can't trade because of the rules.", true);
+    r.turn_over(true, t);
+    let again = r.due(t, true).expect("what was left out is told after all");
+    assert!(again.contains("You left the lines below out") && again.contains("lose the dividend"), "{again}");
+    assert!(Reader::first_part("Only one line.", None, t).is_none());
+}

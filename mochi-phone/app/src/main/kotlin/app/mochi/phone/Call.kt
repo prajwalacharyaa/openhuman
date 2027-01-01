@@ -63,6 +63,13 @@ object Call {
      */
     val said = androidx.compose.runtime.mutableStateListOf<Said>()
 
+    /** Who December handed the phone to on this call (the server says so), or null. Drawn by the call screen. */
+    var guest by androidx.compose.runtime.mutableStateOf<String?>(null)
+        private set
+
+    /** December's fingerprint was read: the server ends the guest's turn and Mochi is theirs again. */
+    fun guestOver() { ws?.send("""{"type":"guest_over"}""") }
+
     /** When anyone last spoke (ms): Mochi gets sleepy after a long silence. */
     @Volatile var lastSpoke = 0L
         private set
@@ -458,6 +465,7 @@ object Call {
         sleepAt = 0L
         if (endReason.isEmpty()) endReason = why
         active = false
+        main.post { guest = null }
         Doing.addGeminiToday(app, geminiTokens)
         // a slow line's skipped sound, for the call review (the server can't see what never left the phone)
         if (skippedBytes > 0) Crashes.note(app, "call: slow line, skipped ${skippedBytes / 32_000} s of microphone sound")
@@ -755,6 +763,7 @@ object Call {
                 }
                 "tool_finished" -> if (!frozen) status("Listening")
                 "turn_complete" -> { cutTurn = false; if (!frozen) status("Listening") }
+                "guest" -> { val who = if (f.isNull("name")) null else f.optString("name"); main.post { if (webSocket === ws) guest = who } }
                 "backchannel" -> nod()
                 "interrupted" -> { playback.clear(); flushPlayback = true; cutTurn = false }
                 // Gemini dropping its session (inactivity, its own time limit, a hiccup) isn't December hanging
